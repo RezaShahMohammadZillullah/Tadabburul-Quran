@@ -1,0 +1,6 @@
+{
+  "name": "তাদাব্বুরুল কুরআন | Tadabburul Quran",
+  "description": "তাদাব্বুরুল কুরআন — কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী। বাংলা ও ইংরেজি অফলাইন কুরআন, হিফজুল কুরআন, কেবলা ও নামাজের সময়সূচি অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

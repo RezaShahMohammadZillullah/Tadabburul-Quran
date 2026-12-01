@@ -1,0 +1,58 @@
+[
+  {
+    "verseNumber": 1,
+    "verseKey": "1:1",
+    "origStartMs": 5300,
+    "origEndMs": 9400,
+    "bnStartMs": 0,
+    "bnEndMs": 4100
+  },
+  {
+    "verseNumber": 2,
+    "verseKey": "1:2",
+    "origStartMs": 12700,
+    "origEndMs": 17100,
+    "bnStartMs": 4380,
+    "bnEndMs": 8780
+  },
+  {
+    "verseNumber": 3,
+    "verseKey": "1:3",
+    "origStartMs": 19800,
+    "origEndMs": 23200,
+    "bnStartMs": 9060,
+    "bnEndMs": 12460
+  },
+  {
+    "verseNumber": 4,
+    "verseKey": "1:4",
+    "origStartMs": 25500,
+    "origEndMs": 28100,
+    "bnStartMs": 12740,
+    "bnEndMs": 15340
+  },
+  {
+    "verseNumber": 5,
+    "verseKey": "1:5",
+    "origStartMs": 32400,
+    "origEndMs": 38200,
+    "bnStartMs": 15620,
+    "bnEndMs": 21420
+  },
+  {
+    "verseNumber": 6,
+    "verseKey": "1:6",
+    "origStartMs": 41300,
+    "origEndMs": 44700,
+    "bnStartMs": 21700,
+    "bnEndMs": 25100
+  },
+  {
+    "verseNumber": 7,
+    "verseKey": "1:7",
+    "origStartMs": 47800,
+    "origEndMs": 69800,
+    "bnStartMs": 25380,
+    "bnEndMs": 36420
+  }
+]
