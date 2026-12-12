@@ -43,3 +43,12 @@ See `docs/MDOHS-MADRASA-SETUP.md` and `public/config/mdo-hs-madrasa.template.jso
 ## API inspection note (2026-12-12)
 
 A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms that the current backend supports session login, approval workflow, student/Ustad roster reads, Principal-managed student profile updates and Ustad assignment, private-room URL generation, audit logs and audio uploads. It does **not** yet expose authenticated endpoints or database tables for Hifz lesson ranges, recitation submissions, Ustad evaluation/word marks or student feedback history. The existing audio endpoint stores files but does not create a recitation/submission record. Therefore the Hifz UI cannot safely be switched to API-backed operation by merely replacing localStorage calls. These are explicit implementation blockers and must pass tests before the MDOHS cPanel ZIP is labelled ready.
+
+
+## Hifz API implementation update (2026-12-12)
+
+- Added tenant-scoped SQLite tables: `hifz_lessons`, `hifz_recitations`, and `hifz_review_marks`.
+- Added authenticated routes for lesson list/create/status updates and recitation list/submit/review. Principal is academy-scoped; Ustad is restricted to assigned students; Student is restricted to own lesson/submission records. CSRF is required for writes.
+- Extended `tests/php_api_smoke.sh` to exercise creation of New Sabaq/Sabqi/Amukhta lessons, student submission, Ustad review and review retrieval.
+- Updated `docs/MDOHS-MADRASA-SETUP.md` with the API contract and remaining release gates.
+- Not yet verified by a CI run after the API changes. UI remains localStorage/demo-backed; provisioning/invitation, UI connection, browser tests and MDOHS cPanel package remain incomplete. Do not distribute as ready.
