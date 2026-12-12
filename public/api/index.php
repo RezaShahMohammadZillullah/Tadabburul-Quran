@@ -163,7 +163,7 @@ try {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
             api_error('INVALID_EMAIL', 422);
         }
-        if ($displayName === '' || mb_strlen($displayName) > 120) {
+        if ($displayName === '' || api_text_length($displayName) > 120) {
             api_error('INVALID_DISPLAY_NAME', 422);
         }
         if (strlen($password) < 10 || strlen($password) > 200) {
@@ -475,7 +475,7 @@ try {
         $values = [];
         if (isset($body['name'])) {
             $name = trim((string) $body['name']);
-            if ($name === '' || mb_strlen($name) > 150) api_error('INVALID_ACADEMY_NAME', 422);
+            if ($name === '' || api_text_length($name) > 150) api_error('INVALID_ACADEMY_NAME', 422);
             $fields[] = 'name = ?';
             $values[] = $name;
         }
@@ -525,7 +525,7 @@ try {
         if (!$student || (int) $student['academy_id'] !== (int) $user['academy_id']) api_error('STUDENT_NOT_FOUND', 404);
 
         $name = isset($body['displayName']) ? trim((string) $body['displayName']) : null;
-        if ($name !== null && ($name === '' || mb_strlen($name) > 120)) api_error('INVALID_DISPLAY_NAME', 422);
+        if ($name !== null && ($name === '' || api_text_length($name) > 120)) api_error('INVALID_DISPLAY_NAME', 422);
         $roll = array_key_exists('roll', $body) ? trim((string) $body['roll']) : $student['roll'];
         $level = array_key_exists('level', $body) ? ($body['level'] === '' ? null : (string) $body['level']) : $student['level'];
         if ($level !== null && !in_array($level, ['primary', 'mid', 'pro'], true)) api_error('INVALID_STUDENT_LEVEL', 422);
@@ -627,7 +627,7 @@ try {
 
         if (isset($body['displayName'])) {
             $name = trim((string) $body['displayName']);
-            if ($name === '' || mb_strlen($name) > 120) api_error('INVALID_DISPLAY_NAME', 422);
+            if ($name === '' || api_text_length($name) > 120) api_error('INVALID_DISPLAY_NAME', 422);
             $db->prepare('UPDATE users SET display_name = ? WHERE id = ?')->execute([$name, $ustadId]);
         }
         if (array_key_exists('phone', $body)) {
@@ -675,7 +675,7 @@ try {
         $body = api_request_json();
         if (isset($body['displayName'])) {
             $name = trim((string) $body['displayName']);
-            if ($name === '' || mb_strlen($name) > 120) api_error('INVALID_DISPLAY_NAME', 422);
+            if ($name === '' || api_text_length($name) > 120) api_error('INVALID_DISPLAY_NAME', 422);
             $db->prepare('UPDATE users SET display_name = ? WHERE id = ?')->execute([$name, (int) $user['id']]);
         }
         if (array_key_exists('phone', $body)) {
@@ -706,11 +706,11 @@ try {
         $domain = preg_replace('/[^a-z0-9.-]/i', '', getenv('JITSI_DOMAIN') ?: 'meet.ffmuc.net');
         $room = 'Tadabbur-' . $academy['room_slug'];
         $token = api_jitsi_token($user, $domain, $room);
-        $url = 'https://' . $domain . '/' . rawurlencode($room) .
-            '#config.startAudioOnly=true&config.startWithVideoMuted=true&config.prejoinPageEnabled=false';
+        $url = 'https://' . $domain . '/' . rawurlencode($room);
         if ($token !== null) {
-            $url .= '&jwt=' . rawurlencode($token);
+            $url .= '?jwt=' . rawurlencode($token);
         }
+        $url .= '#config.startAudioOnly=true&config.startWithVideoMuted=true&config.prejoinPageEnabled=false';
         api_json_response([
             'ok' => true,
             'roomUrl' => $url,
