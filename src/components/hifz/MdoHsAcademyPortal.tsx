@@ -50,7 +50,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     if (role === 'vartex_admin') { const queue = await request('/approvals'); setApprovals(queue.items || []); return; }
     const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations')];
     if (role !== 'student') tasks.push(request('/students'));
-    if (role === 'principal') tasks.push(request('/ustads'));
+    if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
     const values = await Promise.all(tasks);
     setLessons(values[0].items || []);
     setRecitations(values[1].items || []);
@@ -58,7 +58,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       const roster = values[2].items || [];
       setStudents(roster);
       if (!studentId && roster[0]) setStudentId(String(roster[0].user_id ?? roster[0].id));
-      if (role === 'principal') setUstads(values[3]?.items || []);
+      if (role === 'principal') { setUstads(values[3]?.items || []); setApprovals(values[4]?.items || []); }
     }
   }, [studentId]);
 
