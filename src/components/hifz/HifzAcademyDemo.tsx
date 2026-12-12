@@ -41,6 +41,7 @@ import { HifzFounderView } from './HifzFounderView';
 import { HifzPrincipalView } from './HifzPrincipalView';
 import { HifzStudentView } from './HifzStudentView';
 import { HifzUstadView } from './HifzUstadView';
+import { MdoHsAcademyPortal } from './MdoHsAcademyPortal';
 
 const HIFZ_DEMO_STORAGE_KEY = 'tadabbur_hifz_academy_demo_v3';
 
@@ -99,7 +100,7 @@ interface HifzAcademyDemoProps {
   showFloatingLauncher?: boolean;
 }
 
-export const HifzAcademyDemo: React.FC<HifzAcademyDemoProps> = ({
+const HifzAcademyDemoDemo: React.FC<HifzAcademyDemoProps> = ({
   isOpen,
   onOpen,
   onClose,
@@ -902,4 +903,14 @@ export const HifzAcademyDemo: React.FC<HifzAcademyDemoProps> = ({
       </main>
     </div>
   );
+};
+
+
+/** MDOHS production-style tenant portal is selected explicitly by ?academy=MDOHS-2026. */
+export const HifzAcademyDemo: React.FC<HifzAcademyDemoProps> = (props) => {
+  const academyCode = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('academy') : null;
+  if (academyCode === 'MDOHS-2026' && props.isOpen) {
+    return <MdoHsAcademyPortal onClose={props.onClose} />;
+  }
+  return <HifzAcademyDemoDemo {...props} />;
 };
