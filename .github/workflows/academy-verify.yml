@@ -102,3 +102,5 @@ jobs:
           python3 -m py_compile scripts/create_enterprise_cpanel_pack.py
       - name: PHP API authorization and persistence smoke tests
         run: bash tests/php_api_smoke.sh
+      - name: 48-hour audio retention and permanent-audio safety tests
+        run: bash tests/php_audio_cleanup_smoke.sh
