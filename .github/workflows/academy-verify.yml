@@ -99,6 +99,6 @@ jobs:
           php -l public/api/index.php
           php -l public/api/router.php
           php -l scripts/cleanup_academy_audio.php
-          php -l scripts/create_enterprise_cpanel_pack.py
+          python3 -m py_compile scripts/create_enterprise_cpanel_pack.py
       - name: PHP API authorization and persistence smoke tests
         run: bash tests/php_api_smoke.sh
