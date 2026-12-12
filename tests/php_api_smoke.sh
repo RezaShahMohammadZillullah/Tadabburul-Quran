@@ -192,7 +192,35 @@ ROOM_MODE="$(printf '%s' "$LAST_BODY" | json_value accessMode)"
 api_request "$PRINCIPAL_COOKIE" GET "/api/audit-logs" "" ""
 expect_status 200 "Principal audit log access"
 
+# Ustad creates persistent New Sabaq, Sabqi and Amukhta assignments for the assigned Student.
+for lesson_type in new_sabaq sabqi amukhta; do
+  api_request "$USTAD_COOKIE" POST "/api/hifz/lessons" "$ustad_csrf" \
+    "{\"studentUserId\":$STUDENT_ID,\"lessonType\":\"$lesson_type\",\"surahId\":2,\"fromAyah\":1,\"toAyah\":5,\"dueDate\":\"2026-12-13\"}"
+  expect_status 201 "Ustad creates $lesson_type lesson"
+done
+api_request "$USTAD_COOKIE" GET "/api/hifz/lessons?studentUserId=$STUDENT_ID" "" ""
+expect_status 200 "Ustad reads assigned Hifz lessons"
+LESSON_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["id"] ?? "";')"
+[[ -n "$LESSON_ID" ]] || fail "Hifz lesson records were not persisted"
+
+# Student submits a recitation record; Ustad reviews it with word/ayah-level marks.
+api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations" "$student_csrf" \
+  "{\"lessonId\":$LESSON_ID,\"transcript\":\"CI recitation submission\",\"studentNote\":\"Test submission\"}"
+expect_status 201 "Student submits Hifz recitation"
+api_request "$STUDENT_COOKIE" GET "/api/hifz/recitations" "" ""
+expect_status 200 "Student reads own recitation history"
+RECITATION_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["id"] ?? "";')"
+[[ -n "$RECITATION_ID" ]] || fail "Recitation submission was not persisted"
+api_request "$USTAD_COOKIE" PATCH "/api/hifz/recitations/$RECITATION_ID" "$ustad_csrf" \
+  '{"status":"needs_revision","score":85,"reviewNote":"Correct the marked word","marks":[{"category":"tajwid","ayahNumber":2,"wordPosition":3,"note":"Review madd length"}]}'
+expect_status 200 "Ustad reviews recitation with word mark"
+api_request "$STUDENT_COOKIE" GET "/api/hifz/recitations" "" ""
+expect_status 200 "Student reads Ustad review"
+REVIEW_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
+[[ "$REVIEW_STATUS" == "needs_revision" ]] || fail "Recitation review status was not persisted"
+
 # Principal can release a Student; released account loses access.
+
 api_request "$PRINCIPAL_COOKIE" POST "/api/students/$STUDENT_ID/release" "$principal_csrf" ""
 expect_status 200 "Principal releases Student"
 api_request "$STUDENT_COOKIE" GET "/api/auth/me" "" ""
@@ -205,4 +233,4 @@ api_request "$DUPLICATE_COOKIE" POST "/api/auth/register" "$duplicate_csrf" \
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
 expect_status 409 "Duplicate email registration"
 
-echo "PASS: PHP API auth, approvals, tenant roles, roster persistence, assignment, release, audit, and Jitsi-room smoke tests"
+echo "PASS: PHP API auth, approvals, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
