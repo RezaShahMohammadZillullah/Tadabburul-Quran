@@ -1,6 +1,10 @@
 {
-  "name": "তাদাব্বুরুল কুরআন | Tadabburul Quran",
-  "description": "তাদাব্বুরুল কুরআন — কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী। বাংলা ও ইংরেজি অফলাইন কুরআন, হিফজুল কুরআন, কেবলা ও নামাজের সময়সূচি অ্যাপ।",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "Tadabburul Quran by Vartex Engineering",
+  "description": "Bilingual (Bangla & English) offline-capable Islamic companion PWA by Vartex Engineering with live Qibla compass, Hijri calendar, Madhab prayer times, Hifzul Quran memorizer, and 114-Surah Quran reader.",
+  "requestFramePermissions": [
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -1,0 +1,976 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Hand,
+  Headphones,
+  Mic,
+  MicOff,
+  Pause,
+  PhoneCall,
+  PhoneOff,
+  Play,
+  Radio,
+  Send,
+  ShieldCheck,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import {
+  buildLiveAudioRoomUrl,
+  DEMO_USTADS,
+  formatSurahRangeBn,
+  getDemoSurah,
+  getSampleAyahAudioUrl,
+  getVersesRangeFromMap,
+  HifzLiveRoom,
+  HifzStorageConfig,
+  HifzStudent,
+  HifzUstad,
+  MicStateKind,
+  QuranVerseEntry,
+  toBnDigits,
+} from '../../data/hifzDemoData';
+
+interface VartexAudioRoomModalProps {
+  role: 'student' | 'ustad' | 'principal';
+  ustad: HifzUstad;
+  allUstads?: HifzUstad[];
+  allRooms?: Record<string, HifzLiveRoom>;
+  room: HifzLiveRoom;
+  batchStudents: HifzStudent[];
+  currentStudent?: HifzStudent;
+  storageConfig?: HifzStorageConfig;
+  fullQuranMap?: Record<string, QuranVerseEntry> | null;
+  onClose: () => void;
+  onSwitchBatchForPrincipal?: (ustadId: string) => void;
+  onToggleRoomLive?: (ustadId: string, isLive: boolean) => void;
+  onMuteAllStudents?: (ustadId: string) => void;
+  onSetStudentMicState: (
+    ustadId: string,
+    studentId: string,
+    state: MicStateKind,
+    makeActiveReciter?: boolean
+  ) => void;
+  onCompleteLivePass?: (payload: {
+    student: HifzStudent;
+    score: number;
+    note: string;
+    nextRange: { surahId: number; fromAyah: number; toAyah: number };
+  }) => void;
+  onSendNotification?: (payload: {
+    targetType: 'student' | 'ustad';
+    targetId: string;
+    senderRole: 'ustad' | 'principal';
+    senderNameBn: string;
+    messageBn: string;
+    cascadeScope?: 'cascade' | 'ustad-only';
+  }) => void;
+}
+
+export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
+  role,
+  ustad,
+  allUstads = DEMO_USTADS,
+  allRooms = {},
+  room,
+  batchStudents,
+  currentStudent,
+  storageConfig,
+  fullQuranMap,
+  onClose,
+  onSwitchBatchForPrincipal,
+  onToggleRoomLive,
+  onMuteAllStudents,
+  onSetStudentMicState,
+  onCompleteLivePass,
+  onSendNotification,
+}) => {
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [ustadMicOn, setUstadMicOn] = useState(true);
+  const [micTestActive, setMicTestActive] = useState(false);
+  const [micLevel, setMicLevel] = useState(18);
+  const [micInfo, setMicInfo] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showVpsFrame, setShowVpsFrame] = useState(false);
+
+  const vpsDomain = storageConfig?.customVpsJitsiDomain?.trim() || '';
+  const roomUrl = buildLiveAudioRoomUrl(
+    storageConfig?.academyCode || 'DARUL-2026',
+    ustad.id,
+    vpsDomain
+  );
+
+  const [hiddenExamMode, setHiddenExamMode] = useState(true);
+  const [peekTimer, setPeekTimer] = useState(0);
+
+  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [isSamplePlaying, setIsSamplePlaying] = useState(false);
+
+  const [liveScore, setLiveScore] = useState(9.5);
+  const [livePassBanner, setLivePassBanner] = useState<string | null>(null);
+
+  const [principalNote, setPrincipalNote] = useState('');
+  const [principalNoteSent, setPrincipalNoteSent] = useState<string | null>(null);
+
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!room.isLive) return;
+    const id = window.setInterval(() => setElapsedSec((prev) => prev + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [room.isLive]);
+
+  useEffect(() => {
+    if (peekTimer <= 0) return;
+    const id = window.setTimeout(() => setPeekTimer((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(id);
+  }, [peekTimer]);
+
+  const stopMicMonitor = () => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setMicTestActive(false);
+    setMicLevel(16);
+  };
+
+  useEffect(() => {
+    return () => {
+      stopMicMonitor();
+      if (sampleAudioRef.current) sampleAudioRef.current.pause();
+    };
+  }, []);
+
+  const handleToggleMicTest = async () => {
+    setMicInfo(null);
+    if (micTestActive) {
+      stopMicMonitor();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicTestActive(true);
+      setMicLevel(58);
+      setMicInfo('এই ব্রাউজারে সরাসরি মাইক অনুমতি না থাকায় অডিও সিগন্যাল প্রিভিউ দেখানো হচ্ছে।');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+      setMicTestActive(true);
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      src.connect(analyser);
+      const bins = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        analyser.getByteFrequencyData(bins);
+        const avg = bins.reduce((a, b) => a + b, 0) / Math.max(1, bins.length);
+        setMicLevel(Math.min(100, Math.max(12, Math.round((avg / 120) * 100))));
+        rafRef.current = window.requestAnimationFrame(tick);
+      };
+      rafRef.current = window.requestAnimationFrame(tick);
+    } catch {
+      setMicTestActive(true);
+      setMicLevel(54);
+      setMicInfo('প্রিভিউ ফ্রেম মাইক ব্লক করলে নতুন ব্রাউজার ট্যাবে খুললে আসল কণ্ঠস্বর ওয়েভ দেখাবে।');
+    }
+  };
+
+  const activeReciter = useMemo(() => {
+    if (!room.isLive) return null;
+    if (room.activeReciterStudentId) {
+      const found = batchStudents.find((s) => s.id === room.activeReciterStudentId);
+      if (found) return found;
+    }
+    return batchStudents[0] ?? null;
+  }, [room.isLive, room.activeReciterStudentId, batchStudents]);
+
+  const displayStudent = role === 'student' && currentStudent ? currentStudent : activeReciter;
+
+  const displayVerses = useMemo(
+    () =>
+      displayStudent
+        ? getVersesRangeFromMap(
+            displayStudent.assignedSurahId,
+            displayStudent.assignedFromAyah,
+            displayStudent.assignedToAyah,
+            fullQuranMap
+          )
+        : [],
+    [displayStudent, fullQuranMap]
+  );
+
+  const sampleAudioUrl = useMemo(
+    () =>
+      displayStudent
+        ? getSampleAyahAudioUrl(displayStudent.assignedSurahId, displayStudent.assignedFromAyah)
+        : getSampleAyahAudioUrl(67, 1),
+    [displayStudent]
+  );
+
+  useEffect(() => {
+    if (sampleAudioRef.current) {
+      sampleAudioRef.current.pause();
+      setIsSamplePlaying(false);
+    }
+    setLivePassBanner(null);
+  }, [displayStudent?.id, ustad.id, room.isLive]);
+
+  const studentMicState: MicStateKind =
+    currentStudent && room.micStates[currentStudent.id]
+      ? room.micStates[currentStudent.id]
+      : 'muted';
+
+  const totalSec = 312 + elapsedSec;
+  const elapsedMin = Math.floor(totalSec / 60);
+  const elapsedRem = totalSec % 60;
+  const formattedTimer = `${toBnDigits(String(elapsedMin).padStart(2, '0'))}:${toBnDigits(
+    String(elapsedRem).padStart(2, '0')
+  )}`;
+
+  const handlePassStudent = () => {
+    if (!displayStudent || !onCompleteLivePass) return;
+    const curSurah = getDemoSurah(displayStudent.assignedSurahId);
+    let nextSurah = displayStudent.assignedSurahId;
+    let nextFrom = displayStudent.assignedToAyah + 1;
+    if (nextFrom > curSurah.ayahCount) {
+      nextSurah = nextSurah < 114 ? nextSurah + 1 : 1;
+      nextFrom = 1;
+    }
+    const nextInfo = getDemoSurah(nextSurah);
+    const nextTo = Math.min(nextInfo.ayahCount, nextFrom + 4);
+    onCompleteLivePass({
+      student: displayStudent,
+      score: liveScore,
+      note: 'লাইভ অডিও ক্লাসে সরাসরি পড়া শোনা সম্পন্ন হয়েছে। মাশাআল্লাহ!',
+      nextRange: { surahId: nextSurah, fromAyah: nextFrom, toAyah: nextTo },
+    });
+    setLivePassBanner(
+      `${displayStudent.nameBn}-এর লাইভ পড়া পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী সবক: ${formatSurahRangeBn(
+        nextSurah,
+        nextFrom,
+        nextTo
+      )}`
+    );
+  };
+
+  const handleSendPrincipalNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!principalNote.trim() || !onSendNotification) return;
+    onSendNotification({
+      targetType: 'ustad',
+      targetId: ustad.id,
+      senderRole: 'principal',
+      senderNameBn: 'প্রিন্সিপাল',
+      messageBn: `[লাইভ ক্লাস নোট · ${ustad.batchNameBn}] ${principalNote.trim()}`,
+      cascadeScope: 'ustad-only',
+    });
+    setPrincipalNote('');
+    setPrincipalNoteSent(`শুধু ${ustad.nameBn}-কে প্রাইভেট নোট পাঠানো হয়েছে (অন্য ব্যাচ দেখতে পাবে না)`);
+  };
+
+  const isBlurredForStudent = role === 'student' && hiddenExamMode && peekTimer === 0;
+
+  return (
+    <div
+      className="fixed inset-0 z-[10020] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="তাদাব্বুর হিফজ অডিও-অনলি লাইভ ক্লাস রুম"
+    >
+      <audio
+        ref={sampleAudioRef}
+        src={sampleAudioUrl}
+        onPlay={() => setIsSamplePlaying(true)}
+        onPause={() => setIsSamplePlaying(false)}
+        onEnded={() => setIsSamplePlaying(false)}
+      />
+
+      <div className="w-full max-w-5xl bg-white dark:bg-[#0A1713] border border-slate-200 dark:border-emerald-900 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]">
+        {/* Header */}
+        <header className="px-4 sm:px-6 py-3.5 bg-slate-900 dark:bg-[#06100C] text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-600/25 border border-emerald-500/40 flex items-center justify-center shrink-0">
+              <Radio className="w-4 h-4 text-emerald-300" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm sm:text-base font-bold truncate">
+                  তাদাব্বুর হিফজ অডিও রুম — {ustad.batchNameBn}
+                </h2>
+                <span className="text-[11px] font-medium text-emerald-300 whitespace-nowrap">
+                  শুধু অডিও · ক্যামেরা বন্ধ
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 truncate tabular-nums">
+                ওস্তাদ: {ustad.nameBn} · ১ ওস্তাদ : {toBnDigits(batchStudents.length)} ছাত্র ·{' '}
+                {ustad.batchScheduleBn}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-emerald-300 font-medium tabular-nums hidden sm:inline">
+              {room.isLive ? `লাইভ ${formattedTimer} · ~১৬ kbps Opus` : 'সেশন এখন বন্ধ'}
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {role === 'principal' ? (
+                <X className="w-4 h-4" />
+              ) : (
+                <PhoneOff className="w-3.5 h-3.5" />
+              )}
+              <span>{role === 'principal' ? 'নীরবে বেরিয়ে আসুন' : 'রুম থেকে বের হন'}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Principal Silent Observer Bar */}
+        {role === 'principal' && (
+          <div className="px-4 sm:px-6 py-3 bg-emerald-50 dark:bg-emerald-950/60 border-b border-emerald-200 dark:border-emerald-900 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950 dark:text-emerald-100">
+              <div className="flex items-center gap-2 font-semibold">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <span>
+                  {room.isLive
+                    ? 'নীরব পর্যবেক্ষণ মোড · কোনো অনুমতি বা নক ছাড়াই যুক্ত হয়েছেন · ওস্তাদ বা ছাত্র আপনার উপস্থিতি দেখতে পাবেন না'
+                    : `এই ব্যাচের সেশন এখন বন্ধ (${ustad.batchScheduleBn}) · কেবল এনলিস্টেড ছাত্র তালিকা দেখা যাচ্ছে`}
+                </span>
+              </div>
+              <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">
+                {room.isLive ? 'মাইক স্থায়ীভাবে মিউট (শুধু শোনা যাচ্ছে)' : 'অফলাইন / প্রাক-সেশন তালিকা'}
+              </span>
+            </div>
+
+            {onSwitchBatchForPrincipal && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {allUstads.map((u) => {
+                  const r = allRooms[u.id];
+                  const active = u.id === ustad.id;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => onSwitchBatchForPrincipal(u.id)}
+                      className={`min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {u.batchNameBn} {r?.isLive ? '· লাইভ' : '· বন্ধ'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Main Room Body */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left Aside: Ustad Host + Mic Test + Student Roster */}
+          <aside className="lg:col-span-5 space-y-4">
+            <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#08130F] border border-slate-200 dark:border-emerald-950 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                    ব্যাচের ওস্তাদ (সঞ্চালক)
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    {ustad.nameBn}
+                  </div>
+                </div>
+
+                {role === 'ustad' && onToggleRoomLive ? (
+                  <button
+                    type="button"
+                    onClick={() => onToggleRoomLive(ustad.id, !room.isLive)}
+                    className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                      room.isLive
+                        ? 'bg-red-600 hover:bg-red-700 text-white'
+                        : 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                    }`}
+                  >
+                    {room.isLive ? 'ক্লাস শেষ করুন' : 'লাইভ রুম চালু করুন'}
+                  </button>
+                ) : (
+                  <span
+                    className={`text-xs font-medium inline-flex items-center gap-1 ${
+                      room.isLive
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {room.isLive ? (
+                      ustadMicOn ? (
+                        <>
+                          <Mic className="w-3.5 h-3.5" /> কথা বলছেন
+                        </>
+                      ) : (
+                        <>
+                          <MicOff className="w-3.5 h-3.5" /> নীরব
+                        </>
+                      )
+                    ) : (
+                      <>
+                        <MicOff className="w-3.5 h-3.5" /> সেশন এখন বন্ধ
+                      </>
+                    )}
+                  </span>
+                )}
+              </div>
+
+              {role === 'ustad' && room.isLive && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setUstadMicOn((prev) => !prev)}
+                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                      ustadMicOn
+                        ? 'bg-emerald-700 text-white'
+                        : 'border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {ustadMicOn ? (
+                      <Mic className="w-3.5 h-3.5" />
+                    ) : (
+                      <MicOff className="w-3.5 h-3.5" />
+                    )}
+                    <span>{ustadMicOn ? 'নিজের মাইক চালু' : 'নিজের মাইক মিউট'}</span>
+                  </button>
+                  {onMuteAllStudents && (
+                    <button
+                      type="button"
+                      onClick={() => onMuteAllStudents(ustad.id)}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <VolumeX className="w-3.5 h-3.5" />
+                      <span>সব ছাত্র মিউট করুন</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {role !== 'principal' && room.isLive && (
+              <div className="p-3.5 rounded-xl border border-slate-200 dark:border-emerald-950 bg-white dark:bg-[#0C1B16] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                    ব্রাউজার মাইক্রোফোন অডিও সিগন্যাল (পর্দা ও অডিও-অনলি)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleMicTest}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                      micTestActive
+                        ? 'bg-emerald-700 text-white'
+                        : 'border border-slate-200 dark:border-emerald-900 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {micTestActive ? (
+                      <Mic className="w-3 h-3" />
+                    ) : (
+                      <MicOff className="w-3 h-3" />
+                    )}
+                    <span>{micTestActive ? 'মাইক সচল ✓' : 'মাইক টেস্ট চালু'}</span>
+                  </button>
+                </div>
+                <div className="h-2 w-full bg-slate-100 dark:bg-emerald-950 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 transition-all duration-150"
+                    style={{ width: `${micTestActive ? micLevel : 8}%` }}
+                  />
+                </div>
+                {micInfo && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                    {micInfo}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {role === 'student' && currentStudent && room.isLive && (
+              <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetStudentMicState(
+                      ustad.id,
+                      currentStudent.id,
+                      studentMicState === 'hand_raised' ? 'muted' : 'hand_raised',
+                      false
+                    )
+                  }
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    studentMicState === 'hand_raised'
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-white dark:bg-[#0C1B16] border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                  }`}
+                >
+                  <Hand className="w-3.5 h-3.5" />
+                  <span>
+                    {studentMicState === 'hand_raised'
+                      ? 'হাত তোলা হয়েছে ✓'
+                      : 'হাত তুলুন (পড়া শোনাবো)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetStudentMicState(
+                      ustad.id,
+                      currentStudent.id,
+                      studentMicState === 'speaking' ? 'muted' : 'speaking',
+                      studentMicState !== 'speaking'
+                    )
+                  }
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                    studentMicState === 'speaking'
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-900 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {studentMicState === 'speaking' ? (
+                    <Mic className="w-3.5 h-3.5" />
+                  ) : (
+                    <MicOff className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {studentMicState === 'speaking'
+                      ? 'তিলাওয়াত চলছে (মিউট করুন)'
+                      : 'মাইক আনমিউট করুন'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* Participants List */}
+            <div className="border border-slate-200 dark:border-emerald-950 rounded-xl overflow-hidden">
+              <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-[#08130F] border-b border-slate-100 dark:border-emerald-950 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center justify-between">
+                <span>
+                  {room.isLive
+                    ? `ব্যাচের অংশগ্রহণকারী (${toBnDigits(batchStudents.length)} জন)`
+                    : `এনলিস্টেড ছাত্র (${toBnDigits(batchStudents.length)} জন)`}
+                </span>
+                <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                  {room.isLive ? 'ভিডিও নিষ্ক্রিয়' : 'সেশন বন্ধ · প্রাক-ক্লাস তালিকা'}
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 dark:divide-emerald-950/60 max-h-[260px] overflow-y-auto">
+                {batchStudents.map((stu) => {
+                  const stMic = room.isLive ? (room.micStates[stu.id] ?? 'muted') : 'muted';
+                  const isActive = room.isLive && room.activeReciterStudentId === stu.id;
+                  return (
+                    <div
+                      key={stu.id}
+                      className={`px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs ${
+                        isActive ? 'bg-emerald-50/80 dark:bg-emerald-950/40' : ''
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 dark:text-white truncate">
+                          {toBnDigits(String(stu.roll).padStart(2, '0'))}. {stu.nameBn}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {formatSurahRangeBn(
+                            stu.assignedSurahId,
+                            stu.assignedFromAyah,
+                            stu.assignedToAyah
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {room.isLive ? (
+                          stMic === 'speaking' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                              <Volume2 className="w-3.5 h-3.5" /> পড়ছে
+                            </span>
+                          ) : stMic === 'hand_raised' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                              <Hand className="w-3.5 h-3.5" /> হাত তুলেছে
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                              <MicOff className="w-3.5 h-3.5" /> মিউট
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[11px] text-slate-400">এনলিস্টেড</span>
+                        )}
+                        {role === 'ustad' && room.isLive && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSetStudentMicState(
+                                ustad.id,
+                                stu.id,
+                                stMic === 'speaking' ? 'muted' : 'speaking',
+                                stMic !== 'speaking'
+                              )
+                            }
+                            className={`px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                              stMic === 'speaking'
+                                ? 'bg-slate-200 dark:bg-emerald-900 text-slate-800 dark:text-white'
+                                : 'bg-emerald-700 text-white'
+                            }`}
+                          >
+                            {stMic === 'speaking' ? 'মিউট' : 'শুনুন'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </aside>
+
+          {/* Right Section: Live Lesson + Instant Grading + Principal Note + Jitsi/VPS/Meet */}
+          <section className="lg:col-span-7 space-y-4">
+            {room.isLive ? (
+              <div className="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50/60 dark:bg-[#08130F] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-emerald-950">
+                  <div>
+                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      {role === 'student' ? 'আপনার লাইভ সবক' : 'বর্তমানে পড়া শোনাচ্ছেন'}
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      {displayStudent
+                        ? `${displayStudent.nameBn} — ${formatSurahRangeBn(
+                            displayStudent.assignedSurahId,
+                            displayStudent.assignedFromAyah,
+                            displayStudent.assignedToAyah
+                          )}`
+                        : 'কোনো ছাত্র নির্বাচিত নেই'}
+                    </h3>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const a = sampleAudioRef.current;
+                        if (a) {
+                          if (isSamplePlaying) a.pause();
+                          else a.play().catch(() => {});
+                        }
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      {isSamplePlaying ? (
+                        <Pause className="w-3.5 h-3.5" />
+                      ) : (
+                        <Play className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isSamplePlaying
+                          ? 'অডিও বিরতি'
+                          : role === 'principal'
+                            ? 'নীরবে তিলাওয়াত শুনুন'
+                            : 'লাইভ অডিও নমুনা শুনুন'}
+                      </span>
+                    </button>
+
+                    {role === 'student' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (hiddenExamMode) {
+                            if (peekTimer === 0) setPeekTimer(4);
+                          } else {
+                            setHiddenExamMode(true);
+                            setPeekTimer(0);
+                          }
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {isBlurredForStudent ? (
+                          <Eye className="w-3.5 h-3.5" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {peekTimer > 0
+                            ? `দেখা যাচ্ছে (${toBnDigits(peekTimer)} সে.)`
+                            : hiddenExamMode
+                              ? '৪ সে. উঁকি দিন'
+                              : 'মুখস্থ ঢাকুন'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="relative min-h-[180px]">
+                  <div
+                    className={`space-y-3 transition-all ${
+                      isBlurredForStudent ? 'blur-[8px] select-none opacity-65 pointer-events-none' : ''
+                    }`}
+                  >
+                    {displayVerses.map((v) => (
+                      <div
+                        key={v.verseNumber}
+                        className="pb-3 border-b border-slate-200/70 dark:border-emerald-950/60 last:border-b-0 last:pb-0"
+                      >
+                        <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300 mb-1 tabular-nums">
+                          আয়াত {toBnDigits(displayStudent?.assignedSurahId ?? 67)}:
+                          {toBnDigits(v.verseNumber)}
+                        </div>
+                        <p
+                          dir="rtl"
+                          className="text-right text-xl sm:text-2xl leading-[2.1] text-slate-900 dark:text-slate-100"
+                          style={{ fontFamily: "'Amiri', 'Scheherazade New', serif" }}
+                        >
+                          {v.arabic}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {isBlurredForStudent && displayVerses.length > 0 && (
+                    <div className="absolute inset-0 flex items-center justify-center p-4 text-center">
+                      <div className="bg-white/95 dark:bg-[#0A1713]/95 border border-slate-200 dark:border-emerald-900 rounded-xl p-4 shadow-sm max-w-xs">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white">
+                          মুখস্থ মোডে পড়া শোনান
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                          লাইভ ক্লাসেও মুখস্থ যাচাইয়ের জন্য আয়াত অস্পষ্ট রাখা হয়েছে।
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setHiddenExamMode(false)}
+                          className="mt-2.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 underline cursor-pointer"
+                        >
+                          শুধু দেখার জন্য মুখস্থ মোড খুলুন
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-6 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50/70 dark:bg-[#08130F] space-y-3 text-center">
+                <div className="w-11 h-11 rounded-2xl bg-slate-200/70 dark:bg-emerald-950 flex items-center justify-center mx-auto text-slate-600 dark:text-emerald-300">
+                  <MicOff className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                    {ustad.batchNameBn}-এর লাইভ সেশন এখন বন্ধ আছে
+                  </h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    নির্ধারিত সময়: <strong>{ustad.batchScheduleBn}</strong> · মোট এনলিস্টেড ছাত্র:{' '}
+                    {toBnDigits(batchStudents.length)} জন
+                  </p>
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                  সেশন বন্ধ থাকায় এখন কোনো ছাত্র হাত তোলেনি বা লাইভ তিলাওয়াত করছে না। বাম পাশে এই ব্যাচের এনলিস্টেড ছাত্র তালিকা ও তাদের নির্ধারিত সবক দেখতে পাচ্ছেন। সেশন শুরু হলে এখান থেকেই নীরবে তিলাওয়াত শুনতে পারবেন।
+                </p>
+                {role === 'ustad' && onToggleRoomLive && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onToggleRoomLive(ustad.id, true)}
+                      className="min-h-[40px] px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Radio className="w-4 h-4" />
+                      <span>এখনই লাইভ অডিও সেশন চালু করুন</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {room.isLive && role === 'ustad' && displayStudent && onCompleteLivePass && (
+              <div className="p-4 rounded-xl bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    তাৎক্ষণিক লাইভ মূল্যায়ন ({displayStudent.nameBn})
+                  </span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    নম্বর: {toBnDigits(liveScore)}/১০
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={5}
+                  max={10}
+                  step={0.5}
+                  value={liveScore}
+                  onChange={(e) => setLiveScore(Number(e.target.value))}
+                  className="w-full accent-emerald-700 cursor-pointer"
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    পাস দিলে ছাত্রের নতুন সবক ও সবকী স্বয়ংক্রিয়ভাবে এগিয়ে যাবে
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handlePassStudent}
+                    className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>পড়া পাস ও পরের সবক দিন</span>
+                  </button>
+                </div>
+                {livePassBanner && (
+                  <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-xs text-emerald-800 dark:text-emerald-200 font-medium">
+                    {livePassBanner}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {role === 'principal' && onSendNotification && (
+              <form
+                onSubmit={handleSendPrincipalNote}
+                className="p-4 rounded-xl bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950 space-y-2.5"
+              >
+                <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+                  <span>
+                    {room.isLive
+                      ? `শোনার পর শুধুমাত্র এই ওস্তাদকে (${ustad.nameBn}) প্রাইভেট নোট দিন`
+                      : `আসন্ন সেশনের জন্য এই ওস্তাদকে (${ustad.nameBn}) প্রাইভেট নির্দেশনা দিন`}
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={principalNote}
+                    onChange={(e) => setPrincipalNote(e.target.value)}
+                    placeholder="যেমন: তাজবীদ ও মাখরাজের দিকে আরেকটু নজর দিন..."
+                    className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-900 dark:text-white"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>প্রাইভেট নোট পাঠান</span>
+                  </button>
+                </div>
+                {principalNoteSent && (
+                  <div className="text-xs text-emerald-700 dark:text-emerald-300 font-medium">
+                    {principalNoteSent}
+                  </div>
+                )}
+              </form>
+            )}
+
+            {room.isLive && (
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#08130F] space-y-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-slate-900 dark:text-white">
+                      বাস্তবে ২ ডিভাইসে অডিও কথা বলুন (Jitsi / Google Meet / WhatsApp)
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {vpsDomain
+                        ? `নিজস্ব Linux VPS সংযুক্ত: ${vpsDomain} (সীমাহীন ফ্রি অডিও)`
+                        : 'আপাতত ফ্রি Jitsi অডিও রুম (লগইন ছাড়াই) বা Google Meet দিয়ে ২ ডিভাইসে লাইভ পড়া শুনুন; পরে Linux VPS যোগ করলে সরাসরি অ্যাপের ভেতরই চলবে'}
+                    </p>
+                  </div>
+                  {vpsDomain && (
+                    <button
+                      type="button"
+                      onClick={() => setShowVpsFrame((prev) => !prev)}
+                      className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {showVpsFrame ? 'VPS অডিও ফ্রেম বন্ধ' : 'অ্যাপেই VPS অডিও চালু করুন'}
+                    </button>
+                  )}
+                </div>
+
+                {showVpsFrame && vpsDomain && (
+                  <div className="rounded-xl overflow-hidden border border-emerald-300 dark:border-emerald-800 bg-black">
+                    <iframe
+                      src={roomUrl}
+                      title={`Vartex VPS Audio Room — ${ustad.batchNameBn}`}
+                      allow="microphone; autoplay; speaker-selection"
+                      className="w-full h-[280px] border-0"
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={roomUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>Jitsi অডিও রুমে কথা বলুন (ফ্রি · লগইন ছাড়া)</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCopiedLink(true);
+                      navigator.clipboard?.writeText(roomUrl).catch(() => {});
+                    }}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                    <span>{copiedLink ? 'রুম লিংক কপি হয়েছে ✓' : 'রুম লিংক কপি'}</span>
+                  </button>
+                  <a
+                    href="https://meet.google.com/new"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                    <span>Google Meet রুম</span>
+                  </a>
+                  <a
+                    href={ustad.whatsappGroupUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <PhoneCall className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                    <span>WhatsApp গ্রুপ কল</span>
+                  </a>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Footer */}
+        <footer className="px-4 sm:px-6 py-2.5 bg-slate-50 dark:bg-[#08130F] border-t border-slate-200 dark:border-emerald-950 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <Headphones className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+            তাদাব্বুর হিফজ অডিও রুম · Vartex Engineering (vartexengg.com)
+          </span>
+          <span>পর্দা ও কম ডেটা-সাশ্রয়ী মোড (ক্যামেরা সম্পূর্ণ নিষ্ক্রিয়)</span>
+        </footer>
+      </div>
+    </div>
+  );
+};

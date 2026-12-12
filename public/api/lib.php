@@ -1,0 +1,365 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Tadabburul Quran Enterprise API helpers.
+ * No credentials, roles, or tenant identifiers are trusted from browser storage.
+ */
+
+function api_now(): string {
+    return gmdate('Y-m-d\TH:i:s\Z');
+}
+
+function api_json_response(array $payload, int $status = 200): never {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, max-age=0');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function api_error(string $code, int $status, array $extra = []): never {
+    api_json_response(['ok' => false, 'error' => $code] + $extra, $status);
+}
+
+function api_data_dir(): string {
+    $configured = getenv('TADABBUR_DATA_DIR');
+    if ($configured !== false && trim($configured) !== '') {
+        return rtrim($configured, DIRECTORY_SEPARATOR);
+    }
+
+    $projectRoot = dirname(__DIR__, 2);
+    $outsideDocRoot = dirname($projectRoot) . DIRECTORY_SEPARATOR . 'tadabbur-private-data';
+    if (is_dir($outsideDocRoot) || @mkdir($outsideDocRoot, 0700, true)) {
+        return $outsideDocRoot;
+    }
+
+    $fallback = $projectRoot . DIRECTORY_SEPARATOR . 'private-data';
+    if (!is_dir($fallback)) {
+        @mkdir($fallback, 0700, true);
+    }
+    if (is_dir($fallback)) {
+        @file_put_contents($fallback . DIRECTORY_SEPARATOR . '.htaccess', "Require all denied\n");
+    }
+    return $fallback;
+}
+
+function api_db(): PDO {
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    $dir = api_data_dir();
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Unable to create private data directory.');
+    }
+
+    $pdo = new PDO('sqlite:' . $dir . DIRECTORY_SEPARATOR . 'academy.sqlite');
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo->exec('PRAGMA foreign_keys = ON');
+    $pdo->exec('PRAGMA busy_timeout = 5000');
+    $pdo->exec('PRAGMA journal_mode = WAL');
+
+    $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS academies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  code TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')),
+  brand_color TEXT NOT NULL DEFAULT '#065F46',
+  logo_url TEXT,
+  room_slug TEXT NOT NULL UNIQUE,
+  principal_user_id INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
+  email TEXT NOT NULL UNIQUE,
+  phone TEXT UNIQUE,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('student','ustad','principal','vartex_admin')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')),
+  created_at TEXT NOT NULL,
+  approved_at TEXT,
+  approved_by INTEGER REFERENCES users(id),
+  last_login TEXT
+);
+CREATE TABLE IF NOT EXISTS principal_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  designation TEXT NOT NULL DEFAULT 'Principal'
+);
+CREATE TABLE IF NOT EXISTS ustad_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  specialty TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','inactive'))
+);
+CREATE TABLE IF NOT EXISTS student_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  roll TEXT,
+  level TEXT CHECK(level IS NULL OR level IN ('primary','mid','pro')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','released')),
+  ustad_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  guardian_name TEXT,
+  guardian_phone TEXT,
+  admitted_at TEXT,
+  released_at TEXT
+);
+CREATE TABLE IF NOT EXISTS approval_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  requested_role TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  requested_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by INTEGER REFERENCES users(id),
+  decision_note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_approval_pending ON approval_requests(academy_id, status, requested_at);
+CREATE TABLE IF NOT EXISTS student_assignments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ustad_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  level TEXT CHECK(level IS NULL OR level IN ('primary','mid','pro')),
+  assigned_by INTEGER REFERENCES users(id),
+  started_at TEXT NOT NULL,
+  ended_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_student_assignment_history ON student_assignments(student_user_id, started_at);
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER REFERENCES academies(id) ON DELETE SET NULL,
+  actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  ip_hash TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_academy_time ON audit_logs(academy_id, created_at);
+CREATE TABLE IF NOT EXISTS auth_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
+  attempted_at TEXT NOT NULL,
+  succeeded INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_auth_attempts ON auth_attempts(email, ip_hash, attempted_at);
+CREATE TABLE IF NOT EXISTS audio_files (
+  id TEXT PRIMARY KEY,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  uploaded_by INTEGER NOT NULL REFERENCES users(id),
+  relative_path TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  backup_status TEXT NOT NULL DEFAULT 'not_requested'
+    CHECK(backup_status IN ('not_requested','pending','verified','failed')),
+  drive_file_id TEXT,
+  drive_verified_at TEXT,
+  deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_audio_expiry ON audio_files(expires_at, deleted_at, backup_status);
+CREATE TABLE IF NOT EXISTS academy_drive_credentials (
+  academy_id INTEGER PRIMARY KEY REFERENCES academies(id) ON DELETE CASCADE,
+  refresh_token_encrypted TEXT NOT NULL,
+  folder_id TEXT,
+  connected_email TEXT,
+  connected_at TEXT NOT NULL
+);
+SQL);
+
+    $seed = $pdo->prepare(
+        'INSERT OR IGNORE INTO academies(name, code, status, room_slug, created_at) VALUES(?,?,?,?,?)'
+    );
+    $seed->execute([
+        'MDOHS Madrasa',
+        'MDOHS-2026',
+        'pending',
+        bin2hex(random_bytes(24)),
+        api_now(),
+    ]);
+
+    return $pdo;
+}
+
+function api_request_json(): array {
+    $raw = file_get_contents('php://input');
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+    if (!is_array($decoded)) {
+        api_error('INVALID_JSON', 400);
+    }
+    return $decoded;
+}
+
+function api_csrf_token(): string {
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return '';
+    }
+    if (empty($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return (string) $_SESSION['csrf_token'];
+}
+
+function api_require_csrf(): void {
+    $provided = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    $expected = (string) ($_SESSION['csrf_token'] ?? '');
+    if ($provided === '' || $expected === '' || !hash_equals($expected, $provided)) {
+        api_error('CSRF_VALIDATION_FAILED', 419);
+    }
+}
+
+function api_ip_hash(): string {
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $salt = getenv('TADABBUR_AUDIT_SALT') ?: 'configure-a-private-audit-salt';
+    return hash_hmac('sha256', $ip, $salt);
+}
+
+function api_audit(
+    PDO $db,
+    ?int $academyId,
+    ?int $actorId,
+    string $action,
+    string $entityType,
+    ?string $entityId = null,
+    array $metadata = []
+): void {
+    $stmt = $db->prepare(
+        'INSERT INTO audit_logs(academy_id, actor_user_id, action, entity_type, entity_id, metadata_json, ip_hash, created_at)
+         VALUES(?,?,?,?,?,?,?,?)'
+    );
+    $stmt->execute([
+        $academyId,
+        $actorId,
+        $action,
+        $entityType,
+        $entityId,
+        json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        api_ip_hash(),
+        api_now(),
+    ]);
+}
+
+function api_text_length(string $value): int {
+    if (function_exists('mb_strlen')) {
+        return mb_strlen($value, 'UTF-8');
+    }
+    $count = preg_match_all('/./us', $value, $matches);
+    return $count === false ? strlen($value) : $count;
+}
+
+function api_public_user(array $user): array {
+    unset($user['password_hash']);
+    return $user;
+}
+
+function api_current_user(PDO $db): array {
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($userId <= 0) {
+        api_error('AUTHENTICATION_REQUIRED', 401);
+    }
+
+    $stmt = $db->prepare(
+        'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+         FROM users u LEFT JOIN academies a ON a.id = u.academy_id WHERE u.id = ?'
+    );
+    $stmt->execute([$userId]);
+    $user = $stmt->fetch();
+    if (!$user || $user['status'] !== 'approved') {
+        $_SESSION = [];
+        session_destroy();
+        api_error('ACCOUNT_NOT_APPROVED', 403);
+    }
+    if ($user['role'] !== 'vartex_admin' && $user['academy_status'] !== 'approved') {
+        api_error('ACADEMY_NOT_APPROVED', 403);
+    }
+    if ($user['role'] === 'student') {
+        $profile = $db->prepare('SELECT status FROM student_profiles WHERE user_id = ?');
+        $profile->execute([$userId]);
+        if ($profile->fetchColumn() !== 'active') {
+            api_error('STUDENT_ACCESS_INACTIVE', 403);
+        }
+    }
+    if ($user['role'] === 'ustad') {
+        $profile = $db->prepare('SELECT status FROM ustad_profiles WHERE user_id = ?');
+        $profile->execute([$userId]);
+        if ($profile->fetchColumn() !== 'active') {
+            api_error('USTAD_ACCESS_INACTIVE', 403);
+        }
+    }
+    return $user;
+}
+
+function api_require_role(array $user, array $roles): void {
+    if (!in_array($user['role'], $roles, true)) {
+        api_error('FORBIDDEN', 403);
+    }
+}
+
+function api_slug(string $value): string {
+    $value = strtolower(trim($value));
+    $value = preg_replace('/[^a-z0-9]+/', '-', $value) ?? '';
+    return trim($value, '-') ?: 'academy';
+}
+
+function api_normalize_phone(?string $phone): ?string {
+    if ($phone === null || trim($phone) === '') {
+        return null;
+    }
+    $normalized = preg_replace('/[^0-9+]/', '', trim($phone)) ?? '';
+    if (!preg_match('/^\+?[0-9]{7,15}$/', $normalized)) {
+        api_error('INVALID_PHONE', 422);
+    }
+    return $normalized;
+}
+
+function api_rate_limit(PDO $db, string $email): void {
+    $now = api_now();
+    $cutoff = gmdate('Y-m-d\TH:i:s\Z', time() - 900);
+    $ipHash = api_ip_hash();
+    $db->prepare('DELETE FROM auth_attempts WHERE attempted_at < ?')->execute([$cutoff]);
+    $stmt = $db->prepare(
+        'SELECT COUNT(*) FROM auth_attempts WHERE email = ? AND ip_hash = ? AND attempted_at >= ?'
+    );
+    $stmt->execute([$email, $ipHash, $cutoff]);
+    if ((int) $stmt->fetchColumn() >= 10) {
+        api_error('TOO_MANY_ATTEMPTS', 429);
+    }
+    $db->prepare(
+        'INSERT INTO auth_attempts(email, ip_hash, attempted_at, succeeded) VALUES(?,?,?,0)'
+    )->execute([$email, $ipHash, $now]);
+}
+
+function api_record_login_result(PDO $db, string $email, bool $success): void {
+    $stmt = $db->prepare(
+        'UPDATE auth_attempts SET succeeded = ? WHERE id = (SELECT MAX(id) FROM auth_attempts WHERE email = ? AND ip_hash = ?)'
+    );
+    $stmt->execute([$success ? 1 : 0, $email, api_ip_hash()]);
+}
+
+function api_safe_audio_path(string $relativePath): string {
+    if ($relativePath === '' || str_contains($relativePath, '..') || str_starts_with($relativePath, '/') || str_contains($relativePath, '\\')) {
+        throw new RuntimeException('Invalid audio path.');
+    }
+    $root = realpath(api_data_dir());
+    if ($root === false) {
+        throw new RuntimeException('Private audio directory is unavailable.');
+    }
+    $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+    $parent = realpath(dirname($target));
+    if ($parent !== false && !str_starts_with($parent, $root)) {
+        throw new RuntimeException('Audio path escapes private storage.');
+    }
+    return $target;
+}

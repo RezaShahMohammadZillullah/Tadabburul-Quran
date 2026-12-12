@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+PORT=18765
+BASE="http://127.0.0.1:$PORT"
+export TADABBUR_DATA_DIR="$TMP/data"
+export TADABBUR_ENTERPRISE_ENABLED="1"
+export TADABBUR_ADMIN_BOOTSTRAP_KEY="ci-only-bootstrap-secret-2026"
+export TADABBUR_AUDIT_SALT="ci-only-audit-salt"
+
+php -S "127.0.0.1:$PORT" -t "$ROOT/public" "$ROOT/public/api/router.php" >"$TMP/php-server.log" 2>&1 &
+SERVER_PID=$!
+cleanup() {
+  kill "$SERVER_PID" >/dev/null 2>&1 || true
+  wait "$SERVER_PID" 2>/dev/null || true
+  if [[ "${KEEP_PHP_TEST_LOGS:-0}" == "1" ]]; then
+    cat "$TMP/php-server.log"
+  fi
+  rm -rf "$TMP"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FAIL: $*" >&2
+  cat "$TMP/php-server.log" >&2 || true
+  exit 1
+}
+
+for _ in $(seq 1 40); do
+  if curl -fsS "$BASE/api/health" >/dev/null 2>&1; then break; fi
+  sleep 0.25
+done
+curl -fsS "$BASE/api/health" >/dev/null || fail "API health endpoint unavailable"
+
+ADMIN_COOKIE="$TMP/admin.cookie"
+PRINCIPAL_COOKIE="$TMP/principal.cookie"
+USTAD_COOKIE="$TMP/ustad.cookie"
+STUDENT_COOKIE="$TMP/student.cookie"
+
+api_request() {
+  local cookie="$1" method="$2" path="$3" csrf="$4" body="$5"
+  touch "$cookie"
+  local output="$TMP/response.json"
+  if [[ -n "$body" ]]; then
+    LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X "$method" -H "X-CSRF-Token: $csrf" -H "Content-Type: application/json" --data "$body" "$BASE$path")"
+  elif [[ -n "$csrf" ]]; then
+    LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X "$method" -H "X-CSRF-Token: $csrf" "$BASE$path")"
+  else
+    LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X "$method" "$BASE$path")"
+  fi
+  LAST_BODY="$(cat "$output")"
+}
+
+json_value() {
+  local key="$1"
+  php -r '
+    $v = json_decode(stream_get_contents(STDIN), true);
+    foreach (explode(".", $argv[1]) as $part) {
+      if (is_array($v) && array_key_exists($part, $v)) $v = $v[$part];
+      else { $v = null; break; }
+    }
+    if (is_scalar($v)) echo $v;
+  ' "$key"
+}
+
+get_csrf() {
+  local cookie="$1"
+  api_request "$cookie" GET "/api/csrf" "" ""
+  [[ "$LAST_STATUS" == "200" ]] || fail "CSRF token endpoint failed"
+  printf '%s' "$LAST_BODY" | json_value csrfToken
+}
+
+expect_status() {
+  local expected="$1" description="$2"
+  [[ "$LAST_STATUS" == "$expected" ]] || fail "$description: expected HTTP $expected, got $LAST_STATUS; body=$LAST_BODY"
+}
+
+# No session may read private roster data.
+api_request "$TMP/anonymous.cookie" GET "/api/students" "" ""
+expect_status 401 "Unauthenticated roster request"
+
+# Bootstrap the first Vartex Admin using a server-only secret.
+admin_csrf="$(get_csrf "$ADMIN_COOKIE")"
+api_request "$ADMIN_COOKIE" POST "/api/admin/bootstrap" "$admin_csrf" \
+  '{"bootstrapKey":"ci-only-bootstrap-secret-2026","email":"admin@vartex.test","displayName":"Vartex Admin","password":"VeryStrongAdminPassword!2026"}'
+expect_status 201 "Vartex Admin bootstrap"
+
+admin_csrf="$(get_csrf "$ADMIN_COOKIE")"
+api_request "$ADMIN_COOKIE" POST "/api/auth/login" "$admin_csrf" \
+  '{"email":"admin@vartex.test","password":"VeryStrongAdminPassword!2026"}'
+expect_status 200 "Vartex Admin login"
+admin_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# MDOHS Principal registration must remain pending until Vartex Admin approves it.
+principal_csrf="$(get_csrf "$PRINCIPAL_COOKIE")"
+api_request "$PRINCIPAL_COOKIE" POST "/api/auth/register" "$principal_csrf" \
+  '{"role":"principal","academyCode":"MDOHS-2026","displayName":"MDOHS Principal","email":"principal@mdohs.test","password":"PrincipalPassword!2026"}'
+expect_status 202 "Principal registration"
+PRINCIPAL_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
+  '{"email":"principal@mdohs.test","password":"PrincipalPassword!2026"}'
+expect_status 403 "Unapproved Principal login"
+
+api_request "$ADMIN_COOKIE" GET "/api/approvals" "" ""
+expect_status 200 "Vartex Admin approval queue"
+PRINCIPAL_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "principal") { echo $item["id"]; break; }
+')"
+[[ -n "$PRINCIPAL_APPROVAL_ID" ]] || fail "Principal approval request missing"
+api_request "$ADMIN_COOKIE" POST "/api/approvals/$PRINCIPAL_APPROVAL_ID/decision" "$admin_csrf" \
+  '{"decision":"approve","note":"CI approval test"}'
+expect_status 200 "Vartex Admin approves Principal"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
+  '{"email":"principal@mdohs.test","password":"PrincipalPassword!2026"}'
+expect_status 200 "Approved Principal login"
+principal_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Ustad and Student registrations are pending until Principal approval.
+ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
+api_request "$USTAD_COOKIE" POST "/api/auth/register" "$ustad_csrf" \
+  '{"role":"ustad","academyCode":"MDOHS-2026","displayName":"Test Ustad","email":"ustad@mdohs.test","password":"UstadPassword!2026"}'
+expect_status 202 "Ustad registration"
+USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+
+student_csrf="$(get_csrf "$STUDENT_COOKIE")"
+api_request "$STUDENT_COOKIE" POST "/api/auth/register" "$student_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"StudentPassword!2026"}'
+expect_status 202 "Student registration"
+STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+expect_status 200 "Principal approval queue"
+USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "ustad") { echo $item["id"]; break; }
+')"
+STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student") { echo $item["id"]; break; }
+')"
+[[ -n "$USTAD_APPROVAL_ID" && -n "$STUDENT_APPROVAL_ID" ]] || fail "Student/Ustad approval requests missing"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$USTAD_APPROVAL_ID/decision" "$principal_csrf" \
+  '{"decision":"approve"}'
+expect_status 200 "Principal approves Ustad"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
+  '{"decision":"approve"}'
+expect_status 200 "Principal approves Student"
+
+# Principal assigns the Student to the approved Ustad and selects a level.
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
+  "{\"roll\":\"M001\",\"level\":\"primary\",\"ustadUserId\":$USTAD_ID}"
+expect_status 200 "Principal edits and assigns Student"
+
+api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
+expect_status 200 "Principal roster access"
+ASSIGNED_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  echo $d["items"][0]["ustad_user_id"] ?? "";
+')"
+[[ "$ASSIGNED_USTAD" == "$USTAD_ID" ]] || fail "Student-to-Ustad assignment was not persisted"
+
+# Ustad sees assigned Students only; Student cannot access approvals or edit roster.
+api_request "$USTAD_COOKIE" POST "/api/auth/login" "$ustad_csrf" \
+  '{"email":"ustad@mdohs.test","password":"UstadPassword!2026"}'
+expect_status 200 "Approved Ustad login"
+ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+api_request "$USTAD_COOKIE" GET "/api/students" "" ""
+expect_status 200 "Ustad assigned roster access"
+
+api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
+  '{"email":"student@mdohs.test","password":"StudentPassword!2026"}'
+expect_status 200 "Approved Student login"
+student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
+expect_status 403 "Student cannot access approval queue"
+api_request "$STUDENT_COOKIE" PATCH "/api/students/$STUDENT_ID" "$student_csrf" \
+  '{"displayName":"Attempted Escalation","role":"principal"}'
+expect_status 403 "Student cannot escalate role or edit roster"
+
+# Private room metadata and audit history are server-generated.
+api_request "$PRINCIPAL_COOKIE" GET "/api/room" "" ""
+expect_status 200 "Principal Jitsi room access"
+ROOM_MODE="$(printf '%s' "$LAST_BODY" | json_value accessMode)"
+[[ "$ROOM_MODE" == "unguessable-room-name" || "$ROOM_MODE" == "jitsi-jwt" ]] || fail "Unexpected room security mode"
+
+api_request "$PRINCIPAL_COOKIE" GET "/api/audit-logs" "" ""
+expect_status 200 "Principal audit log access"
+
+# Principal can release a Student; released account loses access.
+api_request "$PRINCIPAL_COOKIE" POST "/api/students/$STUDENT_ID/release" "$principal_csrf" ""
+expect_status 200 "Principal releases Student"
+api_request "$STUDENT_COOKIE" GET "/api/auth/me" "" ""
+expect_status 403 "Released Student account is blocked"
+
+# Duplicate account registration must be rejected by the database unique constraint.
+DUPLICATE_COOKIE="$TMP/duplicate.cookie"
+duplicate_csrf="$(get_csrf "$DUPLICATE_COOKIE")"
+api_request "$DUPLICATE_COOKIE" POST "/api/auth/register" "$duplicate_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
+expect_status 409 "Duplicate email registration"
+
+echo "PASS: PHP API auth, approvals, tenant roles, roster persistence, assignment, release, audit, and Jitsi-room smoke tests"

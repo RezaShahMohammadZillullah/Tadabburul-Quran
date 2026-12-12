@@ -1,0 +1,58 @@
+name: Verify isolated Tadabburul Quran workspace
+
+on:
+  push:
+    branches:
+      - chatgpt/academy-enterprise-dev
+    paths:
+      - '.github/workflows/verify-dev.yml'
+      - 'src/**'
+      - 'public/api/**'
+      - 'scripts/cleanup_academy_audio.php'
+      - 'tests/**'
+      - 'tests/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'server.ts'
+      - 'scripts/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chatgpt/academy-enterprise-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: Voice command regression tests
+        run: npm test
+      - name: Standard edition production build
+        run: npm run build:standard
+      - name: Enterprise edition production build
+        run: npm run build:enterprise
+      - name: Set up PHP with SQLite
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, sqlite3, fileinfo, openssl
+      - name: PHP syntax checks
+        run: |
+          php -l public/api/lib.php
+          php -l public/api/index.php
+          php -l public/api/router.php
+          php -l scripts/cleanup_academy_audio.php
+      - name: PHP API authorization integration tests
+        run: bash tests/php_api_smoke.sh
