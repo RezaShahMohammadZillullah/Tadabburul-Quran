@@ -329,7 +329,7 @@ def build_enterprise_bundle() -> Path:
     env = os.environ.copy()
     env["VITE_EDITION"] = "enterprise"
     subprocess.run(
-        ["npx", "vite", "build", "--outDir", str(ENTERPRISE_DIST_DIR)],
+        ["npx", "vite", "build", "--mode", "enterprise", "--outDir", str(ENTERPRISE_DIST_DIR)],
         cwd=str(ROOT),
         env=env,
         check=True,
