@@ -174,6 +174,47 @@ CREATE TABLE IF NOT EXISTS academy_drive_credentials (
   connected_email TEXT,
   connected_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hifz_lessons (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  assigned_by INTEGER NOT NULL REFERENCES users(id),
+  lesson_type TEXT NOT NULL CHECK(lesson_type IN ('new_sabaq','sabqi','amukhta')),
+  surah_id INTEGER NOT NULL CHECK(surah_id BETWEEN 1 AND 114),
+  from_ayah INTEGER NOT NULL CHECK(from_ayah >= 1),
+  to_ayah INTEGER NOT NULL CHECK(to_ayah >= from_ayah),
+  due_date TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','completed','cancelled')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hifz_lessons_student ON hifz_lessons(academy_id, student_user_id, status, lesson_type);
+CREATE TABLE IF NOT EXISTS hifz_recitations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  lesson_id INTEGER NOT NULL REFERENCES hifz_lessons(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  audio_id TEXT REFERENCES audio_files(id) ON DELETE SET NULL,
+  transcript TEXT,
+  student_note TEXT,
+  status TEXT NOT NULL DEFAULT 'submitted' CHECK(status IN ('submitted','reviewed','needs_revision')),
+  submitted_at TEXT NOT NULL,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  review_note TEXT,
+  score INTEGER CHECK(score IS NULL OR score BETWEEN 0 AND 100)
+);
+CREATE INDEX IF NOT EXISTS idx_hifz_recitations_student ON hifz_recitations(academy_id, student_user_id, submitted_at);
+CREATE TABLE IF NOT EXISTS hifz_review_marks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  recitation_id INTEGER NOT NULL REFERENCES hifz_recitations(id) ON DELETE CASCADE,
+  category TEXT NOT NULL CHECK(category IN ('tajwid','makhraj','hifz','fluency','other')),
+  ayah_number INTEGER,
+  word_position INTEGER,
+  note TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 SQL);
 
     $seed = $pdo->prepare(
