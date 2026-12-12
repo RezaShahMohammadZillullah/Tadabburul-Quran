@@ -251,6 +251,14 @@ function api_audit(
     ]);
 }
 
+function api_text_length(string $value): int {
+    if (function_exists('mb_strlen')) {
+        return mb_strlen($value, 'UTF-8');
+    }
+    $count = preg_match_all('/./us', $value, $matches);
+    return $count === false ? strlen($value) : $count;
+}
+
 function api_public_user(array $user): array {
     unset($user['password_hash']);
     return $user;
