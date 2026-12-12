@@ -38,6 +38,8 @@ jobs:
         run: npm run build:enterprise-pack
       - name: Build Enterprise cPanel deployment ZIP
         run: npm run build:enterprise-cpanel-pack
+      - name: Build MDOHS Hifz Academy cPanel ZIP
+        run: python3 scripts/create_mdo_hs_cpanel_pack.py
       - name: Verify generated ZIP integrity and edition separation
         run: |
           python3 - <<'PY'
@@ -56,6 +58,10 @@ jobs:
               "tadabbur-hifz-demo-installer.zip": {
                   "app/index.html", "server-start.mjs",
                   "START-HIFZ-DEMO.bat", "INSTALL-AND-RUN-WINDOWS.bat"
+              },
+              "MDOHS-Hifz-Academy-cPanel.zip": {
+                  "index.html", "api/index.php", "api/lib.php",
+                  "MDOHS-CPANEL-README.md", "config/mdo-hs-madrasa.template.json"
               },
               "tadabburul-quran-enterprise-cpanel.zip": {
                   "index.html", "api/index.php", "api/lib.php",
@@ -99,7 +105,7 @@ jobs:
           php -l public/api/index.php
           php -l public/api/router.php
           php -l scripts/cleanup_academy_audio.php
-          python3 -m py_compile scripts/create_enterprise_cpanel_pack.py
+          python3 -m py_compile scripts/create_enterprise_cpanel_pack.py scripts/create_mdo_hs_cpanel_pack.py
       - name: PHP API authorization and persistence smoke tests
         run: bash tests/php_api_smoke.sh
       - name: 48-hour audio retention and permanent-audio safety tests
