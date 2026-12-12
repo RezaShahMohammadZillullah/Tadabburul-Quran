@@ -75,3 +75,31 @@ The first Vartex Admin is created through the protected API bootstrap endpoint u
 6. Do not enable public registrations or real student data until Vartex Admin bootstrap and approval workflows are tested.
 
 This package is a staging/deployment bundle, not a completed commercial release. Frontend-to-API Hifz workflow integration, real Drive credentials, Jitsi JWT server configuration, and browser end-to-end tests remain release gates.
+
+## cPanel fallback: private PHP configuration file (when Environment Variables are unavailable)
+
+The API also loads server settings from a PHP file outside the document root. This avoids Passenger and does not expose secrets to browser code.
+
+1. Create this file in the account-private directory:
+   `/home/CPANEL_USER/tadabbur-enterprise-private/config.php`
+2. Set file permissions to `0600` (directory remains `0700`).
+3. Use this PHP array format; replace every placeholder locally. Do not commit the real file to GitHub or upload it under `public_html`.
+
+```php
+<?php
+return [
+    'TADABBUR_ENTERPRISE_ENABLED' => '1',
+    'TADABBUR_DATA_DIR' => '/home/CPANEL_USER/tadabbur-enterprise-private',
+    'TADABBUR_ADMIN_BOOTSTRAP_KEY' => 'PASTE_A_LONG_RANDOM_SECRET_HERE',
+    'TADABBUR_AUDIT_SALT' => 'PASTE_A_DIFFERENT_LONG_RANDOM_SECRET_HERE',
+    'TADABBUR_ENCRYPTION_KEY' => 'PASTE_BASE64_32_BYTE_KEY_HERE',
+];
+```
+
+The Academy API loads this file automatically from the account home directory before reading configuration. Existing PHP-FPM environment values take precedence. Only the documented server-side keys are accepted. Keep the bootstrap key private and rotate/remove it after the first Vartex Admin account is created, following the bootstrap procedure.
+
+For this hosting account, the expected absolute path is:
+`/home/vartexengg/tadabbur-enterprise-private/config.php`
+
+The private directory and config file must remain outside `public_html`. Never share the contents of this file in chat, screenshots, support tickets, or GitHub.
+
