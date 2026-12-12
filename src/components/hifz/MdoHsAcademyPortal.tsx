@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student'; display_name: string; academy_id: number; csrfToken?: string };
+type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student' | 'vartex_admin'; display_name: string; academy_id: number; csrfToken?: string };
 type Lesson = { id: number; student_user_id: number; student_name: string; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
 type Recitation = { id: number; audio_id?: string|null; lesson_id: number; student_user_id: number; student_name: string; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
 type RosterItem = { id?: number; user_id?: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
@@ -40,8 +40,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [score,setScore] = useState('85');
   const [reviewNote,setReviewNote] = useState('');
   const [recitationFile,setRecitationFile] = useState<File|null>(null);
+  const [approvals,setApprovals] = useState<any[]>([]);
+  const [registerMode,setRegisterMode] = useState(false);
+  const [registerRole,setRegisterRole] = useState<'principal'|'ustad'|'student'>('principal');
+  const [registerName,setRegisterName] = useState('');
+  const [registerPhone,setRegisterPhone] = useState('');
 
   const refresh = useCallback(async (role: ApiUser['role']) => {
+    if (role === 'vartex_admin') { const queue = await request('/approvals'); setApprovals(queue.items || []); return; }
     const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations')];
     if (role !== 'student') tasks.push(request('/students'));
     if (role === 'principal') tasks.push(request('/ustads'));
@@ -62,7 +68,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     try {
       const session = await request('/auth/me');
       const current = session.user || session;
-      if (current?.role && ['principal','ustad','student'].includes(current.role)) {
+      if (current?.role && ['principal','ustad','student','vartex_admin'].includes(current.role)) {
         setUser(current);
         if (session.csrfToken) setCsrf(session.csrfToken);
         await refresh(current.role);
@@ -71,6 +77,20 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   }, [refresh]);
 
   useEffect(() => { loadSession().catch(e=>setError(e.message)); }, [loadSession]);
+
+  const register = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try { await request('/auth/register','POST',{role:registerRole,academyCode:'MDOHS-2026',displayName:registerName,email,phone:registerPhone,password,designation:'Principal'},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
+    catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
+    finally { setBusy(false); }
+  };
+
+  const decideApproval = async (id:number, decision:'approve'|'reject') => {
+    setBusy(true); setError('');
+    try { await request('/approvals/'+id+'/decision','POST',{decision,note:'MDOHS trial account review'},csrf); await refresh('vartex_admin'); setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।'); }
+    catch(e) { setError(e instanceof Error ? e.message : 'অনুমোদন ব্যর্থ'); }
+    finally { setBusy(false); }
+  };
 
   const login = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
