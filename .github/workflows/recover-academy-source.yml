@@ -1,0 +1,83 @@
+name: Recover archived Academy source
+
+on:
+  push:
+    branches: [Academy]
+    paths:
+      - .github/workflows/recover-academy-source.yml
+
+permissions:
+  contents: write
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Academy
+        uses: actions/checkout@v4
+        with:
+          ref: Academy
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract the committed source archive into an isolated branch
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, shutil, zipfile
+          from pathlib import Path
+
+          archive = Path("tadabburul-quran-github-source-2026-12-10.zip")
+          if not archive.is_file():
+              raise SystemExit(f"Required source archive not found: {archive}")
+
+          temp = Path(os.environ["RUNNER_TEMP"]) / "tadabbur-source-extracted"
+          temp.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP member: {bad}")
+              names = zf.namelist()
+              for name in names:
+                  target = (temp / name).resolve()
+                  if temp.resolve() not in target.parents and target != temp.resolve():
+                      raise SystemExit(f"Unsafe ZIP path: {name}")
+              zf.extractall(temp)
+
+          package_files = list(temp.rglob("package.json"))
+          package_files = [p for p in package_files if "node_modules" not in p.parts]
+          if not package_files:
+              raise SystemExit("No package.json found in the archived source.")
+          if len(package_files) > 1:
+              print("Multiple package.json files found:")
+              for p in package_files[:30]:
+                  print(p.relative_to(temp))
+          roots = [p.parent for p in package_files]
+          # Select the shallowest package root as the primary app root.
+          app_root = min(roots, key=lambda p: len(p.parts))
+          print(f"Selected application root: {app_root.relative_to(temp)}")
+          print(f"ZIP entries: {len(names)}")
+          print(f"package.json files: {len(package_files)}")
+
+          destination = Path("recovered-source")
+          if destination.exists():
+              shutil.rmtree(destination)
+          shutil.copytree(
+              app_root,
+              destination,
+              ignore=shutil.ignore_patterns(
+                  ".git", "node_modules", "dist", ".next", "coverage",
+                  "*.zip", "*.7z", "*.rar"
+              ),
+          )
+          print("Recovered top-level files:")
+          for p in sorted(destination.iterdir()):
+              print(("DIR  " if p.is_dir() else "FILE ") + p.name)
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chatgpt/source-recovered
+          git add recovered-source
+          git commit -m "Recover archived application source for inspection"
+          git push --force-with-lease origin chatgpt/source-recovered
