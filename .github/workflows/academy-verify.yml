@@ -32,6 +32,51 @@ jobs:
         run: npm run build:standard
       - name: Enterprise production build
         run: npm run build:enterprise
+      - name: Build Standard cPanel distribution ZIP
+        run: npm run build:pack
+      - name: Build Enterprise local distribution ZIPs
+        run: npm run build:enterprise-pack
+      - name: Verify generated ZIP integrity and required files
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          downloads = Path("public/downloads")
+          expected = {
+              "tadabburul-quran-app-pack.zip": {
+                  "index.html", "sw.js", "manifest.webmanifest"
+              },
+              "tadabburul-quran-enterprise-academy-local.zip": {
+                  "app/index.html", "server-start.mjs",
+                  "START-HIFZ-DEMO.bat", "INSTALL-AND-RUN-WINDOWS.bat"
+              },
+              "tadabbur-hifz-demo-installer.zip": {
+                  "app/index.html", "server-start.mjs",
+                  "START-HIFZ-DEMO.bat", "INSTALL-AND-RUN-WINDOWS.bat"
+              },
+          }
+          for filename, required in expected.items():
+              archive = downloads / filename
+              if not archive.is_file():
+                  raise SystemExit(f"FAIL: missing {archive}")
+              with ZipFile(archive) as zf:
+                  bad = zf.testzip()
+                  if bad:
+                      raise SystemExit(f"FAIL: corrupt member {bad} in {filename}")
+                  names = set(zf.namelist())
+                  missing = required - names
+                  if missing:
+                      raise SystemExit(f"FAIL: {filename} missing {sorted(missing)}")
+              print(f"PASS: {filename} ({archive.stat().st_size} bytes)")
+          PY
+      - name: Upload verified distribution ZIPs
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabbur-academy-distribution-packs
+          path: public/downloads/*.zip
+          if-no-files-found: error
+          retention-days: 14
       - name: Set up PHP with SQLite
         uses: shivammathur/setup-php@v2
         with:
