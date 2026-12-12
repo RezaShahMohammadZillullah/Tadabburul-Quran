@@ -36,5 +36,7 @@ jobs:
         run: npm run lint
       - name: Voice command regression tests
         run: npm test
-      - name: Production build
-        run: npm run build
+      - name: Standard edition production build
+        run: npm run build:standard
+      - name: Enterprise edition production build
+        run: npm run build:enterprise
