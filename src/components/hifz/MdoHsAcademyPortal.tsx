@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student'; display_name: string; academy_id: number };
+type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student'; display_name: string; academy_id: number; csrfToken?: string };
 type Lesson = { id: number; student_user_id: number; student_name: string; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
 type Recitation = { id: number; lesson_id: number; student_user_id: number; student_name: string; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
-type RosterItem = { id: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
+type RosterItem = { id?: number; user_id?: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
 const API = '/api';
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
@@ -50,7 +50,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     if (role !== 'student') {
       const roster = values[2].items || [];
       setStudents(roster);
-      if (!studentId && roster[0]) setStudentId(String(roster[0].id));
+      if (!studentId && roster[0]) setStudentId(String(roster[0].user_id ?? roster[0].id));
       if (role === 'principal') setUstads(values[3]?.items || []);
     }
   }, [studentId]);
@@ -63,6 +63,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       const current = session.user || session;
       if (current?.role && ['principal','ustad','student'].includes(current.role)) {
         setUser(current);
+        if (session.csrfToken) setCsrf(session.csrfToken);
         await refresh(current.role);
       }
     } catch { /* not logged in */ }
@@ -76,7 +77,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       const result = await request('/auth/login','POST',{email,password},csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
-      setUser(current); setPassword(''); await refresh(current.role);
+      setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
     } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
     finally { setBusy(false); }
   };
@@ -138,7 +139,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         {user.role!=='student' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">শিক্ষার্থীর জন্য পাঠ নির্ধারণ</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <label className="text-sm">শিক্ষার্থী<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">নির্বাচন করুন</option>{students.map(s=><option key={s.id} value={s.id}>{s.display_name}</option>)}</select></label>
+            <label className="text-sm">শিক্ষার্থী<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">নির্বাচন করুন</option>{students.map(s=><option key={s.user_id ?? s.id} value={s.user_id ?? s.id}>{s.display_name}</option>)}</select></label>
             <label className="text-sm">পাঠের ধরন<select className={inputClass+' mt-1'} value={lessonType} onChange={e=>setLessonType(e.target.value as any)}><option value="new_sabaq">নতুন সবক</option><option value="sabqi">সবকী</option><option value="amukhta">আমুখতা</option></select></label>
             <label className="text-sm">সূরা নম্বর<input className={inputClass+' mt-1'} type="number" min="1" max="114" value={surah} onChange={e=>setSurah(e.target.value)} required/></label>
             <label className="text-sm">শুরু আয়াত<input className={inputClass+' mt-1'} type="number" min="1" value={from} onChange={e=>setFrom(e.target.value)} required/></label>
@@ -154,7 +155,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         </form>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">পাঠের তালিকা</h2>{lessons.length===0?<p className="text-sm text-slate-500">এখনো কোনো পাঠ নির্ধারণ করা হয়নি।</p>:<div className="space-y-2">{lessons.map(l=><article key={l.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm"><div className="font-semibold">{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</div><div className="text-xs text-slate-500">{l.student_name} · {l.due_date||'তারিখ নির্ধারিত নয়'} · {l.status}</div>{l.notes&&<p className="mt-1">{l.notes}</p>}</article>)}</div>}</section>
         {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
-        {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
+        {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.user_id ?? u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
       </>}
     </div>
   </div>;
