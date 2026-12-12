@@ -16,6 +16,7 @@ interface DownloadCenterModalProps {
   open: boolean;
   onClose: () => void;
   onOpenEnterpriseDemo?: () => void;
+  showEnterpriseDownloads?: boolean;
 }
 
 export const DownloadCenterModal: React.FC<DownloadCenterModalProps> = ({
@@ -23,6 +24,7 @@ export const DownloadCenterModal: React.FC<DownloadCenterModalProps> = ({
   open,
   onClose,
   onOpenEnterpriseDemo,
+  showEnterpriseDownloads = false,
 }) => {
   const [roadmapText, setRoadmapText] = useState<string>('');
   const [showRoadmapPreview, setShowRoadmapPreview] = useState(false);
@@ -120,8 +122,8 @@ export const DownloadCenterModal: React.FC<DownloadCenterModalProps> = ({
             </div>
           </div>
 
-          {/* Card 2: Enterprise Local Laptop Installer ZIP */}
-          <div className="rounded-2xl border border-amber-500/35 dark:border-amber-300/25 bg-amber-50/75 dark:bg-amber-950/30 p-4 space-y-2.5">
+          {showEnterpriseDownloads && (
+            <div className="rounded-2xl border border-amber-500/35 dark:border-amber-300/25 bg-amber-50/75 dark:bg-amber-950/30 p-4 space-y-2.5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 max-w-xl">
                 <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 dark:text-amber-300">
@@ -162,7 +164,8 @@ export const DownloadCenterModal: React.FC<DownloadCenterModalProps> = ({
                 )}
               </div>
             </div>
-          </div>
+            </div>
+          )}
 
           {/* Card 3: English Feature & Roadmap Summary */}
           <div className="rounded-2xl border border-emerald-950/15 dark:border-white/15 bg-slate-50/90 dark:bg-[#10261F] p-4 space-y-3">
