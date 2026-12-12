@@ -52,3 +52,11 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Extended `tests/php_api_smoke.sh` to exercise creation of New Sabaq/Sabqi/Amukhta lessons, student submission, Ustad review and review retrieval.
 - Updated `docs/MDOHS-MADRASA-SETUP.md` with the API contract and remaining release gates.
 - Not yet verified by a CI run after the API changes. UI remains localStorage/demo-backed; provisioning/invitation, UI connection, browser tests and MDOHS cPanel package remain incomplete. Do not distribute as ready.
+
+
+## Password policy update (2026-12-13)
+
+- User-approved minimum: Vartex Admin 8 characters; Principal, Ustad and Student 6 characters.
+- Updated `public/api/index.php` registration and first-admin bootstrap validation on the `Academy` branch.
+- Updated `tests/php_api_smoke.sh` to verify 7-character Admin and 5-character student passwords are rejected, while 8-character Admin and 6-character role passwords are accepted by the full workflow.
+- Source changes are committed to `Academy` only. Live cPanel deployment and first Admin bootstrap remain pending user-run deployment; no credentials are stored in source or sent to ChatGPT.
