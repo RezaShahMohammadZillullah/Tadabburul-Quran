@@ -2,6 +2,55 @@
 declare(strict_types=1);
 
 /**
+ * Load server-only configuration from the account's private directory.
+ * Expected location: <account-home>/tadabbur-enterprise-private/config.php
+ * The file must return an array of environment variable names and values.
+ */
+(function (): void {
+    $projectRoot = dirname(__DIR__, 2);
+    $accountHome = dirname(dirname($projectRoot));
+    $privateConfig = $accountHome
+        . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private'
+        . DIRECTORY_SEPARATOR . 'config.php';
+
+    if (!is_file($privateConfig) || !is_readable($privateConfig)) {
+        return;
+    }
+
+    $settings = require $privateConfig;
+    if (!is_array($settings)) {
+        error_log('Tadabbur API: private config.php must return an array.');
+        return;
+    }
+
+    $allowed = [
+        'TADABBUR_ENTERPRISE_ENABLED',
+        'TADABBUR_DATA_DIR',
+        'TADABBUR_ADMIN_BOOTSTRAP_KEY',
+        'TADABBUR_AUDIT_SALT',
+        'TADABBUR_ENCRYPTION_KEY',
+        'GOOGLE_DRIVE_CLIENT_ID',
+        'GOOGLE_DRIVE_CLIENT_SECRET',
+        'GOOGLE_DRIVE_REDIRECT_URI',
+        'JITSI_DOMAIN',
+        'JITSI_APP_ID',
+        'JITSI_APP_SECRET',
+    ];
+
+    foreach ($allowed as $name) {
+        if (!array_key_exists($name, $settings) || !is_string($settings[$name])) {
+            continue;
+        }
+        if (getenv($name) === false) {
+            putenv($name . '=' . $settings[$name]);
+            $_ENV[$name] = $settings[$name];
+            $_SERVER[$name] = $settings[$name];
+        }
+    }
+})();
+
+
+/**
  * Tadabburul Quran Enterprise API helpers.
  * No credentials, roles, or tenant identifiers are trusted from browser storage.
  */
