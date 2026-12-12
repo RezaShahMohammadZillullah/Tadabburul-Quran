@@ -1,0 +1,14 @@
+# Copy these directives into the Enterprise deployment's Apache .htaccess
+# or configure equivalent environment variables in cPanel / PHP-FPM.
+# Never put the bootstrap key or audit salt in frontend JavaScript.
+SetEnv TADABBUR_ENTERPRISE_ENABLED 1
+SetEnv TADABBUR_DATA_DIR /home/CPANEL_USER/tadabbur-private-data
+SetEnv TADABBUR_ADMIN_BOOTSTRAP_KEY REPLACE_WITH_A_LONG_RANDOM_SECRET
+SetEnv TADABBUR_AUDIT_SALT REPLACE_WITH_A_DIFFERENT_LONG_RANDOM_SECRET
+
+# Optional: enforced Jitsi access requires a JWT-enabled Jitsi server.
+# SetEnv JITSI_DOMAIN meet.example.com
+# SetEnv JITSI_APP_ID tadabbur-academy
+# SetEnv JITSI_APP_SECRET REPLACE_WITH_JITSI_JWT_SECRET
+
+# Google Drive OAuth credentials are not yet implemented in this API version.
