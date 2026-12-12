@@ -6,8 +6,11 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
-    "build": "vite build",
-    "build:pack": "vite build && python3 scripts/create_app_pack.py && python3 scripts/create_enterprise_pack.py",
+    "build": "vite build --mode standard",
+    "build:standard": "vite build --mode standard",
+    "build:enterprise": "vite build --mode enterprise",
+    "build:pack": "npm run build:standard && python3 scripts/create_app_pack.py",
+    "build:enterprise-pack": "python3 scripts/create_enterprise_pack.py",
     "backup:github": "python3 scripts/create_github_backup.py",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
