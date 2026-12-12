@@ -157,14 +157,28 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       </header>
       {error && <div role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</div>}
       {notice && <div role="status" className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm">{notice}</div>}
-      {!user ? <form onSubmit={login} className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
-        <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
-        <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-        <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
-        <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
-        <p className="text-xs text-slate-500">অ্যাকাউন্ট না থাকলে Academy administrator-এর মাধ্যমে অনুমোদিত অ্যাকাউন্ট তৈরি করতে হবে। এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই।</p>
-      </form> : <>
-        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
+      {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
+        {!registerMode ? <form onSubmit={login} className="space-y-4">
+          <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
+          <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
+          <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
+          <button type="button" className="w-full rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800" onClick={()=>{setRegisterMode(true);setError('');}}>নতুন অ্যাকাউন্টের আবেদন</button>
+        </form> : <form onSubmit={register} className="space-y-4">
+          <h2 className="text-lg font-bold">MDOHS অ্যাকাউন্টের আবেদন</h2>
+          <p className="text-xs text-slate-500">Principal-এর আবেদন Vartex Admin অনুমোদন করবেন। Ustad ও Student-এর আবেদন Principal অনুমোদন করবেন।</p>
+          <label className="block text-sm">ভূমিকা<select className={inputClass+' mt-1'} value={registerRole} onChange={e=>setRegisterRole(e.target.value as 'principal'|'ustad'|'student')}><option value="principal">Principal</option><option value="ustad">Ustad</option><option value="student">Student</option></select></label>
+          <label className="block text-sm">পূর্ণ নাম<input className={inputClass+' mt-1'} required value={registerName} onChange={e=>setRegisterName(e.target.value)}/></label>
+          <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">ফোন (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
+          <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)<input className={inputClass+' mt-1'} type="password" autoComplete="new-password" minLength={10} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          <button className={buttonClass+' w-full'} disabled={busy}>{busy?'জমা হচ্ছে…':'আবেদন জমা দিন'}</button>
+          <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
+        </form>}
+      </div> : <>
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
+        {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
         {user.role!=='student' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">শিক্ষার্থীর জন্য পাঠ নির্ধারণ</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
