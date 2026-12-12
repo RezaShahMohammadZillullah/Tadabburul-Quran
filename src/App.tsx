@@ -30,6 +30,8 @@ import {
 import { TRANSLATIONS } from './i18n/translations';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import { calculatePrayerSchedule } from './utils/astronomy';
+
+const IS_ENTERPRISE_EDITION = import.meta.env.MODE === 'enterprise';
 import {
   BookmarkItem,
   DailyAyahItem,
@@ -983,18 +985,23 @@ export default function App() {
 
       <OfflineIndicator lang={lang} />
 
-      <EnterpriseAcademyModal
-        lang={lang}
-        open={showAcademyModal}
-        onOpen={() => setShowAcademyModal(true)}
-        onClose={() => setShowAcademyModal(false)}
-      />
+      {IS_ENTERPRISE_EDITION && (
+        <EnterpriseAcademyModal
+          lang={lang}
+          open={showAcademyModal}
+          onOpen={() => setShowAcademyModal(true)}
+          onClose={() => setShowAcademyModal(false)}
+        />
+      )}
 
       <DownloadCenterModal
         lang={lang}
         open={showDownloadCenter}
         onClose={() => setShowDownloadCenter(false)}
-        onOpenEnterpriseDemo={() => setShowAcademyModal(true)}
+        showEnterpriseDownloads={IS_ENTERPRISE_EDITION}
+        onOpenEnterpriseDemo={
+          IS_ENTERPRISE_EDITION ? () => setShowAcademyModal(true) : undefined
+        }
       />
 
       {sharedCardRequest && (
