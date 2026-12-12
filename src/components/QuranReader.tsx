@@ -51,6 +51,8 @@ import {
   SurahSummary,
 } from '../types/app';
 import { toLocalizedDigits } from '../utils/astronomy';
+import { consumePendingQuranCommand, subscribeVoiceCommand } from '../voiceAppBridge';
+import { ParsedVoiceCommand } from '../utils/voiceCommandParser';
 import {
   alignTajweedToBangla,
   alignTajweedToIndoPak,
@@ -306,6 +308,7 @@ export const QuranReader: React.FC<QuranReaderProps> = ({
 
   const [audioSrc, setAudioSrc] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(false);
+  const pendingVoiceCommandRef = useRef<ParsedVoiceCommand | null>(null);
   const [singlePlayingKey, setSinglePlayingKey] = useState<string | null>(null);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [activeVerseKey, setActiveVerseKey] = useState<string | null>(null);
@@ -1683,6 +1686,82 @@ export const QuranReader: React.FC<QuranReaderProps> = ({
       stopDualPlayback(true);
     }
   };
+
+  // Consume queued Quran voice commands after navigation, and also listen while
+  // the reader is already open. Playback waits until the selected Surah/audio is ready.
+  useEffect(() => {
+    const pending = consumePendingQuranCommand();
+    if (pending) pendingVoiceCommandRef.current = pending;
+
+    return subscribeVoiceCommand((cmd) => {
+      if (cmd.action === 'stop') {
+        pendingVoiceCommandRef.current = null;
+        stopDualPlayback(true);
+        return;
+      }
+      if (
+        cmd.tab === 'quran' &&
+        (cmd.action !== undefined ||
+          cmd.audioMode !== undefined ||
+          cmd.rangeStart !== undefined ||
+          cmd.rangeEnd !== undefined)
+      ) {
+        pendingVoiceCommandRef.current = cmd;
+      }
+    });
+  }, [stopDualPlayback]);
+
+  useEffect(() => {
+    const pending = pendingVoiceCommandRef.current;
+    if (!pending) return;
+
+    if (pending.audioMode) {
+      const nextMode: AudioSyncMode =
+        pending.audioMode === 'arabic' || pending.audioMode === 'arabic-english'
+          ? 'arabic'
+          : 'arabic-bangla';
+      if (bnMode !== nextMode) {
+        handleBnModeChange(nextMode);
+        return;
+      }
+    }
+
+    if (pending.rangeStart !== undefined || pending.rangeEnd !== undefined) {
+      setRangeStartAyah(pending.rangeStart ?? safeRangeStart);
+      setRangeEndAyah(pending.rangeEnd ?? safeRangeEnd);
+      pendingVoiceCommandRef.current = {
+        ...pending,
+        rangeStart: undefined,
+        rangeEnd: undefined,
+      };
+      return;
+    }
+
+    if (pending.action === 'stop') {
+      pendingVoiceCommandRef.current = null;
+      stopDualPlayback(true);
+      return;
+    }
+
+    if (pending.action === 'play') {
+      if (loading || verses.length === 0 || !audioSrc) return;
+      pendingVoiceCommandRef.current = null;
+      void togglePlayChapter();
+      return;
+    }
+
+    pendingVoiceCommandRef.current = null;
+  }, [
+    bnMode,
+    loading,
+    verses.length,
+    audioSrc,
+    safeRangeStart,
+    safeRangeEnd,
+    togglePlayChapter,
+    handleBnModeChange,
+    stopDualPlayback,
+  ]);
 
   const playSingleWord = (word: QuranWord, verseKey: string) => {
     const uniqueKey = `${verseKey}_${word.position}`;
