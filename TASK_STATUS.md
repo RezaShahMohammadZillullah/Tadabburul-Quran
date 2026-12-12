@@ -1,44 +1,40 @@
 # Task Status — Tadabburul Quran
 
-Updated: 2026-12-12
-MDOHS template commit: `f4e426b3dc06eb7c9140acc50eb7eef03eaa3b99`
-Active branch: `Academy`
-Source integration merge: `f4c59c68b6a40df5a3c4ebf628af88326aa7c503`
+Updated: 2026-12-12  
+Active branch: `Academy`  
+Production branch: `main` (must remain untouched)  
+MDOHS roster configuration commit: pending this commit
 
 Status definitions: PASS = verified by actual executed output; FAIL = executed and failed; BLOCKED = unavailable due to an identified limitation; NOT RUN = not yet executed; IN PROGRESS = currently running.
 
 | Workstream | Status | Evidence / next action |
 |---|---|---|
-| MDOHS blank setup template | PASS | `public/config/mdo-hs-madrasa.template.json` committed; 1 Principal, 3 Ustad and 6 Student slots, personal/assignment fields blank. |
-| MDOHS API/UI provisioning | NOT RUN | Template documented; next integrate authenticated tenant provisioning and replace localStorage demo state. |
-| Branch inventory | PASS | Repository branches inspected; Academy selected. |
-| Complete editable source | PASS | PR #1 merged into Academy. |
-| main isolation | PASS | PR base was Academy; main not modified. |
+| Academy source integration | PASS | PR #1 merged into Academy. |
+| main isolation | PASS | Work is confined to Academy; main not modified. |
+| MDOHS roster data | PASS | Principal Mr Aminur Rashid; 3 named Ustads; 6 named students with supplied WhatsApp numbers and Primary/Mid/Pro levels. |
+| MDOHS authenticated provisioning | NOT RUN | Roster JSON is configuration only; create secure account invitation/bootstrap flow. |
+| Hifz UI/API integration | NOT RUN | HifzAcademyDemo still uses localStorage and hard-coded demo users; connect all roles to PHP API. |
+| Student/Ustad assignment | PARTIAL | API smoke covers assignment endpoint; no MDOHS front-end workflow yet. |
+| New Sabaq/Sabqi/Amukhta | PARTIAL | Data model/UI concepts exist; persist and manage individual ranges through authenticated API. |
 | Voice parser implementation | PASS | Parser and regression tests present. |
-| Voice regression tests | PASS | CI run #1: 6 test groups passed, 0 failed. |
-| npm dependency installation | PASS | CI run #1: npm ci installed 482 packages. |
-| TypeScript check | PASS | CI run #1: npm run lint succeeded. |
-| Standard production build | PASS | CI run #1: Vite 8.4.2, 1,741 modules transformed. |
-| Enterprise production build | PASS | CI run #1: Vite 8.4.2, 1,741 modules transformed. |
-| PHP syntax checks | PASS | PHP 8.3 syntax checks passed for five backend/cleanup files. |
-| PHP API smoke tests | PASS | CI run #1: authentication, approval, tenant roles, assignment, release, audit and Jitsi-room smoke test passed. |
-| Standard cPanel ZIP generation | IN PROGRESS | Latest CI run #17 is building and validating distribution packs. |
-| Enterprise local ZIP generation | IN PROGRESS | Latest CI run #17 is building and validating launcher pack contents. |
-| ZIP integrity and artifact upload | IN PROGRESS | Latest CI run #17. |
-| Genuine native Windows MSI/EXE installers | NOT RUN | Existing enterprise ZIP uses BAT launchers; no native installer project yet. |
-| Frontend/API authentication integration | NOT RUN | Hifz demo still uses localStorage-based demo state. |
+| Voice regression tests | PASS | CI run #18 passed. |
+| npm dependency installation | PASS | CI run #18 passed npm ci. |
+| TypeScript check | PASS | CI run #18 passed. |
+| Standard production build | PASS | CI run #18 passed. |
+| Enterprise production build | PASS | CI run #18 passed. |
+| Standard cPanel ZIP generation | PASS | CI run #18 generated and ZIP-integrity-checked distribution packs. |
+| Generic Enterprise cPanel ZIP generation | PASS | CI run #18 generated and ZIP-integrity-checked generic Enterprise ZIP; not MDOHS-ready. |
+| Enterprise local ZIP generation | PASS | CI run #18 generated and checked local demo ZIPs; not a native installer. |
+| PHP syntax checks | PASS | CI run #18 passed PHP 8.3 syntax checks. |
+| PHP API smoke tests | PASS | CI run #18 passed authentication, approval, tenant roles, assignment, release, audit and Jitsi-room smoke tests. |
+| 48-hour audio cleanup safety tests | PASS | CI run #18 passed automated retention/permanent-audio safety tests. |
+| Google Drive real OAuth/backup | PARTIAL | Code exists; live OAuth/Drive integration still needs real configuration and test. |
+| Jitsi real audio/video | PARTIAL | Room endpoint smoke-tested; browser audio/video session not verified. |
+| WhatsApp contact workflow | NOT RUN | Roster numbers entered as WhatsApp fields; UI links/permissions not verified. |
 | Full authorization audit | NOT RUN | Review every API route and cross-tenant access. |
-| Student/Ustad CRUD and assignment | PARTIAL | API smoke covers student edit/assignment/release; full frontend workflow not verified. |
-| Principal approval and audit history | PARTIAL | API smoke covers approval and audit access; exhaustive history tests pending. |
-| Jitsi integration | PARTIAL | API smoke verifies room endpoint; real group audio/video not browser-tested. |
-| WhatsApp integration | NOT RUN | Verify only supplied contact numbers and appropriate links. |
-| 48-hour audio cleanup | PARTIAL | PHP syntax passes; cleanup runtime, backup retry/failure and permanent-audio exclusion tests pending. |
-| Google Drive backup | PARTIAL | Code verifies remote file metadata and size; real OAuth/Drive integration not tested. |
-| Automatic updates | PARTIAL | Vite PWA autoUpdate configured; release-to-installed-client update test pending. |
-| Live cPanel deployment | NOT AUTHORIZED | Do not deploy. |
+| MDOHS-branded cPanel ZIP | NOT RUN | Build only after API-backed MDOHS UI and provisioning pass release gates. |
+| Genuine native Windows MSI/EXE | NOT RUN | Existing local package uses BAT launchers, not native installers. |
+| Live cPanel deployment | NOT AUTHORIZED | Do not deploy; user handles cPanel. |
 
-The successful initial CI run has a non-fatal large JavaScript chunk warning (>500 kB). No installer is declared release-ready.
-
-
-## MDOHS setup note
-The MDOHS JSON is a blank provisioning template only. It is not connected to the live UI/database yet and must not be treated as a provisioned academy. See `docs/MDOHS-MADRASA-SETUP.md` for field mapping and release gates.
+## MDOHS configuration
+See `docs/MDOHS-MADRASA-SETUP.md` and `public/config/mdo-hs-madrasa.template.json`. The JSON records the supplied roster but does not create accounts or activate a live tenant. The generic Enterprise cPanel ZIP from CI run #18 is not the requested finished MDOHS trial package.
