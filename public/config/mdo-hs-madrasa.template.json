@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "tenant": {
+    "name": "MDOHS Madrasa",
+    "code": "MDOHS-2026",
+    "status": "setup_pending"
+  },
+  "principal": {
+    "name": "",
+    "phone": "",
+    "email": ""
+  },
+  "ustads": [
+    {
+      "slot": 1,
+      "name": "",
+      "phone": "",
+      "email": "",
+      "specialty": "",
+      "batchName": "",
+      "batchSchedule": "",
+      "whatsappGroupUrl": ""
+    },
+    {
+      "slot": 2,
+      "name": "",
+      "phone": "",
+      "email": "",
+      "specialty": "",
+      "batchName": "",
+      "batchSchedule": "",
+      "whatsappGroupUrl": ""
+    },
+    {
+      "slot": 3,
+      "name": "",
+      "phone": "",
+      "email": "",
+      "specialty": "",
+      "batchName": "",
+      "batchSchedule": "",
+      "whatsappGroupUrl": ""
+    }
+  ],
+  "students": [
+    {
+      "slot": 1,
+      "roll": "",
+      "name": "",
+      "level": "",
+      "guardianName": "",
+      "guardianPhone": "",
+      "admittedAt": "",
+      "ustadSlot": null,
+      "lessons": {
+        "newSabaq": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "sabaki": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "amukhta": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        }
+      }
+    },
+    {
+      "slot": 2,
+      "roll": "",
+      "name": "",
+      "level": "",
+      "guardianName": "",
+      "guardianPhone": "",
+      "admittedAt": "",
+      "ustadSlot": null,
+      "lessons": {
+        "newSabaq": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "sabaki": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "amukhta": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        }
+      }
+    },
+    {
+      "slot": 3,
+      "roll": "",
+      "name": "",
+      "level": "",
+      "guardianName": "",
+      "guardianPhone": "",
+      "admittedAt": "",
+      "ustadSlot": null,
+      "lessons": {
+        "newSabaq": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "sabaki": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "amukhta": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        }
+      }
+    },
+    {
+      "slot": 4,
+      "roll": "",
+      "name": "",
+      "level": "",
+      "guardianName": "",
+      "guardianPhone": "",
+      "admittedAt": "",
+      "ustadSlot": null,
+      "lessons": {
+        "newSabaq": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "sabaki": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "amukhta": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        }
+      }
+    },
+    {
+      "slot": 5,
+      "roll": "",
+      "name": "",
+      "level": "",
+      "guardianName": "",
+      "guardianPhone": "",
+      "admittedAt": "",
+      "ustadSlot": null,
+      "lessons": {
+        "newSabaq": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "sabaki": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "amukhta": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        }
+      }
+    },
+    {
+      "slot": 6,
+      "roll": "",
+      "name": "",
+      "level": "",
+      "guardianName": "",
+      "guardianPhone": "",
+      "admittedAt": "",
+      "ustadSlot": null,
+      "lessons": {
+        "newSabaq": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "sabaki": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        },
+        "amukhta": {
+          "surahId": null,
+          "fromAyah": null,
+          "toAyah": null
+        }
+      }
+    }
+  ],
+  "policy": {
+    "audioRetentionHours": 48,
+    "driveBackupRequiredBeforeDeletion": true,
+    "jitsiPrivateRooms": true
+  },
+  "notes": [
+    "All personal/contact/assignment fields intentionally blank pending MDOHS confirmation.",
+    "Do not create accounts or activate students from this template alone.",
+    "This is a setup template, not a live tenant database record."
+  ]
+}
