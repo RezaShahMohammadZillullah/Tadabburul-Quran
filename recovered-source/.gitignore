@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.local
+*.keystore
+*.jks
+*.zip
+public/downloads/
