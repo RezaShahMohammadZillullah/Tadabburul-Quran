@@ -998,6 +998,206 @@ try {
         api_json_response(['ok' => true, 'audioId' => $id, 'expiresAt' => $expires], 201);
     }
 
+    if ($method === 'GET' && $path === 'hifz/lessons') {
+        $user = api_current_user($db);
+        $sql = 'SELECT l.*, student.display_name AS student_name, teacher.display_name AS ustad_name
+                FROM hifz_lessons l
+                JOIN users student ON student.id = l.student_user_id
+                LEFT JOIN users teacher ON teacher.id = l.assigned_by
+                WHERE l.academy_id = ?';
+        $params = [(int) $user['academy_id']];
+        if ($user['role'] === 'student') {
+            $sql .= ' AND l.student_user_id = ?';
+            $params[] = (int) $user['id'];
+        } elseif ($user['role'] === 'ustad') {
+            $sql .= ' AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = l.student_user_id AND sp.ustad_user_id = ?)';
+            $params[] = (int) $user['id'];
+        } elseif ($user['role'] !== 'principal') {
+            api_error('FORBIDDEN', 403);
+        }
+        if (isset($_GET['studentUserId']) && $user['role'] !== 'student') {
+            $sql .= ' AND l.student_user_id = ?';
+            $params[] = (int) $_GET['studentUserId'];
+        }
+        $sql .= ' ORDER BY l.created_at DESC, l.id DESC';
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && $path === 'hifz/lessons') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad']);
+        $body = api_request_json();
+        $studentId = (int) ($body['studentUserId'] ?? 0);
+        $type = (string) ($body['lessonType'] ?? '');
+        $surah = (int) ($body['surahId'] ?? 0);
+        $from = (int) ($body['fromAyah'] ?? 0);
+        $to = (int) ($body['toAyah'] ?? 0);
+        $due = trim((string) ($body['dueDate'] ?? ''));
+        $notes = trim((string) ($body['notes'] ?? ''));
+        if ($studentId <= 0 || !in_array($type, ['new_sabaq', 'sabqi', 'amukhta'], true) ||
+            $surah < 1 || $surah > 114 || $from < 1 || $to < $from || $to > 286 ||
+            ($due !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $due)) ||
+            api_text_length($notes) > 1000) {
+            api_error('INVALID_HIFZ_LESSON', 422);
+        }
+        $studentCheck = $db->prepare(
+            "SELECT COUNT(*) FROM users u JOIN student_profiles sp ON sp.user_id = u.id
+             WHERE u.id = ? AND u.academy_id = ? AND u.role = 'student'
+               AND u.status = 'approved' AND sp.status = 'active'
+               AND (? = 'principal' OR sp.ustad_user_id = ?)"
+        );
+        $studentCheck->execute([$studentId, (int) $user['academy_id'], $user['role'], (int) $user['id']]);
+        if ((int) $studentCheck->fetchColumn() !== 1) api_error('STUDENT_NOT_ASSIGNED', 403);
+
+        $now = api_now();
+        $stmt = $db->prepare(
+            'INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'
+        );
+        $stmt->execute([(int) $user['academy_id'], $studentId, (int) $user['id'], $type, $surah, $from, $to, $due ?: null, $notes ?: null, 'active', $now, $now]);
+        $id = (int) $db->lastInsertId();
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.lesson_created', 'hifz_lesson', (string) $id, [
+            'studentUserId' => $studentId, 'lessonType' => $type, 'surahId' => $surah, 'fromAyah' => $from, 'toAyah' => $to,
+        ]);
+        api_json_response(['ok' => true, 'lessonId' => $id], 201);
+    }
+
+    if ($method === 'PATCH' && count($segments) === 3 && $segments[0] === 'hifz' && $segments[1] === 'lessons' && ctype_digit($segments[2])) {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad']);
+        $lessonId = (int) $segments[2];
+        $body = api_request_json();
+        $status = (string) ($body['status'] ?? '');
+        if (!in_array($status, ['active', 'completed', 'cancelled'], true)) api_error('INVALID_LESSON_STATUS', 422);
+        $sql = 'SELECT l.student_user_id FROM hifz_lessons l WHERE l.id = ? AND l.academy_id = ?';
+        $params = [$lessonId, (int) $user['academy_id']];
+        if ($user['role'] === 'ustad') {
+            $sql .= ' AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = l.student_user_id AND sp.ustad_user_id = ?)';
+            $params[] = (int) $user['id'];
+        }
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        if (!$stmt->fetch()) api_error('LESSON_NOT_FOUND', 404);
+        $db->prepare('UPDATE hifz_lessons SET status = ?, updated_at = ? WHERE id = ?')
+            ->execute([$status, api_now(), $lessonId]);
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.lesson_updated', 'hifz_lesson', (string) $lessonId, ['status' => $status]);
+        api_json_response(['ok' => true, 'lessonId' => $lessonId, 'status' => $status]);
+    }
+
+    if ($method === 'GET' && $path === 'hifz/recitations') {
+        $user = api_current_user($db);
+        $sql = 'SELECT r.*, l.lesson_type, l.surah_id, l.from_ayah, l.to_ayah,
+                       student.display_name AS student_name, reviewer.display_name AS reviewer_name
+                FROM hifz_recitations r
+                JOIN hifz_lessons l ON l.id = r.lesson_id
+                JOIN users student ON student.id = r.student_user_id
+                LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
+                WHERE r.academy_id = ?';
+        $params = [(int) $user['academy_id']];
+        if ($user['role'] === 'student') {
+            $sql .= ' AND r.student_user_id = ?';
+            $params[] = (int) $user['id'];
+        } elseif ($user['role'] === 'ustad') {
+            $sql .= ' AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = r.student_user_id AND sp.ustad_user_id = ?)';
+            $params[] = (int) $user['id'];
+        } elseif ($user['role'] !== 'principal') {
+            api_error('FORBIDDEN', 403);
+        }
+        $sql .= ' ORDER BY r.submitted_at DESC, r.id DESC';
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        $items = $stmt->fetchAll();
+        foreach ($items as &$item) {
+            $marks = $db->prepare('SELECT category, ayah_number, word_position, note FROM hifz_review_marks WHERE recitation_id = ? ORDER BY id');
+            $marks->execute([(int) $item['id']]);
+            $item['marks'] = $marks->fetchAll();
+        }
+        unset($item);
+        api_json_response(['ok' => true, 'items' => $items]);
+    }
+
+    if ($method === 'POST' && $path === 'hifz/recitations') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['student']);
+        $body = api_request_json();
+        $lessonId = (int) ($body['lessonId'] ?? 0);
+        $audioId = trim((string) ($body['audioId'] ?? ''));
+        $transcript = trim((string) ($body['transcript'] ?? ''));
+        $note = trim((string) ($body['studentNote'] ?? ''));
+        if ($lessonId <= 0 || api_text_length($transcript) > 4000 || api_text_length($note) > 1000) api_error('INVALID_RECITATION', 422);
+        $lesson = $db->prepare(
+            "SELECT id FROM hifz_lessons WHERE id = ? AND academy_id = ? AND student_user_id = ? AND status = 'active'"
+        );
+        $lesson->execute([$lessonId, (int) $user['academy_id'], (int) $user['id']]);
+        if (!$lesson->fetch()) api_error('LESSON_NOT_FOUND', 404);
+        if ($audioId !== '') {
+            $audio = $db->prepare('SELECT COUNT(*) FROM audio_files WHERE id = ? AND academy_id = ? AND uploaded_by = ? AND deleted_at IS NULL');
+            $audio->execute([$audioId, (int) $user['academy_id'], (int) $user['id']]);
+            if ((int) $audio->fetchColumn() !== 1) api_error('AUDIO_NOT_FOUND', 404);
+        }
+        $stmt = $db->prepare(
+            "INSERT INTO hifz_recitations(academy_id,lesson_id,student_user_id,audio_id,transcript,student_note,status,submitted_at)
+             VALUES(?,?,?,?,?,?, 'submitted', ?)"
+        );
+        $stmt->execute([(int) $user['academy_id'], $lessonId, (int) $user['id'], $audioId ?: null, $transcript ?: null, $note ?: null, api_now()]);
+        $id = (int) $db->lastInsertId();
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_submitted', 'hifz_recitation', (string) $id, ['lessonId' => $lessonId, 'audioId' => $audioId ?: null]);
+        api_json_response(['ok' => true, 'recitationId' => $id], 201);
+    }
+
+    if ($method === 'PATCH' && count($segments) === 3 && $segments[0] === 'hifz' && $segments[1] === 'recitations' && ctype_digit($segments[2])) {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad']);
+        $recitationId = (int) $segments[2];
+        $body = api_request_json();
+        $score = array_key_exists('score', $body) && $body['score'] !== null ? (int) $body['score'] : null;
+        $status = (string) ($body['status'] ?? 'reviewed');
+        $reviewNote = trim((string) ($body['reviewNote'] ?? ''));
+        $marks = $body['marks'] ?? [];
+        if (($score !== null && ($score < 0 || $score > 100)) ||
+            !in_array($status, ['reviewed', 'needs_revision'], true) ||
+            !is_array($marks) || count($marks) > 100 || api_text_length($reviewNote) > 2000) {
+            api_error('INVALID_RECITATION_REVIEW', 422);
+        }
+        $sql = 'SELECT r.student_user_id FROM hifz_recitations r WHERE r.id = ? AND r.academy_id = ?';
+        $params = [$recitationId, (int) $user['academy_id']];
+        if ($user['role'] === 'ustad') {
+            $sql .= ' AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = r.student_user_id AND sp.ustad_user_id = ?)';
+            $params[] = (int) $user['id'];
+        }
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        if (!$stmt->fetch()) api_error('RECITATION_NOT_FOUND', 404);
+        $db->beginTransaction();
+        $db->prepare('UPDATE hifz_recitations SET status = ?, reviewed_by = ?, reviewed_at = ?, review_note = ?, score = ? WHERE id = ?')
+            ->execute([$status, (int) $user['id'], api_now(), $reviewNote ?: null, $score, $recitationId]);
+        $db->prepare('DELETE FROM hifz_review_marks WHERE recitation_id = ?')->execute([$recitationId]);
+        $insertMark = $db->prepare('INSERT INTO hifz_review_marks(recitation_id,category,ayah_number,word_position,note,created_at) VALUES(?,?,?,?,?,?)');
+        foreach ($marks as $mark) {
+            if (!is_array($mark)) api_error('INVALID_REVIEW_MARK', 422);
+            $category = (string) ($mark['category'] ?? '');
+            $markNote = trim((string) ($mark['note'] ?? ''));
+            $ayah = isset($mark['ayahNumber']) ? (int) $mark['ayahNumber'] : null;
+            $word = isset($mark['wordPosition']) ? (int) $mark['wordPosition'] : null;
+            if (!in_array($category, ['tajwid', 'makhraj', 'hifz', 'fluency', 'other'], true) ||
+                $markNote === '' || api_text_length($markNote) > 500 ||
+                ($ayah !== null && $ayah < 1) || ($word !== null && $word < 1)) {
+                $db->rollBack();
+                api_error('INVALID_REVIEW_MARK', 422);
+            }
+            $insertMark->execute([$recitationId, $category, $ayah, $word, $markNote, api_now()]);
+        }
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_reviewed', 'hifz_recitation', (string) $recitationId, ['status' => $status, 'score' => $score, 'markCount' => count($marks)]);
+        $db->commit();
+        api_json_response(['ok' => true, 'recitationId' => $recitationId, 'status' => $status]);
+    }
+
     api_error('ROUTE_NOT_FOUND', 404);
 } catch (PDOException $e) {
     if ($db->inTransaction()) {
