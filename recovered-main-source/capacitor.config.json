@@ -1,0 +1,12 @@
+{
+  "appId": "com.vartexengg.tadabbur",
+  "appName": "তাদাব্বুরুল কুরআন",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#07110E"
+  },
+  "ios": {
+    "backgroundColor": "#07110E"
+  }
+}

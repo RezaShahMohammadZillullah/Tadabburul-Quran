@@ -1,0 +1,17 @@
+{
+  "packageId": "com.vartexengg.tadabbur",
+  "host": "tadabbur.vartexengg.com",
+  "name": "তাদাব্বুরুল কুরআন · Tadabburul Quran",
+  "launcherName": "তাদাব্বুর",
+  "display": "standalone",
+  "themeColor": "#065F46",
+  "navigationColor": "#081426",
+  "backgroundColor": "#07110E",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://tadabbur.vartexengg.com/pwa-512x512.png",
+  "maskableIconUrl": "https://tadabbur.vartexengg.com/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1
+}
