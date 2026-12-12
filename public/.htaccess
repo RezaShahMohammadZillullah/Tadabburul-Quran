@@ -1,0 +1,9 @@
+# Tadabburul Quran PWA — Automatic Update Cache Policy for cPanel / Apache / LiteSpeed
+# Ensures users receive new app releases automatically without clearing cache or uninstalling.
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+</IfModule>

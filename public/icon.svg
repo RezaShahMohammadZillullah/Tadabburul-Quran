@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="emeraldBg" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#07543E" />
+      <stop offset="100%" stop-color="#03261C" />
+    </radialGradient>
+    <linearGradient id="goldLeft" x1="124" y1="148" x2="256" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5D982" />
+      <stop offset="100%" stop-color="#C99B3B" />
+    </linearGradient>
+    <linearGradient id="goldRight" x1="388" y1="148" x2="256" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBE7A4" />
+      <stop offset="100%" stop-color="#DFB354" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#emeraldBg)" />
+  <path
+    d="M276 154 A38 38 0 1 0 276 214 A29.5 29.5 0 1 1 276 154 Z"
+    fill="#F4D378"
+  />
+  <polygon points="124,148 188,168 256,324 256,400" fill="url(#goldLeft)" />
+  <polygon points="388,148 324,168 256,324 256,400" fill="url(#goldRight)" />
+</svg>

@@ -1,37 +1,47 @@
-# Tadabburul Quran (তাদাব্বুরুল কুরআন) — Source Backup & APK Build Repository
+# Tadabburul Quran (তাদাব্বুরুল কুরআন) — Complete Reproducible Source Code
+Crafted by **Vartex Engineering** (`https://tadabbur.vartexengg.com` · `https://www.vartexengg.com`)
 
-Crafted by **Vartex Engineering** (`https://vartexengg.com` | `https://tadabbur.vartexengg.com`).
+Unzipping this archive restores the exact full project (UI, 6,236-ayah smart phonetic & semantic search index, audio assets, service worker, Tailwind CSS, PWA manifest, and Capacitor APK configuration) ready to rebuild identically or package as a native Android `.apk` / `.aab`.
 
-## Repository Contents
-- `src/` — React + TypeScript entrypoint (`main.tsx`, `BnAudioDemo.tsx`, `App.tsx`, `index.css`).
-- `public/` — Complete production PWA web application (latest `v26` bundle `assets/index-Bp42OsQP-v26.js`, `assets/index-pzs5rHj5.css`, `sw.js`, `manifest.webmanifest`, `azkar-audio/bn/` trimmed Bangla audio clips, and full offline `demo-bn/` sample audio & timestamps).
-- `tools/bn-audio-splitter/` — Bangla audio timestamp alignment & splitting utilities.
-- `capacitor.config.json` & `android-twa-capacitor/` — Capacitor & Play Store TWA configuration (`com.vartexengg.tadabbur`).
-- `.github/workflows/build-apk.yml` — One-click GitHub Actions workflow to build an Android `.apk` directly in the cloud.
+## 1. Prerequisites
+- **Node.js 20+** and **npm** (or **Bun**)
+- **Python 3** (optional, for generating cPanel/source ZIP packs)
+- For Android `.apk`: **Java JDK 17+** and **Android Studio / Android SDK**
 
-## Quick Start (Web Build)
+## 2. Reproduce Exact Web Build (cPanel / Static Hosting)
 ```bash
 npm install
+npm run lint
 npm run build
 ```
+- Local dev preview (`http://localhost:3000`): `npm run dev`
+- Ready-to-upload cPanel distribution ZIP (`dist/` + assets): `npm run build:pack` (creates `public/downloads/tadabburul-quran-app-pack.zip`)
 
-## Build Android APK from This Repository
-
-### Method A: One-Click Cloud Build via GitHub Actions
-1. Upload/push this project to your GitHub repository.
-2. Go to **Actions** -> **Build Android APK** -> click **Run workflow**.
-3. Download the generated `app-debug.apk` from the workflow **Artifacts**.
-
-### Method B: Local Build with Capacitor + Android Studio
+## 3. Build Standalone Android `.apk` (Using Included `capacitor.config.json`)
+`capacitor.config.json` is already preconfigured at the project root pointing `webDir` to `dist/`. After extracting:
 ```bash
 npm install
 npm run build
-cp public/index.html dist/index.html
 npm install @capacitor/core @capacitor/cli @capacitor/android
 npx cap add android
 npx cap sync android
-npx cap open android
 ```
-From Android Studio, choose **Build -> Build Bundle(s) / APK(s) -> Build APK(s)** (or **Generate Signed Bundle / APK** for a release `.apk` / `.aab`).
+Then build the APK:
+- **Via Android Studio:** `npx cap open android` -> **Build -> Build Bundle(s) / APK(s) -> Build APK(s)**
+- **Via Command Line (Gradle):**
+```bash
+cd android && ./gradlew assembleDebug
+```
+Output APK: `android/app/build/outputs/apk/debug/app-debug.apk`
 
-> Note: `cp public/index.html dist/index.html` ensures the standalone production app opens directly inside the APK without the `BnAudioDemo` test overlay.
+For offline exact-time prayer alarms (`SCHEDULE_EXACT_ALARM`) inside the native Android build, pair Capacitor with `@capacitor/local-notifications` before running `npx cap sync android`.
+
+## 4. Push to GitHub
+```bash
+git init
+git add .
+git commit -m "Tadabburul Quran complete source backup"
+git branch -M main
+git remote add origin https://github.com/<YOUR_USERNAME>/<YOUR_REPO>.git
+git push -u origin main
+```

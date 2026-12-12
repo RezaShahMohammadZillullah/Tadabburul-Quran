@@ -1,0 +1,121 @@
+/* Service Worker extension for Daily Ayah Notifications (PWA & Desktop) */
+
+const SW_CACHE_NAME = 'noor-daily-ayah-cfg-v1';
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const openTab = data.openTab || '';
+  const verseKey = data.verseKey || '2:286';
+  const targetUrl =
+    data.url ||
+    (openTab === 'hifz'
+      ? '/?openTab=hifz'
+      : `/?dailyAyah=${encodeURIComponent(verseKey)}&openTafsir=1`);
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if (openTab === 'hifz') {
+            client.postMessage({ type: 'OPEN_HIFZ_TAB' });
+          } else {
+            client.postMessage({
+              type: 'OPEN_DAILY_AYAH',
+              chapterId: data.chapterId || Number(String(verseKey).split(':')[0]) || 2,
+              verseNumber: data.verseNumber || Number(String(verseKey).split(':')[1]) || 286,
+              verseKey,
+              openTafsir: true,
+            });
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
+});
+
+self.addEventListener('message', (event) => {
+  const msg = event.data;
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.type === 'SAVE_DAILY_NOTIFICATION_SNAPSHOT' && msg.payload) {
+    event.waitUntil(
+      caches.open(SW_CACHE_NAME).then((cache) =>
+        cache.put(
+          '/daily-ayah-snapshot.json',
+          new Response(JSON.stringify(msg.payload), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+      )
+    );
+  }
+});
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag !== 'daily-ayah-check') return;
+  event.waitUntil(
+    (async () => {
+      try {
+        const cache = await caches.open(SW_CACHE_NAME);
+        const res = await cache.match('/daily-ayah-snapshot.json');
+        if (!res) return;
+        const snapshot = await res.json();
+        if (!snapshot || !snapshot.enabled || !Array.isArray(snapshot.ayahs) || snapshot.ayahs.length === 0) {
+          return;
+        }
+
+        const now = new Date();
+        const nowMinutes = now.getHours() * 60 + now.getMinutes();
+        const scheduledMinutes = (snapshot.hour ?? 8) * 60 + (snapshot.minute ?? 0);
+        if (nowMinutes < scheduledMinutes) return;
+
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        const todayStamp = `${y}-${m}-${d}`;
+        if (snapshot.lastSentDate === todayStamp) return;
+
+        const utcDays = Math.floor(Date.UTC(y, now.getMonth(), now.getDate()) / 86400000);
+        const ayah = snapshot.ayahs[Math.abs(utcDays) % snapshot.ayahs.length];
+        if (!ayah) return;
+
+        const isBn = snapshot.lang !== 'en';
+        const title = isBn
+          ? `আজকের আয়াত · সূরা ${ayah.surahNameBn} (${ayah.verseKey})`
+          : `Daily Ayah · Surah ${ayah.surahNameEn} (${ayah.verseKey})`;
+        const body = isBn ? ayah.meaningBn : ayah.meaningEn;
+
+        await self.registration.showNotification(title, {
+          body,
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
+          tag: 'noor-daily-ayah',
+          renotify: true,
+          data: {
+            chapterId: ayah.chapterId,
+            verseNumber: ayah.verseNumber,
+            verseKey: ayah.verseKey,
+            openTafsir: true,
+            url: `/?dailyAyah=${encodeURIComponent(ayah.verseKey)}&openTafsir=1`,
+          },
+        });
+
+        snapshot.lastSentDate = todayStamp;
+        snapshot.lastSentVerseKey = ayah.verseKey;
+        await cache.put(
+          '/daily-ayah-snapshot.json',
+          new Response(JSON.stringify(snapshot), {
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      } catch {
+        // ignore background sync failures silently
+      }
+    })()
+  );
+});
