@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "tenant": {
-    "name": "MDOHS Madrasa",
+    "name": "MDOHS Hifz Academy",
     "code": "MDOHS-2026",
     "status": "setup_pending"
   },
   "principal": {
-    "name": "",
+    "name": "Mr Aminur Rashid",
     "phone": "",
     "email": ""
   },
   "ustads": [
     {
       "slot": 1,
-      "name": "",
+      "name": "Md Hamidul Islam",
       "phone": "",
       "email": "",
       "specialty": "",
@@ -23,7 +23,7 @@
     },
     {
       "slot": 2,
-      "name": "",
+      "name": "Alfaz Udding Ahmed",
       "phone": "",
       "email": "",
       "specialty": "",
@@ -33,7 +33,7 @@
     },
     {
       "slot": 3,
-      "name": "",
+      "name": "Md Al Amin",
       "phone": "",
       "email": "",
       "specialty": "",
@@ -46,8 +46,10 @@
     {
       "slot": 1,
       "roll": "",
-      "name": "",
-      "level": "",
+      "name": "Sabbir",
+      "level": "Primary",
+      "phone": "",
+      "whatsapp": "01303238290",
       "guardianName": "",
       "guardianPhone": "",
       "admittedAt": "",
@@ -73,8 +75,10 @@
     {
       "slot": 2,
       "roll": "",
-      "name": "",
-      "level": "",
+      "name": "Sohel Rana",
+      "level": "Mid",
+      "phone": "",
+      "whatsapp": "01913410068",
       "guardianName": "",
       "guardianPhone": "",
       "admittedAt": "",
@@ -100,8 +104,10 @@
     {
       "slot": 3,
       "roll": "",
-      "name": "",
-      "level": "",
+      "name": "Md. Iqbal Khalil",
+      "level": "Pro",
+      "phone": "",
+      "whatsapp": "01712676989",
       "guardianName": "",
       "guardianPhone": "",
       "admittedAt": "",
@@ -127,8 +133,10 @@
     {
       "slot": 4,
       "roll": "",
-      "name": "",
-      "level": "",
+      "name": "Md. Shawn mia",
+      "level": "Primary",
+      "phone": "",
+      "whatsapp": "01787254606",
       "guardianName": "",
       "guardianPhone": "",
       "admittedAt": "",
@@ -154,8 +162,10 @@
     {
       "slot": 5,
       "roll": "",
-      "name": "",
-      "level": "",
+      "name": "Md. Tanvir",
+      "level": "Mid",
+      "phone": "",
+      "whatsapp": "01722701409",
       "guardianName": "",
       "guardianPhone": "",
       "admittedAt": "",
@@ -181,8 +191,10 @@
     {
       "slot": 6,
       "roll": "",
-      "name": "",
-      "level": "",
+      "name": "Amadul",
+      "level": "Mid",
+      "phone": "",
+      "whatsapp": "01854224595",
       "guardianName": "",
       "guardianPhone": "",
       "admittedAt": "",
@@ -212,8 +224,10 @@
     "jitsiPrivateRooms": true
   },
   "notes": [
-    "All personal/contact/assignment fields intentionally blank pending MDOHS confirmation.",
-    "Do not create accounts or activate students from this template alone.",
-    "This is a setup template, not a live tenant database record."
+    "MDOHS roster populated from information supplied by the academy for the trial setup.",
+    "Mr Aminur Rashid is the separate Principal; Md Hamidul Islam, Alfaz Udding Ahmed and Md Al Amin are Ustads.",
+    "Student WhatsApp numbers are stored separately from guardian phone numbers; no guardian details were supplied.",
+    "No login credentials, passwords, roll numbers, admission dates or Ustad-to-student assignments are created by this template.",
+    "Do not activate accounts or treat this template as a live tenant database record until authenticated provisioning is implemented."
   ]
 }
