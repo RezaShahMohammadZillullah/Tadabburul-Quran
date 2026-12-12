@@ -124,7 +124,7 @@ npx cap open android   # Build -> Build Bundle(s) / APK(s)
             rel_dir = root_path.relative_to(DIST_DIR)
             # Never nest downloads/, chat attachments, or existing cPanel azkar-audio/bn/*.mp3 inside the cPanel update zip
             if rel_dir.parts and (
-                rel_dir.parts[0] == "downloads"
+                rel_dir.parts[0] in {"downloads", "api"}
                 or rel_dir.parts[:2] == ("assets", "aistudio")
                 or rel_dir.parts[:2] == ("azkar-audio", "bn")
             ):
