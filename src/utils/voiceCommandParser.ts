@@ -185,7 +185,11 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
     }
   }
 
-  // 4. Dua audio mode (Arabic only / Arabic+Bangla / Arabic+English)
+  // 4. Audio language / meaning mode. Accept Bangla and Romanized Bangla phrasing.
+  const asksArabicBangla =
+    /(শুধু\s*আরবি|arabic\s*only|only\s*arabic)/i.test(norm) === false &&
+    /(আরবি.*বাংলা|বাংলা.*আরবি|বাংলা\s*ও\s*আরবি|আরবি\s*ও\s*বাংলা|বাংলা\s*অর্থ|অর্থ\s*সহ|অর্থসহ|arabic.*bangla|bangla.*arabic|arbi.*bangla|bangla.*arbi|bangla\s*and\s*arabic|arabic\s*and\s*bangla|(?:ortho|orthho)\s*(?:soho|shoho)|meaning\s*(?:soho|shoho)|with\s+meaning)/i.test(norm);
+
   if (/(শুধু\s*আরবি|arabic\s*only|only\s*arabic)/i.test(norm)) {
     result.audioMode = 'arabic';
     result.matched = true;
@@ -194,10 +198,9 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
   ) {
     result.audioMode = 'arabic-english';
     result.matched = true;
-  } else if (
-    /(আরবি.*বাংলা|বাংলা\s*অর্থ|arabic.*bangla|bangla\s*meaning)/i.test(norm)
-  ) {
+  } else if (asksArabicBangla) {
     result.audioMode = 'arabic-bangla';
+    result.tab = result.tab ?? 'quran';
     result.matched = true;
   }
 
@@ -210,10 +213,22 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
     result.matched = true;
   }
 
-  // Play trigger if requested alongside Dua/audio mode without explicit numbers
+  // Quran recitation commands commonly arrive as short Romanized Bangla phrases.
+  // Treat "tilwat koro", "tilawat korun", "poro", and similar forms as Quran playback.
+  const asksQuranRecitation =
+    /(তিলাওয়াত|তিলাওয়াত|তেলাওয়াত|তেলাওয়াত|কুরআন.*(?:পড়|পড়|শোন)|কোরআন.*(?:পড়|পড়|শোন))/i.test(norm) ||
+    /\b(?:tilwat|tilawat|tilawaat|tilawatun|poro|porun|poren|recite)\b/i.test(norm);
+
+  if (asksQuranRecitation) {
+    result.tab = result.tab ?? 'quran';
+    result.action = result.action ?? 'play';
+    result.matched = true;
+  }
+
+  // Preserve existing play triggers for Dua and other audio sections.
   if (
     !result.action &&
-    /(শোনা|শোনাও|চালা|চালাও|পড়|পড়াও|\bplay\b|\brecite\b)/i.test(norm)
+    /(শোনা|শোনাও|চালা|চালাও|পড়|পড়|পড়াও|পড়াও|\\bplay\\b|\\brecite\\b|\\bshuno\\b|\\bshonaw\\b)/i.test(norm)
   ) {
     result.action = 'play';
     result.matched = true;
