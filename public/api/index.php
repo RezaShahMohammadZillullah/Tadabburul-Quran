@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/lib.php';
+require_once __DIR__ . '/drive.php';
 
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
@@ -360,6 +361,147 @@ try {
         $id = (int) $db->lastInsertId();
         api_audit($db, null, $id, 'admin.bootstrap', 'user', (string) $id);
         api_json_response(['ok' => true, 'status' => 'approved', 'userId' => $id], 201);
+    }
+
+    if ($method === 'GET' && $path === 'drive/connect-url') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        if (!api_drive_configured()) {
+            api_error('GOOGLE_DRIVE_NOT_CONFIGURED', 503);
+        }
+        $state = bin2hex(random_bytes(32));
+        $_SESSION['drive_oauth_state'] = $state;
+        $_SESSION['drive_oauth_academy_id'] = (int) $user['academy_id'];
+        $params = [
+            'client_id' => getenv('GOOGLE_DRIVE_CLIENT_ID'),
+            'redirect_uri' => getenv('GOOGLE_DRIVE_REDIRECT_URI'),
+            'response_type' => 'code',
+            'scope' => 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
+            'access_type' => 'offline',
+            'prompt' => 'consent',
+            'include_granted_scopes' => 'true',
+            'state' => $state,
+        ];
+        api_json_response([
+            'ok' => true,
+            'authUrl' => 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query($params),
+        ]);
+    }
+
+    if ($method === 'GET' && $path === 'drive/callback') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        $state = (string) ($_GET['state'] ?? '');
+        $expectedState = (string) ($_SESSION['drive_oauth_state'] ?? '');
+        $stateAcademy = (int) ($_SESSION['drive_oauth_academy_id'] ?? 0);
+        if ($state === '' || $expectedState === '' || !hash_equals($expectedState, $state) ||
+            $stateAcademy !== (int) $user['academy_id']) {
+            api_error('GOOGLE_DRIVE_OAUTH_STATE_INVALID', 400);
+        }
+        if (isset($_GET['error'])) {
+            unset($_SESSION['drive_oauth_state'], $_SESSION['drive_oauth_academy_id']);
+            api_error('GOOGLE_DRIVE_OAUTH_DENIED', 400);
+        }
+        $code = (string) ($_GET['code'] ?? '');
+        if ($code === '' || !api_drive_configured()) {
+            api_error('GOOGLE_DRIVE_OAUTH_CODE_OR_CONFIG_MISSING', 400);
+        }
+
+        $curl = curl_init('https://oauth2.googleapis.com/token');
+        curl_setopt_array($curl, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => http_build_query([
+                'code' => $code,
+                'client_id' => getenv('GOOGLE_DRIVE_CLIENT_ID'),
+                'client_secret' => getenv('GOOGLE_DRIVE_CLIENT_SECRET'),
+                'redirect_uri' => getenv('GOOGLE_DRIVE_REDIRECT_URI'),
+                'grant_type' => 'authorization_code',
+            ]),
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 15,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+        ]);
+        $tokenBody = curl_exec($curl);
+        $tokenStatus = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $tokenError = curl_error($curl);
+        curl_close($curl);
+        if ($tokenBody === false || $tokenStatus < 200 || $tokenStatus >= 300) {
+            error_log('Tadabbur Google Drive OAuth exchange failed: ' . ($tokenError ?: 'HTTP ' . $tokenStatus));
+            api_error('GOOGLE_DRIVE_OAUTH_EXCHANGE_FAILED', 502);
+        }
+        $tokenData = json_decode((string) $tokenBody, true);
+        if (!is_array($tokenData) || empty($tokenData['access_token'])) {
+            api_error('GOOGLE_DRIVE_OAUTH_TOKEN_INVALID', 502);
+        }
+
+        $refreshToken = (string) ($tokenData['refresh_token'] ?? '');
+        if ($refreshToken === '') {
+            $existing = $db->prepare(
+                'SELECT refresh_token_encrypted FROM academy_drive_credentials WHERE academy_id = ?'
+            );
+            $existing->execute([(int) $user['academy_id']]);
+            $encryptedExisting = $existing->fetchColumn();
+            if ($encryptedExisting) {
+                $refreshToken = api_drive_decrypt((string) $encryptedExisting);
+            }
+        }
+        if ($refreshToken === '') {
+            api_error('GOOGLE_DRIVE_REFRESH_TOKEN_MISSING', 502);
+        }
+
+        $accessToken = (string) $tokenData['access_token'];
+        $profile = api_drive_http(
+            'GET',
+            'https://www.googleapis.com/oauth2/v2/userinfo',
+            $accessToken
+        );
+        $connectedEmail = (string) ($profile['email'] ?? '');
+        if ($connectedEmail === '') {
+            api_error('GOOGLE_DRIVE_ACCOUNT_EMAIL_UNAVAILABLE', 502);
+        }
+        $academy = api_get_academy($db, (int) $user['academy_id']);
+        $folderId = api_drive_create_archive_folder($accessToken, (string) $academy['name']);
+
+        $db->prepare(
+            'INSERT INTO academy_drive_credentials(academy_id,refresh_token_encrypted,folder_id,connected_email,connected_at)
+             VALUES(?,?,?,?,?)
+             ON CONFLICT(academy_id) DO UPDATE SET
+               refresh_token_encrypted = excluded.refresh_token_encrypted,
+               folder_id = excluded.folder_id,
+               connected_email = excluded.connected_email,
+               connected_at = excluded.connected_at'
+        )->execute([
+            (int) $user['academy_id'],
+            api_drive_encrypt($refreshToken),
+            $folderId,
+            $connectedEmail,
+            api_now(),
+        ]);
+        unset($_SESSION['drive_oauth_state'], $_SESSION['drive_oauth_academy_id']);
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'drive.connected', 'academy', (string) $user['academy_id'], [
+            'connectedEmail' => $connectedEmail,
+            'folderId' => $folderId,
+        ]);
+        api_json_response(['ok' => true, 'connected' => true, 'connectedEmail' => $connectedEmail]);
+    }
+
+    if ($method === 'GET' && $path === 'drive/status') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        $stmt = $db->prepare(
+            'SELECT connected_email, folder_id, connected_at FROM academy_drive_credentials WHERE academy_id = ?'
+        );
+        $stmt->execute([(int) $user['academy_id']]);
+        $credential = $stmt->fetch();
+        api_json_response([
+            'ok' => true,
+            'connected' => (bool) $credential,
+            'connectedEmail' => $credential['connected_email'] ?? null,
+            'connectedAt' => $credential['connected_at'] ?? null,
+        ]);
     }
 
     if ($method === 'GET' && $path === 'approvals') {
@@ -748,6 +890,63 @@ try {
         $stmt->bindValue(2, $limit, PDO::PARAM_INT);
         $stmt->execute();
         api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && count($segments) === 3 && $segments[0] === 'audio' && $segments[2] === 'backup') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        if (!api_drive_configured()) {
+            api_error('GOOGLE_DRIVE_NOT_CONFIGURED', 503);
+        }
+        $audioStmt = $db->prepare('SELECT * FROM audio_files WHERE id = ? AND academy_id = ?');
+        $audioStmt->execute([$segments[1], (int) $user['academy_id']]);
+        $audio = $audioStmt->fetch();
+        if (!$audio || $audio['deleted_at'] !== null) {
+            api_error('AUDIO_NOT_FOUND', 404);
+        }
+        if ($audio['backup_status'] === 'verified') {
+            api_json_response([
+                'ok' => true,
+                'backupStatus' => 'verified',
+                'driveFileId' => $audio['drive_file_id'],
+                'verifiedAt' => $audio['drive_verified_at'],
+            ]);
+        }
+        $credentialCheck = $db->prepare(
+            'SELECT COUNT(*) FROM academy_drive_credentials WHERE academy_id = ? AND folder_id IS NOT NULL'
+        );
+        $credentialCheck->execute([(int) $user['academy_id']]);
+        if ((int) $credentialCheck->fetchColumn() !== 1) {
+            api_error('GOOGLE_DRIVE_NOT_CONNECTED', 409);
+        }
+
+        $db->prepare("UPDATE audio_files SET backup_status = 'pending' WHERE id = ?")
+            ->execute([$audio['id']]);
+        try {
+            $academy = api_get_academy($db, (int) $user['academy_id']);
+            $driveFileId = api_drive_upload_and_verify($db, $audio, $academy);
+            $verifiedAt = api_now();
+            $db->prepare(
+                "UPDATE audio_files SET backup_status = 'verified', drive_file_id = ?, drive_verified_at = ? WHERE id = ?"
+            )->execute([$driveFileId, $verifiedAt, $audio['id']]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'audio.drive_backup_verified', 'audio', (string) $audio['id'], [
+                'driveFileId' => $driveFileId,
+                'sizeBytes' => (int) $audio['size_bytes'],
+            ]);
+            api_json_response([
+                'ok' => true,
+                'backupStatus' => 'verified',
+                'driveFileId' => $driveFileId,
+                'verifiedAt' => $verifiedAt,
+            ]);
+        } catch (Throwable $e) {
+            $db->prepare("UPDATE audio_files SET backup_status = 'failed' WHERE id = ?")
+                ->execute([$audio['id']]);
+            error_log('Tadabbur Google Drive backup failed for ' . $audio['id'] . ': ' . $e->getMessage());
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'audio.drive_backup_failed', 'audio', (string) $audio['id']);
+            api_error('GOOGLE_DRIVE_BACKUP_FAILED_LOCAL_RETAINED', 502);
+        }
     }
 
     if ($method === 'POST' && $path === 'audio') {
