@@ -80,9 +80,21 @@ test('preserves existing Bangla Dua, Azkar, Hifz, and stop commands', () => {
   assert.equal(azkar.duaSection, 'azkar');
   assert.equal(azkar.action, 'play');
 
-  const hifz = parseVoiceCommand('হিফজ ৫০ পার্সেন্ট');
-  assert.equal(hifz.tab, 'hifz');
-  assert.equal(hifz.hifzHidePercent, 50);
+  const hifzCases: Array<[string, number]> = [
+    ['হিফজ ০ পার্সেন্ট', 0],
+    ['হিফজ ২০ পার্সেন্ট', 20],
+    ['হিফজ ৫০ পার্সেন্ট', 50],
+    ['হিফজ ১০০ পার্সেন্ট', 100],
+    ['hifz 0 percent', 0],
+    ['hifz 20 percent', 20],
+    ['hifz 50 percent', 50],
+    ['hifz 100 percent', 100],
+  ];
+  for (const [phrase, expected] of hifzCases) {
+    const hifz = parseVoiceCommand(phrase);
+    assert.equal(hifz.tab, 'hifz', phrase);
+    assert.equal(hifz.hifzHidePercent, expected, phrase);
+  }
 
   const stop = parseVoiceCommand('stop');
   assert.equal(stop.action, 'stop');
