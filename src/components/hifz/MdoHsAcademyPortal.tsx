@@ -39,6 +39,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [selectedLesson,setSelectedLesson] = useState('');
   const [score,setScore] = useState('85');
   const [reviewNote,setReviewNote] = useState('');
+  const [recitationFile,setRecitationFile] = useState<File|null>(null);
 
   const refresh = useCallback(async (role: ApiUser['role']) => {
     const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations')];
@@ -102,7 +103,15 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     e.preventDefault(); if (!selectedLesson) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      await request('/hifz/recitations','POST',{lessonId:Number(selectedLesson),studentNote:notes},csrf);
+      let audioId = '';
+      if (recitationFile) {
+        const form = new FormData(); form.append('audio', recitationFile);
+        const uploaded = await fetch(API + '/audio', {method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body:form});
+        const uploadData = await uploaded.json().catch(()=>({}));
+        if (!uploaded.ok) throw new Error(uploadData.message || uploadData.error || 'অডিও আপলোড হয়নি');
+        audioId = uploadData.audioId;
+      }
+      await request('/hifz/recitations','POST',{lessonId:Number(selectedLesson),audioId,studentNote:notes},csrf);
       setNotice('পাঠ জমা হয়েছে।'); await refresh(user!.role);
     } catch(e) { setError(e instanceof Error ? e.message : 'জমা হয়নি'); }
     finally { setBusy(false); }
@@ -151,7 +160,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         </form>}
         {user.role==='student' && <form onSubmit={submitRecitation} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">নির্ধারিত পাঠ জমা দিন</h2><select className={inputClass} value={selectedLesson} onChange={e=>setSelectedLesson(e.target.value)} required><option value="">সক্রিয় পাঠ নির্বাচন করুন</option>{lessons.filter(l=>l.status==='active').map(l=><option key={l.id} value={l.id}>{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</option>)}</select>
-          <label className="block text-sm">জমার নোট<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button className={buttonClass} disabled={busy||!selectedLesson}>পাঠ জমা দিন</button><p className="text-xs text-amber-700">এই সংস্করণে জমার রেকর্ড ও নোট সংরক্ষিত হয়; অডিও রেকর্ড/আপলোড সংযোগ পরবর্তী ধাপে যুক্ত হবে।</p>
+          <label className="block text-sm">তিলাওয়াতের অডিও (ঐচ্ছিক, সর্বোচ্চ ৩০ MB)<input className={inputClass+' mt-1'} type="file" accept="audio/*" onChange={e=>setRecitationFile(e.target.files?.[0] || null)}/></label><label className="block text-sm">জমার নোট<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button className={buttonClass} disabled={busy||!selectedLesson}>পাঠ জমা দিন</button><p className="text-xs text-slate-500">অডিও ঐচ্ছিক। আপলোড করা অডিও সার্ভারে ৪৮ ঘণ্টা পর্যন্ত রাখা হয়; ব্যাকআপ কনফিগার না থাকলে মেয়াদ শেষে স্বয়ংক্রিয় মুছে ফেলার নীতি প্রযোজ্য।</p>
         </form>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">পাঠের তালিকা</h2>{lessons.length===0?<p className="text-sm text-slate-500">এখনো কোনো পাঠ নির্ধারণ করা হয়নি।</p>:<div className="space-y-2">{lessons.map(l=><article key={l.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm"><div className="font-semibold">{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</div><div className="text-xs text-slate-500">{l.student_name} · {l.due_date||'তারিখ নির্ধারিত নয়'} · {l.status}</div>{l.notes&&<p className="mt-1">{l.notes}</p>}</article>)}</div>}</section>
         {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
