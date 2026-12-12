@@ -34,9 +34,11 @@ jobs:
         run: npm run build:enterprise
       - name: Build Standard cPanel distribution ZIP
         run: npm run build:pack
-      - name: Build Enterprise local distribution ZIPs
+      - name: Build Enterprise local demonstration ZIPs
         run: npm run build:enterprise-pack
-      - name: Verify generated ZIP integrity and required files
+      - name: Build Enterprise cPanel deployment ZIP
+        run: npm run build:enterprise-cpanel-pack
+      - name: Verify generated ZIP integrity and edition separation
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -55,6 +57,12 @@ jobs:
                   "app/index.html", "server-start.mjs",
                   "START-HIFZ-DEMO.bat", "INSTALL-AND-RUN-WINDOWS.bat"
               },
+              "tadabburul-quran-enterprise-cpanel.zip": {
+                  "index.html", "api/index.php", "api/lib.php",
+                  "api/drive.php", "api/.htaccess",
+                  "scripts/cleanup_academy_audio.php",
+                  "ENTERPRISE-CPANEL-SETUP.md"
+              },
           }
           for filename, required in expected.items():
               archive = downloads / filename
@@ -68,6 +76,8 @@ jobs:
                   missing = required - names
                   if missing:
                       raise SystemExit(f"FAIL: {filename} missing {sorted(missing)}")
+                  if filename == "tadabburul-quran-app-pack.zip" and "api/index.php" in names:
+                      raise SystemExit("FAIL: Standard edition must not contain Enterprise API.")
               print(f"PASS: {filename} ({archive.stat().st_size} bytes)")
           PY
       - name: Upload verified distribution ZIPs
@@ -81,7 +91,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_sqlite, sqlite3, fileinfo, openssl
+          extensions: pdo_sqlite, sqlite3, fileinfo, openssl, curl
       - name: PHP syntax checks
         run: |
           php -l public/api/lib.php
@@ -89,5 +99,6 @@ jobs:
           php -l public/api/index.php
           php -l public/api/router.php
           php -l scripts/cleanup_academy_audio.php
+          php -l scripts/create_enterprise_cpanel_pack.py
       - name: PHP API authorization and persistence smoke tests
         run: bash tests/php_api_smoke.sh
