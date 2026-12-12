@@ -3,21 +3,30 @@ import { ParsedVoiceCommand } from './utils/voiceCommandParser';
 export const VOICE_COMMAND_EVENT = 'tadabbur:voice-command';
 
 let pendingDuaCommand: ParsedVoiceCommand | null = null;
+let pendingQuranCommand: ParsedVoiceCommand | null = null;
 let pendingHifzCommand: ParsedVoiceCommand | null = null;
 
 export function dispatchVoiceCommand(cmd: ParsedVoiceCommand): void {
   if (typeof window === 'undefined') return;
 
-  // Store pending sub-commands briefly so newly mounted Dua/Hifz subviews consume them seamlessly
-  if (
-    cmd.duaSection ||
-    cmd.audioMode ||
-    cmd.rangeStart !== undefined ||
-    cmd.action !== undefined
-  ) {
+  // Route pending commands to the feature that owns them; never leak Quran playback
+  // commands into a later-mounted Dua card.
+  if (cmd.tab === 'dua' || cmd.duaSection) {
     pendingDuaCommand = { ...cmd };
+    const queued = pendingDuaCommand;
     window.setTimeout(() => {
-      if (pendingDuaCommand === cmd) pendingDuaCommand = null;
+      if (pendingDuaCommand === queued) pendingDuaCommand = null;
+    }, 3000);
+  }
+
+  if (
+    cmd.tab === 'quran' &&
+    (cmd.audioMode || cmd.rangeStart !== undefined || cmd.action !== undefined)
+  ) {
+    pendingQuranCommand = { ...cmd };
+    const queued = pendingQuranCommand;
+    window.setTimeout(() => {
+      if (pendingQuranCommand === queued) pendingQuranCommand = null;
     }, 3000);
   }
 
@@ -58,6 +67,13 @@ export function consumePendingDuaCommand(
   }
   const cmd = pendingDuaCommand;
   pendingDuaCommand = null;
+  return cmd;
+}
+
+export function consumePendingQuranCommand(): ParsedVoiceCommand | null {
+  if (!pendingQuranCommand) return null;
+  const cmd = pendingQuranCommand;
+  pendingQuranCommand = null;
   return cmd;
 }
 
