@@ -3,7 +3,7 @@
 Updated: 2026-12-12  
 Active branch: `Academy`  
 Production branch: `main` (must remain untouched)  
-MDOHS roster configuration commit: pending this commit
+MDOHS roster configuration: committed; current Academy HEAD checked 2026-12-12
 
 Status definitions: PASS = verified by actual executed output; FAIL = executed and failed; BLOCKED = unavailable due to an identified limitation; NOT RUN = not yet executed; IN PROGRESS = currently running.
 
@@ -12,10 +12,10 @@ Status definitions: PASS = verified by actual executed output; FAIL = executed a
 | Academy source integration | PASS | PR #1 merged into Academy. |
 | main isolation | PASS | Work is confined to Academy; main not modified. |
 | MDOHS roster data | PASS | Principal Mr Aminur Rashid; 3 named Ustads; 6 named students with supplied WhatsApp numbers and Primary/Mid/Pro levels. |
-| MDOHS authenticated provisioning | NOT RUN | Roster JSON is configuration only; create secure account invitation/bootstrap flow. |
-| Hifz UI/API integration | NOT RUN | HifzAcademyDemo still uses localStorage and hard-coded demo users; connect all roles to PHP API. |
-| Student/Ustad assignment | PARTIAL | API smoke covers assignment endpoint; no MDOHS front-end workflow yet. |
-| New Sabaq/Sabqi/Amukhta | PARTIAL | Data model/UI concepts exist; persist and manage individual ranges through authenticated API. |
+| MDOHS authenticated provisioning | BLOCKED | Registration is self-service with approval; config JSON is not imported. Need a one-time, authenticated provisioning flow that creates the named Principal/Ustads/students without embedding passwords or exposing public self-registration. |
+| Hifz UI/API integration | BLOCKED | Confirmed current HifzAcademyDemo still reads/writes localStorage and hard-coded demo users. PHP API currently exposes auth, roster, approvals, room, audit and audio upload routes, but no Sabaq/Sabqi/Amukhta lesson or recitation-submission/review endpoints. Implement API contract + endpoints before switching UI. |
+| Student/Ustad assignment | PARTIAL | Principal PATCH /students/{id} supports Ustad assignment and level; no MDOHS front-end workflow or initial roster provisioning. |
+| New Sabaq/Sabqi/Amukhta | BLOCKED | Current API has no lesson-range persistence endpoints/tables. Add tenant-scoped lesson records with per-student New Sabaq, Sabqi and Amukhta ranges, assignment history and validation. |
 | Voice parser implementation | PASS | Parser and regression tests present. |
 | Voice regression tests | PASS | CI run #18 passed. |
 | npm dependency installation | PASS | CI run #18 passed npm ci. |
@@ -38,3 +38,8 @@ Status definitions: PASS = verified by actual executed output; FAIL = executed a
 
 ## MDOHS configuration
 See `docs/MDOHS-MADRASA-SETUP.md` and `public/config/mdo-hs-madrasa.template.json`. The JSON records the supplied roster but does not create accounts or activate a live tenant. The generic Enterprise cPanel ZIP from CI run #18 is not the requested finished MDOHS trial package.
+
+
+## API inspection note (2026-12-12)
+
+A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms that the current backend supports session login, approval workflow, student/Ustad roster reads, Principal-managed student profile updates and Ustad assignment, private-room URL generation, audit logs and audio uploads. It does **not** yet expose authenticated endpoints or database tables for Hifz lesson ranges, recitation submissions, Ustad evaluation/word marks or student feedback history. The existing audio endpoint stores files but does not create a recitation/submission record. Therefore the Hifz UI cannot safely be switched to API-backed operation by merely replacing localStorage calls. These are explicit implementation blockers and must pass tests before the MDOHS cPanel ZIP is labelled ready.
