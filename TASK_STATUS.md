@@ -60,3 +60,11 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Updated `public/api/index.php` registration and first-admin bootstrap validation on the `Academy` branch.
 - Updated `tests/php_api_smoke.sh` to verify 7-character Admin and 5-character student passwords are rejected, while 8-character Admin and 6-character role passwords are accepted by the full workflow.
 - Source changes are committed to `Academy` only. Live cPanel deployment and first Admin bootstrap remain pending user-run deployment; no credentials are stored in source or sent to ChatGPT.
+
+## MDOHS registration form correction (2026-12-13)
+
+- Updated `src/components/hifz/MdoHsAcademyPortal.tsx` on `Academy`: self-registration now displays and enforces a 6-character minimum for Principal, Ustad and Student passwords, matching the approved backend policy.
+- Removed the incorrect hard-coded `designation: 'Principal'` from every registration request; role is sent from the selected registration role.
+- Login helper text now also mentions Vartex Admin.
+- Commit: `65b3911b57fcc7d88428f3497acd18781e56bc7c`.
+- Not yet deployed to cPanel. Rebuild the Academy frontend and upload the updated build before the live registration form changes. Build/type-check and browser registration test still need to be run.
