@@ -234,20 +234,29 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
     result.matched = true;
   }
 
-  // 6. Hifz progressive hiding & difficulty stage
-  if (/(সব\s*দেখাও|show\s*all|0\s*%|0\s*পার্সেন্ট|0\s*percent)/i.test(norm)) {
+  // 6. Hifz progressive hiding & difficulty stage.
+  // Digit boundaries are required: without them, "50 percent" also matches "0 percent".
+  if (
+    /(সব\s*দেখাও|show\s*all|(?:^|[^0-9])0\s*(?:%|পার্সেন্ট|পারসেন্ট|percent)(?![0-9]))/i.test(norm)
+  ) {
     result.hifzHidePercent = 0;
     result.tab = result.tab ?? 'hifz';
     result.matched = true;
-  } else if (/(20\s*%|20\s*পার্সেন্ট|20\s*percent)/i.test(norm)) {
+  } else if (
+    /(?:^|[^0-9])20\s*(?:%|পার্সেন্ট|পারসেন্ট|percent)(?![0-9])/i.test(norm)
+  ) {
     result.hifzHidePercent = 20;
     result.tab = result.tab ?? 'hifz';
     result.matched = true;
-  } else if (/(50\s*%|50\s*পার্সেন্ট|50\s*percent)/i.test(norm)) {
+  } else if (
+    /(?:^|[^0-9])50\s*(?:%|পার্সেন্ট|পারসেন্ট|percent)(?![0-9])/i.test(norm)
+  ) {
     result.hifzHidePercent = 50;
     result.tab = result.tab ?? 'hifz';
     result.matched = true;
-  } else if (/(সব\s*লুকা|100\s*%|100\s*পার্সেন্ট|100\s*percent|hide\s*all|blind)/i.test(norm)) {
+  } else if (
+    /(সব\s*লুকা|hide\s*all|blind|(?:^|[^0-9])100\s*(?:%|পার্সেন্ট|পারসেন্ট|percent)(?![0-9]))/i.test(norm)
+  ) {
     result.hifzHidePercent = 100;
     result.tab = result.tab ?? 'hifz';
     result.matched = true;
