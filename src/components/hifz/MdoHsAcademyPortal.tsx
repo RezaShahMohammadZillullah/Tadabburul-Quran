@@ -1,0 +1,161 @@
+import React, { useCallback, useEffect, useState } from 'react';
+
+type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student'; display_name: string; academy_id: number };
+type Lesson = { id: number; student_user_id: number; student_name: string; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
+type Recitation = { id: number; lesson_id: number; student_user_id: number; student_name: string; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
+type RosterItem = { id: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
+const API = '/api';
+
+async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
+  const response = await fetch(API + path, {
+    method, credentials: 'same-origin',
+    headers: { ...(body ? {'Content-Type':'application/json'} : {}), ...(csrf ? {'X-CSRF-Token':csrf} : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || 'অনুরোধ সম্পন্ন হয়নি (' + response.status + ')');
+  return data;
+}
+
+export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => {
+  const [csrf,setCsrf] = useState('');
+  const [user,setUser] = useState<ApiUser|null>(null);
+  const [email,setEmail] = useState('');
+  const [password,setPassword] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [students,setStudents] = useState<RosterItem[]>([]);
+  const [lessons,setLessons] = useState<Lesson[]>([]);
+  const [recitations,setRecitations] = useState<Recitation[]>([]);
+  const [ustads,setUstads] = useState<RosterItem[]>([]);
+  const [studentId,setStudentId] = useState('');
+  const [lessonType,setLessonType] = useState<'new_sabaq'|'sabqi'|'amukhta'>('new_sabaq');
+  const [surah,setSurah] = useState('1');
+  const [from,setFrom] = useState('1');
+  const [to,setTo] = useState('7');
+  const [due,setDue] = useState('');
+  const [notes,setNotes] = useState('');
+  const [selectedLesson,setSelectedLesson] = useState('');
+  const [score,setScore] = useState('85');
+  const [reviewNote,setReviewNote] = useState('');
+
+  const refresh = useCallback(async (role: ApiUser['role']) => {
+    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations')];
+    if (role !== 'student') tasks.push(request('/students'));
+    if (role === 'principal') tasks.push(request('/ustads'));
+    const values = await Promise.all(tasks);
+    setLessons(values[0].items || []);
+    setRecitations(values[1].items || []);
+    if (role !== 'student') {
+      const roster = values[2].items || [];
+      setStudents(roster);
+      if (!studentId && roster[0]) setStudentId(String(roster[0].id));
+      if (role === 'principal') setUstads(values[3]?.items || []);
+    }
+  }, [studentId]);
+
+  const loadSession = useCallback(async () => {
+    const token = await request('/csrf');
+    setCsrf(token.csrfToken);
+    try {
+      const session = await request('/auth/me');
+      const current = session.user || session;
+      if (current?.role && ['principal','ustad','student'].includes(current.role)) {
+        setUser(current);
+        await refresh(current.role);
+      }
+    } catch { /* not logged in */ }
+  }, [refresh]);
+
+  useEffect(() => { loadSession().catch(e=>setError(e.message)); }, [loadSession]);
+
+  const login = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      const result = await request('/auth/login','POST',{email,password},csrf);
+      const current = result.user || result;
+      if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
+      setUser(current); setPassword(''); await refresh(current.role);
+    } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
+    finally { setBusy(false); }
+  };
+
+  const logout = async () => {
+    try { await request('/auth/logout','POST',{},csrf); } catch { /* clear local session view */ }
+    setUser(null); setStudents([]); setLessons([]); setRecitations([]);
+    const token = await request('/csrf').catch(()=>({csrfToken:''})); setCsrf(token.csrfToken || '');
+  };
+
+  const createLesson = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!studentId) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await request('/hifz/lessons','POST',{studentUserId:Number(studentId),lessonType,surahId:Number(surah),fromAyah:Number(from),toAyah:Number(to),dueDate:due,notes},csrf);
+      setNotice('পাঠের দায়িত্ব সার্ভারে সংরক্ষিত হয়েছে।'); await refresh(user!.role);
+    } catch(e) { setError(e instanceof Error ? e.message : 'সংরক্ষণ হয়নি'); }
+    finally { setBusy(false); }
+  };
+
+  const submitRecitation = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!selectedLesson) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await request('/hifz/recitations','POST',{lessonId:Number(selectedLesson),studentNote:notes},csrf);
+      setNotice('পাঠ জমা হয়েছে।'); await refresh(user!.role);
+    } catch(e) { setError(e instanceof Error ? e.message : 'জমা হয়নি'); }
+    finally { setBusy(false); }
+  };
+
+  const reviewRecitation = async (id:number,status:'reviewed'|'needs_revision') => {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await request('/hifz/recitations/'+id,'PATCH',{status,score:Number(score),reviewNote,marks:[]},csrf);
+      setNotice('মূল্যায়ন সংরক্ষিত হয়েছে।'); await refresh(user!.role);
+    } catch(e) { setError(e instanceof Error ? e.message : 'মূল্যায়ন সংরক্ষণ হয়নি'); }
+    finally { setBusy(false); }
+  };
+
+  const label = (v:string) => ({new_sabaq:'নতুন সবক',sabqi:'সবকী',amukhta:'আমুখতা'} as Record<string,string>)[v] || v;
+  const inputClass='w-full rounded-xl border border-slate-300 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 py-2 text-sm';
+  const buttonClass='rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
+  return <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100">
+    <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-emerald-900 pb-4">
+        <div><div className="text-xs font-semibold tracking-wide text-emerald-700">TADABBURUL QURAN · VARtex ENGINEERING</div><h1 className="text-2xl font-bold">MDOHS Hifz Academy</h1><p className="text-sm text-slate-500">নিরাপদ একাডেমি পোর্টাল · MDOHS-2026</p></div>
+        <div className="flex gap-2">{user && <button className="rounded-lg border px-3 py-2 text-sm" onClick={logout}>লগআউট</button>}{onClose && <button className="rounded-lg border px-3 py-2 text-sm" onClick={onClose}>মূল অ্যাপ</button>}</div>
+      </header>
+      {error && <div role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</div>}
+      {notice && <div role="status" className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm">{notice}</div>}
+      {!user ? <form onSubmit={login} className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
+        <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
+        <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+        <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
+        <p className="text-xs text-slate-500">অ্যাকাউন্ট না থাকলে Academy administrator-এর মাধ্যমে অনুমোদিত অ্যাকাউন্ট তৈরি করতে হবে। এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই।</p>
+      </form> : <>
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
+        {user.role!=='student' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <h2 className="font-bold">শিক্ষার্থীর জন্য পাঠ নির্ধারণ</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <label className="text-sm">শিক্ষার্থী<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">নির্বাচন করুন</option>{students.map(s=><option key={s.id} value={s.id}>{s.display_name}</option>)}</select></label>
+            <label className="text-sm">পাঠের ধরন<select className={inputClass+' mt-1'} value={lessonType} onChange={e=>setLessonType(e.target.value as any)}><option value="new_sabaq">নতুন সবক</option><option value="sabqi">সবকী</option><option value="amukhta">আমুখতা</option></select></label>
+            <label className="text-sm">সূরা নম্বর<input className={inputClass+' mt-1'} type="number" min="1" max="114" value={surah} onChange={e=>setSurah(e.target.value)} required/></label>
+            <label className="text-sm">শুরু আয়াত<input className={inputClass+' mt-1'} type="number" min="1" value={from} onChange={e=>setFrom(e.target.value)} required/></label>
+            <label className="text-sm">শেষ আয়াত<input className={inputClass+' mt-1'} type="number" min={from} value={to} onChange={e=>setTo(e.target.value)} required/></label>
+            <label className="text-sm">জমার তারিখ<input className={inputClass+' mt-1'} type="date" value={due} onChange={e=>setDue(e.target.value)}/></label>
+          </div>
+          <label className="block text-sm">নির্দেশনা<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+          <button className={buttonClass} disabled={busy||!studentId}>পাঠ সংরক্ষণ</button>
+        </form>}
+        {user.role==='student' && <form onSubmit={submitRecitation} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <h2 className="font-bold">নির্ধারিত পাঠ জমা দিন</h2><select className={inputClass} value={selectedLesson} onChange={e=>setSelectedLesson(e.target.value)} required><option value="">সক্রিয় পাঠ নির্বাচন করুন</option>{lessons.filter(l=>l.status==='active').map(l=><option key={l.id} value={l.id}>{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</option>)}</select>
+          <label className="block text-sm">জমার নোট<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button className={buttonClass} disabled={busy||!selectedLesson}>পাঠ জমা দিন</button><p className="text-xs text-amber-700">এই সংস্করণে জমার রেকর্ড ও নোট সংরক্ষিত হয়; অডিও রেকর্ড/আপলোড সংযোগ পরবর্তী ধাপে যুক্ত হবে।</p>
+        </form>}
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">পাঠের তালিকা</h2>{lessons.length===0?<p className="text-sm text-slate-500">এখনো কোনো পাঠ নির্ধারণ করা হয়নি।</p>:<div className="space-y-2">{lessons.map(l=><article key={l.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm"><div className="font-semibold">{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</div><div className="text-xs text-slate-500">{l.student_name} · {l.due_date||'তারিখ নির্ধারিত নয়'} · {l.status}</div>{l.notes&&<p className="mt-1">{l.notes}</p>}</article>)}</div>}</section>
+        {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
+        {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
+      </>}
+    </div>
+  </div>;
+};
