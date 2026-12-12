@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/verify-dev.yml'
       - 'src/**'
+      - 'tests/**'
       - 'public/**'
       - 'package.json'
       - 'package-lock.json'
