@@ -194,6 +194,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     return (
       params.get('demo') === 'hifz' ||
+      params.get('academy') === 'MDOHS-2026' ||
       params.get('edition') === 'enterprise' ||
       window.location.hash === '#hifz-demo' ||
       import.meta.env.VITE_EDITION === 'enterprise'
