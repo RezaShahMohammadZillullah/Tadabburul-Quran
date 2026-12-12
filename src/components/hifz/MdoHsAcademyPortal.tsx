@@ -80,7 +80,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try { await request('/auth/register','POST',{role:registerRole,academyCode:'MDOHS-2026',displayName:registerName,email,phone:registerPhone,password,designation:'Principal'},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
+    try { await request('/auth/register','POST',{role:registerRole,academyCode:'MDOHS-2026',displayName:registerName,email,phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
     catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
     finally { setBusy(false); }
   };
@@ -159,7 +159,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       {notice && <div role="status" className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm">{notice}</div>}
       {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
-          <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
+          <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Vartex Admin, Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
           <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
           <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
@@ -172,7 +172,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <label className="block text-sm">পূর্ণ নাম<input className={inputClass+' mt-1'} required value={registerName} onChange={e=>setRegisterName(e.target.value)}/></label>
           <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
           <label className="block text-sm">ফোন (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
-          <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)<input className={inputClass+' mt-1'} type="password" autoComplete="new-password" minLength={10} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)<input className={inputClass+' mt-1'} type="password" autoComplete="new-password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'জমা হচ্ছে…':'আবেদন জমা দিন'}</button>
           <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
         </form>}
