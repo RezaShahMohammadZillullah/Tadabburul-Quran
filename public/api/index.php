@@ -998,6 +998,29 @@ try {
         api_json_response(['ok' => true, 'audioId' => $id, 'expiresAt' => $expires], 201);
     }
 
+    if ($method === 'GET' && count($segments) === 2 && $segments[0] === 'audio' && preg_match('/^[a-f0-9]{32}$/', $segments[1])) {
+        $user = api_current_user($db);
+        $stmt = $db->prepare('SELECT a.*, r.student_user_id FROM audio_files a LEFT JOIN hifz_recitations r ON r.audio_id = a.id WHERE a.id = ? AND a.academy_id = ? AND a.deleted_at IS NULL');
+        $stmt->execute([$segments[1], (int) $user['academy_id']]);
+        $audio = $stmt->fetch();
+        if (!$audio) api_error('AUDIO_NOT_FOUND', 404);
+        if ($user['role'] === 'student' && (int) $audio['uploaded_by'] !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        if ($user['role'] === 'ustad') {
+            $assigned = $db->prepare('SELECT COUNT(*) FROM student_profiles WHERE user_id = ? AND ustad_user_id = ?');
+            $ownerId = $audio['student_user_id'] !== null ? (int) $audio['student_user_id'] : (int) $audio['uploaded_by'];
+            $assigned->execute([$ownerId, (int) $user['id']]);
+            if ((int) $assigned->fetchColumn() !== 1) api_error('FORBIDDEN', 403);
+        }
+        $filePath = api_safe_audio_path((string) $audio['relative_path']);
+        if (!is_file($filePath)) api_error('AUDIO_NOT_FOUND', 404);
+        header('Content-Type: ' . (string) $audio['mime_type']);
+        header('Content-Length: ' . (string) filesize($filePath));
+        header('Content-Disposition: inline; filename="hifz-recitation-' . $segments[1] . '"');
+        header('Cache-Control: private, no-store, max-age=0');
+        readfile($filePath);
+        exit;
+    }
+
     if ($method === 'GET' && $path === 'hifz/lessons') {
         $user = api_current_user($db);
         $sql = 'SELECT l.*, student.display_name AS student_name, teacher.display_name AS ustad_name
