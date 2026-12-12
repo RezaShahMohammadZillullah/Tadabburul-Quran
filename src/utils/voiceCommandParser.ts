@@ -228,7 +228,7 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
   // Preserve existing play triggers for Dua and other audio sections.
   if (
     !result.action &&
-    /(শোনা|শোনাও|চালা|চালাও|পড়|পড়|পড়াও|পড়াও|\\bplay\\b|\\brecite\\b|\\bshuno\\b|\\bshonaw\\b)/i.test(norm)
+    /(শোনা|শোনাও|চালা|চালাও|পড়|পড়|পড়াও|পড়াও|\bplay\b|\brecite\b|\bshuno\b|\bshonaw\b)/i.test(norm)
   ) {
     result.action = 'play';
     result.matched = true;
