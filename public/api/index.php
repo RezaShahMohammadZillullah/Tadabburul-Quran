@@ -120,6 +120,10 @@ function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): 
     return $stmt->fetchAll();
 }
 
+if (getenv('TADABBUR_ENTERPRISE_ENABLED') !== '1') {
+    api_error('ENTERPRISE_API_DISABLED', 404);
+}
+
 $db = api_db();
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $requestPath = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/api/health', PHP_URL_PATH) ?: '/api/health');
