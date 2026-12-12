@@ -6,6 +6,7 @@ TMP="$(mktemp -d)"
 PORT=18765
 BASE="http://127.0.0.1:$PORT"
 export TADABBUR_DATA_DIR="$TMP/data"
+export TADABBUR_ENTERPRISE_ENABLED="1"
 export TADABBUR_ADMIN_BOOTSTRAP_KEY="ci-only-bootstrap-secret-2026"
 export TADABBUR_AUDIT_SALT="ci-only-audit-salt"
 
@@ -40,6 +41,7 @@ STUDENT_COOKIE="$TMP/student.cookie"
 
 api_request() {
   local cookie="$1" method="$2" path="$3" csrf="$4" body="$5"
+  touch "$cookie"
   local output="$TMP/response.json"
   if [[ -n "$body" ]]; then
     LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X "$method" -H "X-CSRF-Token: $csrf" -H "Content-Type: application/json" --data "$body" "$BASE$path")"
