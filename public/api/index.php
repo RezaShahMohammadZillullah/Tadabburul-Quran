@@ -171,8 +171,8 @@ try {
         if ($displayName === '' || api_text_length($displayName) > 120) {
             api_error('INVALID_DISPLAY_NAME', 422);
         }
-        if (strlen($password) < 10 || strlen($password) > 200) {
-            api_error('PASSWORD_POLICY_FAILED', 422, ['minimumLength' => 10]);
+        if (strlen($password) < 6 || strlen($password) > 200) {
+            api_error('PASSWORD_POLICY_FAILED', 422, ['minimumLength' => 6]);
         }
         if (!in_array($role, ['student', 'ustad', 'principal'], true)) {
             api_error('INVALID_REGISTRATION_ROLE', 422);
@@ -349,8 +349,8 @@ try {
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         $name = trim((string) ($body['displayName'] ?? 'Vartex Admin'));
         $password = (string) ($body['password'] ?? '');
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 14 || $name === '') {
-            api_error('INVALID_ADMIN_DETAILS', 422);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8 || strlen($password) > 200 || $name === '') {
+            api_error('INVALID_ADMIN_DETAILS', 422, ['minimumLength' => 8]);
         }
         $stmt = $db->prepare(
             'INSERT INTO users(academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at)
