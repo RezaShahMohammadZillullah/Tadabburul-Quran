@@ -81,27 +81,39 @@ expect_status() {
 api_request "$TMP/anonymous.cookie" GET "/api/students" "" ""
 expect_status 401 "Unauthenticated roster request"
 
+# Bootstrap enforces an 8-character minimum for Vartex Admin.
+admin_csrf="$(get_csrf "$ADMIN_COOKIE")"
+api_request "$ADMIN_COOKIE" POST "/api/admin/bootstrap" "$admin_csrf" \
+  '{"bootstrapKey":"ci-only-bootstrap-secret-2026","email":"short-admin@vartex.test","displayName":"Vartex Admin","password":"Adm1234"}'
+expect_status 422 "Reject 7-character Vartex Admin password"
+
 # Bootstrap the first Vartex Admin using a server-only secret.
 admin_csrf="$(get_csrf "$ADMIN_COOKIE")"
 api_request "$ADMIN_COOKIE" POST "/api/admin/bootstrap" "$admin_csrf" \
-  '{"bootstrapKey":"ci-only-bootstrap-secret-2026","email":"admin@vartex.test","displayName":"Vartex Admin","password":"VeryStrongAdminPassword!2026"}'
+  '{"bootstrapKey":"ci-only-bootstrap-secret-2026","email":"admin@vartex.test","displayName":"Vartex Admin","password":"Admin123"}'
 expect_status 201 "Vartex Admin bootstrap"
 
 admin_csrf="$(get_csrf "$ADMIN_COOKIE")"
 api_request "$ADMIN_COOKIE" POST "/api/auth/login" "$admin_csrf" \
-  '{"email":"admin@vartex.test","password":"VeryStrongAdminPassword!2026"}'
+  '{"email":"admin@vartex.test","password":"Admin123"}'
 expect_status 200 "Vartex Admin login"
 admin_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Reject passwords shorter than 6 characters for student/ustad/principal roles.
+short_password_csrf="$(get_csrf "$TMP/short-password.cookie")"
+api_request "$TMP/short-password.cookie" POST "/api/auth/register" "$short_password_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Short Password","email":"short-password@mdohs.test","password":"12345"}'
+expect_status 422 "Reject 5-character student password"
 
 # MDOHS Principal registration must remain pending until Vartex Admin approves it.
 principal_csrf="$(get_csrf "$PRINCIPAL_COOKIE")"
 api_request "$PRINCIPAL_COOKIE" POST "/api/auth/register" "$principal_csrf" \
-  '{"role":"principal","academyCode":"MDOHS-2026","displayName":"MDOHS Principal","email":"principal@mdohs.test","password":"PrincipalPassword!2026"}'
+  '{"role":"principal","academyCode":"MDOHS-2026","displayName":"MDOHS Principal","email":"principal@mdohs.test","password":"Princ1"}'
 expect_status 202 "Principal registration"
 PRINCIPAL_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
-  '{"email":"principal@mdohs.test","password":"PrincipalPassword!2026"}'
+  '{"email":"principal@mdohs.test","password":"Princ1"}'
 expect_status 403 "Unapproved Principal login"
 
 api_request "$ADMIN_COOKIE" GET "/api/approvals" "" ""
@@ -116,20 +128,20 @@ api_request "$ADMIN_COOKIE" POST "/api/approvals/$PRINCIPAL_APPROVAL_ID/decision
 expect_status 200 "Vartex Admin approves Principal"
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
-  '{"email":"principal@mdohs.test","password":"PrincipalPassword!2026"}'
+  '{"email":"principal@mdohs.test","password":"Princ1"}'
 expect_status 200 "Approved Principal login"
 principal_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 # Ustad and Student registrations are pending until Principal approval.
 ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
 api_request "$USTAD_COOKIE" POST "/api/auth/register" "$ustad_csrf" \
-  '{"role":"ustad","academyCode":"MDOHS-2026","displayName":"Test Ustad","email":"ustad@mdohs.test","password":"UstadPassword!2026"}'
+  '{"role":"ustad","academyCode":"MDOHS-2026","displayName":"Test Ustad","email":"ustad@mdohs.test","password":"Ustad1"}'
 expect_status 202 "Ustad registration"
 USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
 student_csrf="$(get_csrf "$STUDENT_COOKIE")"
 api_request "$STUDENT_COOKIE" POST "/api/auth/register" "$student_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"StudentPassword!2026"}'
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"Studnt1"}'
 expect_status 202 "Student registration"
 STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
@@ -167,14 +179,14 @@ ASSIGNED_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
 
 # Ustad sees assigned Students only; Student cannot access approvals or edit roster.
 api_request "$USTAD_COOKIE" POST "/api/auth/login" "$ustad_csrf" \
-  '{"email":"ustad@mdohs.test","password":"UstadPassword!2026"}'
+  '{"email":"ustad@mdohs.test","password":"Ustad1"}'
 expect_status 200 "Approved Ustad login"
 ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$USTAD_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Ustad assigned roster access"
 
 api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
-  '{"email":"student@mdohs.test","password":"StudentPassword!2026"}'
+  '{"email":"student@mdohs.test","password":"Studnt1"}'
 expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
