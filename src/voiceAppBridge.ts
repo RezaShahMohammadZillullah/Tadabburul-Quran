@@ -32,8 +32,9 @@ export function dispatchVoiceCommand(cmd: ParsedVoiceCommand): void {
 
   if (cmd.hifzHidePercent !== undefined || cmd.hifzDifficulty !== undefined) {
     pendingHifzCommand = { ...cmd };
+    const queued = pendingHifzCommand;
     window.setTimeout(() => {
-      if (pendingHifzCommand === cmd) pendingHifzCommand = null;
+      if (pendingHifzCommand === queued) pendingHifzCommand = null;
     }, 3000);
   }
 
