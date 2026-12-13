@@ -20,17 +20,17 @@ This checklist prevents the Academy Portal from being called feature-complete un
 
 ## Still to port or verify against the Demo
 
-- [ ] Student dashboard's complete progress view, assigned lesson history and review feedback presentation.
-- [ ] Student notification inbox, dismissal and notification deep-links.
-- [ ] Ustad's complete student/batch dashboard and per-student microphone state controls.
-- [ ] Active reciter selection and the Demo's live-pass completion workflow.
-- [ ] Ustad's ability to send reminders/notifications to selected students and groups.
-- [ ] Principal's complete student add/edit/release workflow and Ustad administration.
-- [ ] Principal/Founder storage settings, retention controls and Google Drive backup status UI.
-- [ ] Founder/global administration tools and feature flags, adapted to safe tenant-aware global controls.
+- [x] Student dashboard progress summary, assigned lesson history and review feedback presentation.
+- [x] Tenant-scoped persistent Student notification inbox, read/dismiss action, and PWA notification click deep-link.
+- [ ] Ustad's complete batch dashboard and richer per-student speaking/hand-raise states. (Individual Jitsi mute and student progress overview are implemented.)
+- [x] Server-backed live-pass completion with score, review note, current lesson completion, and next Sabaq assignment. (Active reciter selection is not yet equivalent to Demo.)
+- [x] Ustad reminders to assigned students; Principal notices to students and Ustads. Group/bulk delivery remains pending.
+- [ ] Principal's complete student add/edit/release workflow and Ustad administration. (Student Roll/level/Ustad editing, approval, and release APIs exist; add/edit UX and Ustad management need parity review.)
+- [ ] Principal/Founder full storage settings and retention controls. (Principal storage metrics and Google Drive connection/status UI are implemented; configurable retention and Founder storage administration remain pending.)
+- [x] Vartex Admin global academy/user/audio-storage summary without exposing tenant recitation content. Advanced feature flags and full Founder controls remain pending.
 - [ ] Demo's presentation mode, theme switching and all responsive navigation states.
 - [ ] Any remaining Demo audio-room moderation, monitoring, history and reporting actions.
-- [ ] Full end-to-end test of each role and each workflow using isolated academy data.
+- [ ] Full browser end-to-end test of each role and workflow using isolated academy data; PHP API smoke coverage is expanded.
 
 ## Rules for completion
 
