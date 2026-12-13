@@ -43,13 +43,20 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [reviewNote,setReviewNote] = useState('');
   const [recitationFile,setRecitationFile] = useState<File|null>(null);
   const [approvals,setApprovals] = useState<any[]>([]);
+  const [academies,setAcademies] = useState<any[]>([]);
+  const [newAcademyName,setNewAcademyName] = useState('');
   const [registerMode,setRegisterMode] = useState(false);
   const [registerRole,setRegisterRole] = useState<'principal'|'ustad'|'student'>('principal');
   const [registerName,setRegisterName] = useState('');
   const [registerPhone,setRegisterPhone] = useState('');
 
   const refresh = useCallback(async (role: ApiUser['role']) => {
-    if (role === 'vartex_admin') { const queue = await request('/approvals'); setApprovals(queue.items || []); return; }
+    if (role === 'vartex_admin') {
+      const [queue, academyList] = await Promise.all([request('/approvals'), request('/admin/academies')]);
+      setApprovals(queue.items || []);
+      setAcademies(academyList.items || []);
+      return;
+    }
     const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations')];
     if (role !== 'student') tasks.push(request('/students'));
     if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
@@ -84,6 +91,20 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email,phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
     catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
+    finally { setBusy(false); }
+  };
+
+  const createAcademy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newAcademyName.trim();
+    if (!name) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await request('/admin/academies','POST',{name},csrf);
+      setNewAcademyName('');
+      setNotice('নতুন একাডেমি তৈরি হয়েছে। Principal নিবন্ধনের জন্য লিংক প্রস্তুত।');
+      await refresh('vartex_admin');
+    } catch(e) { setError(e instanceof Error ? e.message : 'একাডেমি তৈরি হয়নি'); }
     finally { setBusy(false); }
   };
 
@@ -180,6 +201,19 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         </form>}
       </div> : <>
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
+        {user.role==='vartex_admin' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <h2 className="font-bold">নতুন মাদরাসা / একাডেমি যুক্ত করুন</h2>
+          <form onSubmit={createAcademy} className="flex flex-wrap gap-2">
+            <input className={inputClass+' min-w-0 flex-1'} required maxLength={150} placeholder="মাদরাসার পূর্ণ নাম" value={newAcademyName} onChange={e=>setNewAcademyName(e.target.value)}/>
+            <button className={buttonClass} disabled={busy||!newAcademyName.trim()}>একাডেমি তৈরি করুন</button>
+          </form>
+          <p className="text-xs text-slate-500">প্রতিটি প্রতিষ্ঠানের জন্য আলাদা কোড ও লগইন লিংক তৈরি হবে। Principal নিবন্ধনের পর Vartex Admin অনুমোদন করবেন।</p>
+          <div className="space-y-2">{academies.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm">
+            <div className="font-semibold">{a.name}</div>
+            <div className="text-xs text-slate-500">{a.code} · {a.status} · {a.user_count} accounts</div>
+            <a className="mt-1 inline-block text-emerald-700 underline" href={'/?academy='+encodeURIComponent(a.code)} target="_blank" rel="noreferrer">একাডেমি লিংক খুলুন</a>
+          </article>)}</div>
+        </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
         {user.role!=='student' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">শিক্ষার্থীর জন্য পাঠ নির্ধারণ</h2>
