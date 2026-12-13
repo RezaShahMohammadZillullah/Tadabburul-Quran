@@ -9,6 +9,7 @@ export TADABBUR_DATA_DIR="$TMP/data"
 export TADABBUR_ENTERPRISE_ENABLED="1"
 export TADABBUR_ADMIN_BOOTSTRAP_KEY="ci-only-bootstrap-secret-2026"
 export TADABBUR_AUDIT_SALT="ci-only-audit-salt"
+export JITSI_WEBHOOK_SECRET="ci-only-jitsi-webhook-secret"
 
 php -S "127.0.0.1:$PORT" -t "$ROOT/public" "$ROOT/public/api/router.php" >"$TMP/php-server.log" 2>&1 &
 SERVER_PID=$!
@@ -195,6 +196,25 @@ api_request "$STUDENT_COOKIE" PATCH "/api/students/$STUDENT_ID" "$student_csrf" 
   '{"displayName":"Attempted Escalation","role":"principal"}'
 expect_status 403 "Student cannot escalate role or edit roster"
 
+# Academy notifications are persistent, recipient-scoped and markable as read.
+api_request "$PRINCIPAL_COOKIE" POST "/api/notifications" "$principal_csrf" \
+  "{\\"recipientUserId\\":$STUDENT_ID,\\"title\\":\\"Study reminder\\",\\"body\\":\\"Please complete today's assigned lesson.\\"}"
+expect_status 201 "Principal sends student notification"
+NOTIFICATION_ID="$(printf '%s' "$LAST_BODY" | json_value notificationId)"
+api_request "$STUDENT_COOKIE" GET "/api/notifications" "" ""
+expect_status 200 "Student reads own notification inbox"
+FOUND_NOTIFICATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["id"] ?? "";')"
+[[ "$FOUND_NOTIFICATION" == "$NOTIFICATION_ID" ]] || fail "Notification was not delivered to the correct student inbox"
+api_request "$STUDENT_COOKIE" PATCH "/api/notifications/$NOTIFICATION_ID" "$student_csrf" '{"action":"read"}'
+expect_status 200 "Student marks notification as read"
+api_request "$USTAD_COOKIE" POST "/api/notifications" "$ustad_csrf" \
+  "{\\"recipientUserId\\":$STUDENT_ID,\\"title\\":\\"Ustad reminder\\",\\"body\\":\\"Please revise the assigned ayat.\\"}"
+expect_status 201 "Assigned Ustad sends reminder"
+api_request "$STUDENT_COOKIE" GET "/api/hifz/progress" "" ""
+expect_status 200 "Student reads own Hifz progress"
+PROGRESS_STUDENT="$(printf '%s' "$LAST_BODY" | json_value student.id)"
+[[ "$PROGRESS_STUDENT" == "$STUDENT_ID" ]] || fail "Progress endpoint returned the wrong student"
+
 # Private room metadata and audit history are server-generated.
 api_request "$PRINCIPAL_COOKIE" GET "/api/room" "" ""
 expect_status 200 "Principal Jitsi room access"
@@ -271,15 +291,40 @@ expect_status 200 "Principal reads central attendance register"
 LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
 [[ "$LIVE_VERIFIED" == "verified" ]] || fail "Verified WhatsApp attendance was not persisted"
 
-# Jitsi conference join/leave events update the same central attendance row.
-api_request "$STUDENT_COOKIE" POST "/api/live/sessions/jitsi-checkin?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
-expect_status 200 "Jitsi join event updates central attendance"
-api_request "$STUDENT_COOKIE" POST "/api/live/sessions/jitsi-leave?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
-expect_status 200 "Jitsi leave event stores participation duration"
+# A signed Jitsi server webhook, not a browser event, verifies actual attendance.
+LIVE_ROOM_NAME="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["id"]??0)===(int)$argv[1]) {echo $s["room_name"];break;}' "$LIVE_FAJR_ID")"
+[[ -n "$LIVE_ROOM_NAME" ]] || fail "Live Jitsi room name missing"
+make_webhook_body() {
+  local event_id="$1" event_type="$2" offset="$3"
+  php -r '
+    $start=(new DateTimeImmutable("now",new DateTimeZone("Asia/Dhaka")))->modify("-100 minutes")->setTimezone(new DateTimeZone("UTC"));
+    $at=$start->modify($argv[3]." minutes");
+    echo json_encode(["eventId"=>$argv[1],"eventType"=>$argv[2],"roomName"=>$argv[4],"userId"=>(int)$argv[5],"eventAt"=>$at->format("Y-m-d\\TH:i:s\\Z")],JSON_UNESCAPED_SLASHES);
+  ' "$event_id" "$event_type" "$offset" "$LIVE_ROOM_NAME" "$STUDENT_ID"
+}
+send_jitsi_webhook() {
+  local payload="$1"
+  local signature
+  signature="$(printf '%s' "$payload" | php -r 'echo hash_hmac("sha256",stream_get_contents(STDIN),getenv("JITSI_WEBHOOK_SECRET"));')"
+  LAST_STATUS="$(curl -sS -o "$TMP/response.json" -w "%{http_code}" -H "Content-Type: application/json" -H "X-Jitsi-Signature: $signature" --data-binary "$payload" "$BASE/api/webhooks/jitsi")"
+  LAST_BODY="$(cat "$TMP/response.json")"
+}
+JOIN_PAYLOAD="$(make_webhook_body ci-jitsi-join-001 participant_joined 5)"
+send_jitsi_webhook "$JOIN_PAYLOAD"
+expect_status 200 "Signed Jitsi server join webhook"
+JOIN_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+LEAVE_PAYLOAD="$(make_webhook_body ci-jitsi-leave-001 participant_left 25)"
+send_jitsi_webhook "$LEAVE_PAYLOAD"
+expect_status 200 "Signed Jitsi server leave webhook"
+send_jitsi_webhook "$LEAVE_PAYLOAD"
+expect_status 200 "Duplicate Jitsi webhook is idempotent"
+DUPLICATE_FLAG="$(printf '%s' "$LAST_BODY" | json_value duplicate)"
+[[ "$DUPLICATE_FLAG" == "1" || "$DUPLICATE_FLAG" == "true" ]] || fail "Duplicate webhook was not recognized"
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
-expect_status 200 "Principal reads merged Jitsi and WhatsApp attendance"
-JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["duration_seconds"] ?? "";')"
-[[ -n "$JITSI_DURATION" ]] || fail "Jitsi duration was not recorded"
+expect_status 200 "Principal reads trusted central attendance register"
+JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["status"];' "$JOIN_ATTENDANCE_ID")"
+JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["duration_seconds"];' "$JOIN_ATTENDANCE_ID")"
+[[ "$JITSI_STATUS" == "verified" && "$JITSI_DURATION" -ge 1200 ]] || fail "Trusted Jitsi webhook did not verify 20-minute attendance"
 
 # Principal can release a Student; released account loses access.
 
