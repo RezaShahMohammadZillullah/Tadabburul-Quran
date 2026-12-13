@@ -327,6 +327,15 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
 );
 SQL);
 
+    // Additive migrations for existing cPanel SQLite databases.
+    $audioColumns = $pdo->query('PRAGMA table_info(audio_files)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('purpose', $audioColumns, true)) {
+        $pdo->exec("ALTER TABLE audio_files ADD COLUMN purpose TEXT NOT NULL DEFAULT 'recitation'");
+    }
+    if (!in_array('session_id', $audioColumns, true)) {
+        $pdo->exec('ALTER TABLE audio_files ADD COLUMN session_id INTEGER REFERENCES live_sessions(id) ON DELETE SET NULL');
+    }
+
     $seed = $pdo->prepare(
         'INSERT OR IGNORE INTO academies(name, code, status, room_slug, created_at) VALUES(?,?,?,?,?)'
     );
