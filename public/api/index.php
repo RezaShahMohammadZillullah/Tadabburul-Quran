@@ -1308,6 +1308,12 @@ try {
         api_json_response(['ok'=>true]);
     }
 
+    if ($method === 'GET' && $path === 'push/public-key') {
+        api_current_user($db);
+        $key=getenv('VAPID_PUBLIC_KEY')?:'';
+        api_json_response(['ok'=>true,'configured'=>$key!=='','publicKey'=>$key?:null]);
+    }
+
     if ($method === 'POST' && $path === 'push/subscriptions') {
         api_require_csrf();
         $user=api_current_user($db);
