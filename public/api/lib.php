@@ -653,7 +653,7 @@ function api_audio_storage_dir(): string {
 }
 
 function api_safe_audio_path(string $relativePath): string {
-    if ($relativePath === '' || str_contains($relativePath, '..') || str_starts_with($relativePath, '/') || str_contains($relativePath, '\\\\')) {
+    if ($relativePath === '' || str_contains($relativePath, '..') || str_starts_with($relativePath, '/') || str_contains($relativePath, '\\')) {
         throw new RuntimeException('Invalid audio path.');
     }
     $root = realpath(api_audio_storage_dir());
