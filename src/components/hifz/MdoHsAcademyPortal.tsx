@@ -157,6 +157,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [liveSessions,setLiveSessions] = useState<LiveSession[]>([]);
   const [attendance,setAttendance] = useState<AttendanceRow[]>([]);
   const [notifications,setNotifications] = useState<any[]>([]);
+  const [overview,setOverview] = useState<any[]>([]);
+  const [adminOverview,setAdminOverview] = useState<any|null>(null);
   const [progress,setProgress] = useState<any|null>(null);
   const [notificationTarget,setNotificationTarget] = useState('');
   const [notificationTitle,setNotificationTitle] = useState('পড়ার নির্দেশনা');
@@ -194,12 +196,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const refresh = useCallback(async (role: ApiUser['role']) => {
     if (role === 'vartex_admin') {
-      const [queue, academyList] = await Promise.all([request('/approvals'), request('/admin/academies')]);
+      const [queue, academyList, stats] = await Promise.all([request('/approvals'), request('/admin/academies'), request('/admin/overview')]);
       setApprovals(queue.items || []);
       setAcademies(academyList.items || []);
+      setAdminOverview(stats.overview || null);
       return;
     }
-    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings'),request('/notifications')];
+    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings'),request('/notifications'),role==='student'?Promise.resolve({items:[]}):request('/hifz/overview')];
     if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
     const values = await Promise.all(tasks);
     setLessons(values[0].items || []);
@@ -208,11 +211,12 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     setAttendance(values[4]?.items || []);
     setLiveSettings(values[5]?.settings || liveSettings);
     setNotifications(values[6]?.items || []);
+    setOverview(values[7]?.items || []);
     const roster = values[2].items || [];
     setStudents(roster);
     if (role !== 'student') {
       if (!studentId && roster[0]) setStudentId(String(roster[0].user_id ?? roster[0].id));
-      if (role === 'principal') { setUstads(values[7]?.items || []); setApprovals(values[8]?.items || []); }
+      if (role === 'principal') { setUstads(values[8]?.items || []); setApprovals(values[9]?.items || []); }
     } else {
       try { setProgress(await request('/hifz/progress')); } catch { setProgress(null); }
     }
@@ -434,6 +438,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         </form>}
       </div> : <>
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}{user.role==='student' && students[0]?.roll ? <span className="ml-2 text-sm font-medium text-slate-500">· Roll No: {students[0].roll}</span> : null}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
+        {user.role==='vartex_admin'&&adminOverview&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">Vartex Global Overview</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">{[['Academies',adminOverview.academies],['Approved',adminOverview.approved_academies],['Users',adminOverview.users],['Stored Audio',adminOverview.audio_mb+' MB']].map(([k,v])=><div key={String(k)} className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><div className="text-xs text-slate-500">{k}</div><div className="text-xl font-bold">{v}</div></div>)}</div><div className="text-xs text-slate-500">Global counts only. Tenant records remain isolated; no student recitation content is exposed in this summary.</div></section>}
         {user.role==='vartex_admin' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">নতুন মাদরাসা / একাডেমি যুক্ত করুন</h2>
           <form onSubmit={createAcademy} className="flex flex-wrap gap-2">
@@ -448,6 +453,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           </article>)}</div>
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
+        {(user.role==='principal'||user.role==='ustad')&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">শিক্ষার্থীদের অগ্রগতি · Hifz Overview</h2><span className="text-xs text-slate-500">{overview.length} students</span></div><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-slate-500"><th className="p-2">Student</th><th className="p-2">Roll</th><th className="p-2">Ustad</th><th className="p-2">Lessons</th><th className="p-2">Submitted</th><th className="p-2">Pending</th><th className="p-2">Avg. score</th></tr></thead><tbody>{overview.map(s=><tr key={s.user_id} className="border-b last:border-0"><td className="p-2">{s.display_name}</td><td className="p-2">{s.roll||'—'}</td><td className="p-2">{s.ustad_name||'—'}</td><td className="p-2">{s.lesson_completed||0}/{s.lesson_total||0}</td><td className="p-2">{s.submission_total||0}</td><td className="p-2">{s.submission_pending||0}</td><td className="p-2">{s.average_score?Number(s.average_score).toFixed(1):'—'}</td></tr>)}</tbody></table></div></section>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">নোটিশ ও নির্দেশনা · Notification Inbox</h2><span className="text-xs text-slate-500">{notifications.filter(n=>!n.read_at).length} unread</span></div>
           {notifications.length===0?<p className="text-sm text-slate-500">এখনো কোনো নোটিশ নেই।</p>:notifications.map(n=><article key={n.id} className={'rounded-xl border p-3 space-y-1 '+(n.read_at?'opacity-70':'border-amber-300 bg-amber-50/60 dark:bg-amber-950/20')}><div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{n.title}</strong>{!n.read_at&&<button className="text-xs underline text-emerald-700" onClick={()=>markNotificationRead(n.id)}>পড়া হয়েছে</button>}</div><p className="text-sm whitespace-pre-wrap">{n.body}</p><div className="text-xs text-slate-500">{n.sender_name||'Academy'} · {n.created_at}</div></article>)}
