@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student' | 'vartex_admin'; display_name: string; academy_id: number; csrfToken?: string };
-type Lesson = { id: number; student_user_id: number; student_name: string; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
-type Recitation = { id: number; audio_id?: string|null; lesson_id: number; student_user_id: number; student_name: string; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
-type RosterItem = { id?: number; user_id?: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
+type Lesson = { id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
+type Recitation = { id: number; audio_id?: string|null; lesson_id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
+type RosterItem = { id?: number; user_id?: number; display_name: string; roll?: string | null; role?: string; level?: string; ustad_user_id?: number };
 const SURAH_NAMES = [
   "আল-ফাতিহা",
   "আল-বাকারা",
@@ -173,15 +173,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       setAcademies(academyList.items || []);
       return;
     }
-    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations')];
-    if (role !== 'student') tasks.push(request('/students'));
+    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students')];
     if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
     const values = await Promise.all(tasks);
     setLessons(values[0].items || []);
     setRecitations(values[1].items || []);
+    const roster = values[2].items || [];
+    setStudents(roster);
     if (role !== 'student') {
-      const roster = values[2].items || [];
-      setStudents(roster);
       if (!studentId && roster[0]) setStudentId(String(roster[0].user_id ?? roster[0].id));
       if (role === 'principal') { setUstads(values[3]?.items || []); setApprovals(values[4]?.items || []); }
     }
@@ -316,7 +315,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
         </form>}
       </div> : <>
-        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}{user.role==='student' && students[0]?.roll ? <span className="ml-2 text-sm font-medium text-slate-500">· Roll No: {students[0].roll}</span> : null}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
         {user.role==='vartex_admin' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">নতুন মাদরাসা / একাডেমি যুক্ত করুন</h2>
           <form onSubmit={createAcademy} className="flex flex-wrap gap-2">
@@ -334,7 +333,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         {user.role!=='student' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">শিক্ষার্থীর জন্য পাঠ নির্ধারণ</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <label className="text-sm">শিক্ষার্থী<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">নির্বাচন করুন</option>{students.map(s=><option key={s.user_id ?? s.id} value={s.user_id ?? s.id}>{s.display_name}</option>)}</select></label>
+            <label className="text-sm">শিক্ষার্থী<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">নির্বাচন করুন</option>{students.map(s=><option key={s.user_id ?? s.id} value={s.user_id ?? s.id}>{s.display_name}{s.roll ? ' · Roll No: '+s.roll : ''}</option>)}</select></label>
             <label className="text-sm">পাঠের ধরন<select className={inputClass+' mt-1'} value={lessonType} onChange={e=>setLessonType(e.target.value as any)}><option value="new_sabaq">নতুন সবক</option><option value="sabqi">সবকী</option><option value="amukhta">আমুখতা</option></select></label>
             <label className="text-sm">সূরা নির্বাচন<select className={inputClass+' mt-1'} value={surah} onChange={e=>setSurah(e.target.value)} required>{SURAH_NAMES.map((name,index)=><option key={index+1} value={String(index+1)}>{index+1} — {name}</option>)}</select></label>
             <label className="text-sm">শুরু আয়াত<input className={inputClass+' mt-1'} type="number" min="1" value={from} onChange={e=>setFrom(e.target.value)} required/></label>
@@ -348,8 +347,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <h2 className="font-bold">নির্ধারিত পাঠ জমা দিন</h2><select className={inputClass} value={selectedLesson} onChange={e=>setSelectedLesson(e.target.value)} required><option value="">সক্রিয় পাঠ নির্বাচন করুন</option>{lessons.filter(l=>l.status==='active').map(l=><option key={l.id} value={l.id}>{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</option>)}</select>
           <label className="block text-sm">তিলাওয়াতের অডিও (ঐচ্ছিক, সর্বোচ্চ ৩০ MB)<input className={inputClass+' mt-1'} type="file" accept="audio/*" onChange={e=>setRecitationFile(e.target.files?.[0] || null)}/></label><label className="block text-sm">জমার নোট<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button className={buttonClass} disabled={busy||!selectedLesson}>পাঠ জমা দিন</button><p className="text-xs text-slate-500">অডিও ঐচ্ছিক। আপলোড করা অডিও সার্ভারে ৪৮ ঘণ্টা পর্যন্ত রাখা হয়; ব্যাকআপ কনফিগার না থাকলে মেয়াদ শেষে স্বয়ংক্রিয় মুছে ফেলার নীতি প্রযোজ্য।</p>
         </form>}
-        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">পাঠের তালিকা</h2>{lessons.length===0?<p className="text-sm text-slate-500">এখনো কোনো পাঠ নির্ধারণ করা হয়নি।</p>:<div className="space-y-2">{lessons.map(l=><article key={l.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm"><div className="font-semibold">{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</div><div className="text-xs text-slate-500">{l.student_name} · {l.due_date||'তারিখ নির্ধারিত নয়'} · {l.status}</div>{l.notes&&<p className="mt-1">{l.notes}</p>}</article>)}</div>}</section>
-        {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.audio_id&&<audio className="w-full" controls preload="none" src={apiUrl('/audio/'+r.audio_id)} />}{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">পাঠের তালিকা</h2>{lessons.length===0?<p className="text-sm text-slate-500">এখনো কোনো পাঠ নির্ধারণ করা হয়নি।</p>:<div className="space-y-2">{lessons.map(l=><article key={l.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm"><div className="font-semibold">{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</div><div className="text-xs text-slate-500">{l.student_name}{l.student_roll ? ' · Roll No: '+l.student_roll : ''} · {l.due_date||'তারিখ নির্ধারিত নয়'} · {l.status}</div>{l.notes&&<p className="mt-1">{l.notes}</p>}</article>)}</div>}</section>
+        {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name}{r.student_roll ? ' · Roll No: '+r.student_roll : ''} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.audio_id&&<audio className="w-full" controls preload="none" src={apiUrl('/audio/'+r.audio_id)} />}{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
         {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.user_id ?? u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
       </>}
     </div>
