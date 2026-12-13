@@ -100,7 +100,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     if (!name) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await request('/admin/academies','POST',{name},csrf);
+      await request('/admin/academies','POST',{name},csrf);
       setNewAcademyName('');
       setNotice('নতুন একাডেমি তৈরি হয়েছে। Principal নিবন্ধনের জন্য লিংক প্রস্তুত।');
       await refresh('vartex_admin');
