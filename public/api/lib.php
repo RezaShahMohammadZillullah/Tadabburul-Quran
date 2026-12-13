@@ -35,6 +35,8 @@ declare(strict_types=1);
         'JITSI_DOMAIN',
         'JITSI_APP_ID',
         'JITSI_APP_SECRET',
+        'JITSI_WEBHOOK_SECRET',
+        'VAPID_PUBLIC_KEY',
     ];
 
     foreach ($allowed as $name) {
