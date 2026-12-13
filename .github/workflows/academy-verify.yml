@@ -76,6 +76,7 @@ jobs:
                   "api/drive.php", "api/.htaccess",
                   "scripts/cleanup_academy_audio.php",
                   "scripts/generate_live_classes.php",
+                  "vendor/autoload.php",
                   "ENTERPRISE-CPANEL-SETUP.md"
               },
           }
