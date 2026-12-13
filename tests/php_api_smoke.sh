@@ -251,6 +251,7 @@ php -r '
     $stmt->execute([$date,$fajr,$maghrib,gmdate("Y-m-d\\TH:i:s\\Z")]);
   }
 '
+php "$ROOT/scripts/generate_live_classes.php" >/dev/null || fail "cPanel daily live-class cron generator failed"
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/sessions" "" ""
 expect_status 200 "Prayer-based live sessions generated"
 LIVE_FAJR_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["session_type"]??"")==="fajr") {echo $s["id"];break;}')"
