@@ -648,6 +648,7 @@ try {
         api_json_response([
             'ok' => true,
             'connected' => (bool) $credential,
+            'configured' => api_drive_configured(),
             'connectedEmail' => $credential['connected_email'] ?? null,
             'connectedAt' => $credential['connected_at'] ?? null,
         ]);
