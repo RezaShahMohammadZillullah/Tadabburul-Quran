@@ -60,7 +60,7 @@ A public Jitsi room without a JWT-enabled server is not equivalent to a private,
 The Academy inbox is database-backed. Browser Push subscriptions are stored per authenticated user and academy. To enable background notifications when the portal is closed, generate VAPID keys on a trusted machine with the installed `minishlink/web-push` library:
 
 ```bash
-php -r 'require "vendor/autoload.php"; print_r(\\Minishlink\\WebPush\\VAPID::createVapidKeys());'
+php -r 'require "vendor/autoload.php"; print_r(\Minishlink\WebPush\VAPID::createVapidKeys());'
 ```
 
 Store `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (for example `mailto:admin@example.org`) in the private `config.php`. The public key is returned only to an authenticated browser; the private key must never leave private server configuration. Notification delivery uses the PHP Web Push library included in the Enterprise package. HTTPS and browser notification permission are required.
