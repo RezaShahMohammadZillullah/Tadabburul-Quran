@@ -125,7 +125,7 @@ if (getenv('TADABBUR_ENTERPRISE_ENABLED') !== '1') {
     api_error('ENTERPRISE_API_DISABLED', 404);
 }
 
-$db = api_db();
+$db = null;
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $requestPath = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/api/health', PHP_URL_PATH) ?: '/api/health');
 $path = preg_replace('#^/api(?:/|$)#', '', $requestPath) ?? '';
@@ -134,6 +134,8 @@ $segments = $path === '' ? [] : explode('/', $path);
 $body = null;
 
 try {
+    $db = api_db();
+
     if ($method === 'GET' && $path === 'health') {
         api_json_response(['ok' => true, 'service' => 'tadabbur-academy-api', 'database' => 'sqlite']);
     }
@@ -1223,7 +1225,7 @@ try {
 
     api_error('ROUTE_NOT_FOUND', 404);
 } catch (PDOException $e) {
-    if ($db->inTransaction()) {
+    if ($db instanceof PDO && $db->inTransaction()) {
         $db->rollBack();
     }
     error_log('Tadabbur API database error: ' . $e->getMessage());
@@ -1232,7 +1234,7 @@ try {
     }
     api_error('DATABASE_ERROR', 500);
 } catch (Throwable $e) {
-    if ($db->inTransaction()) {
+    if ($db instanceof PDO && $db->inTransaction()) {
         $db->rollBack();
     }
     error_log('Tadabbur API error: ' . $e->getMessage());
