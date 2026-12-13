@@ -371,6 +371,14 @@ function api_current_user(PDO $db): array {
         session_destroy();
         api_error('ACCOUNT_NOT_APPROVED', 403);
     }
+    if ($user['role'] !== 'vartex_admin') {
+        $requestedAcademyCode = strtoupper(trim((string) ($_GET['academyCode'] ?? '')));
+        $accountAcademyCode = strtoupper((string) ($user['academy_code'] ?? ''));
+        if ($requestedAcademyCode === '' || $accountAcademyCode === '' ||
+            !hash_equals($accountAcademyCode, $requestedAcademyCode)) {
+            api_error('ACADEMY_CONTEXT_MISMATCH', 403);
+        }
+    }
     if ($user['role'] !== 'vartex_admin' && $user['academy_status'] !== 'approved') {
         api_error('ACADEMY_NOT_APPROVED', 403);
     }
