@@ -1,0 +1,13 @@
+{
+  "name": "vartex/tadabbur-academy-server",
+  "description": "Server-side Web Push delivery for Tadabburul Quran Academy",
+  "type": "project",
+  "require": {
+    "php": "^8.2",
+    "minishlink/web-push": "^8.0"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}
