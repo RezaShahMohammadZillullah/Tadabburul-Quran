@@ -76,3 +76,46 @@ Production branch: main must not be changed.
 - Jitsi server-side recording on shared cPanel.
 - A separate paid server or managed recording subscription.
 - Any change to production main branch or live cPanel files without the user's manual deployment approval.
+
+
+## Daily timetable, attendance, and missed-study workflow (approved 2026-12-13)
+
+### Two daily live classes
+
+- Schedule exactly two regular audio classes each day:
+  - Fajr class starts approximately 90 minutes after the local Fajr waqt begins.
+  - Maghrib class starts 45 minutes after the local Maghrib waqt begins.
+- Each class is scheduled for 60 minutes.
+- Calculate start times from the academy's configured prayer-time location, timezone, and prayer-time calculation settings; do not hard-code fixed clock times because prayer times change daily. Allow an authorized Principal/Vartex Admin to configure academy location/settings and provide a manual date-specific override for exceptional cases.
+- Show scheduled times to Principal, Ustad, and students in the academy's local timezone, with advance reminders where notifications are enabled.
+
+### Attendance
+
+- Record attendance when a student actually joins a scheduled live class through either supported route (Jitsi or the WhatsApp attendance workflow).
+- Attendance records must include academy, class/session, student, join time, attendance source, and (where available) leave time/duration.
+- Prevent duplicate attendance for the same student/session. Do not mark absent students present merely because a class was scheduled or a WhatsApp link was opened.
+- WhatsApp limitation: the Academy cannot reliably read WhatsApp Group Call participant events through a normal group invite link. Therefore WhatsApp attendance needs an explicit, auditable check-in mechanism in the Academy portal controlled by the Ustad (for example, Ustad confirms the students present in the live call). Do not falsely claim automatic WhatsApp participant detection.
+
+### Missed live class / assigned-study submission
+
+- Students who cannot attend may complete the study assigned to them and submit it later to their assigned Ustad.
+- Preserve the existing assigned-study workflow (lesson type, Surah, Ayah range, optional audio and notes) and extend it so a missed live class does not block a later submission.
+- Make the submission available in the assigned Ustad's Academy dashboard and send a device notification when supported and permission has been granted (PWA/Web Push). Keep the submission in the dashboard even if push notification is unavailable or denied.
+- Show submission status and timestamps to the student and assigned Ustad. Enforce academy and student/Ustad assignment authorization server-side.
+
+### Existing Demo feature parity
+
+- The root Demo at the domain root, including its 35-student demonstration dataset, must remain available and separate from all academy tenant data.
+- Carry forward all existing Demo class features and user workflows into the academy experience, adapting them to authenticated, academy-scoped server data. Do not remove or regress existing Demo capabilities.
+- Keep the academy-code link for MDOHS-2026 and future academy-code links isolated from the root Demo and from one another.
+- Before declaring parity complete, inventory the actual Demo UI and workflows and create a feature-by-feature checklist; do not assume a feature exists based only on this specification. Demo records must not be copied into real academy tenants.
+
+### Revised implementation sequence
+
+1. Inventory the root Demo's complete feature set and record a parity checklist.
+2. Add tenant-scoped daily session scheduling driven by configured Fajr/Maghrib prayer times, with 90-minute and 45-minute offsets and 60-minute duration.
+3. Add attendance capture for Jitsi joins and an Ustad-confirmed WhatsApp attendance workflow.
+4. Connect missed-session assigned-study submissions to the student's assigned Ustad, including optional audio/notes and device notification.
+5. Complete Jitsi audio-only and WhatsApp fallback join flows.
+6. Apply the 48-hour class-recording retention and verified cPanel Cron cleanup.
+7. Test tenant isolation, attendance correctness, schedule calculations across changing prayer times, missed-study submission, notification fallback, and Demo feature parity before deployment.
