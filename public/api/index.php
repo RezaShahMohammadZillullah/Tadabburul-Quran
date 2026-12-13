@@ -1203,6 +1203,96 @@ try {
         exit;
     }
 
+    if ($method === 'GET' && $path === 'notifications') {
+        $user = api_current_user($db);
+        $stmt = $db->prepare(
+            'SELECT n.id,n.title,n.body,n.related_type,n.related_id,n.read_at,n.created_at,
+                    sender.display_name AS sender_name,sender.role AS sender_role
+             FROM academy_notifications n
+             LEFT JOIN users sender ON sender.id=n.sender_user_id
+             WHERE n.academy_id=? AND n.recipient_user_id=?
+             ORDER BY n.created_at DESC,n.id DESC LIMIT 100'
+        );
+        $stmt->execute([(int)$user['academy_id'],(int)$user['id']]);
+        api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && $path === 'notifications') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user,['principal','ustad']);
+        $body = api_request_json();
+        $recipientId=(int)($body['recipientUserId']??0);
+        $title=trim((string)($body['title']??'Academy notice'));
+        $message=trim((string)($body['body']??''));
+        if($recipientId<=0||$title===''||$message===''||api_text_length($title)>120||api_text_length($message)>1000)api_error('INVALID_NOTIFICATION',422);
+        $recipient=$db->prepare("SELECT id,role FROM users WHERE id=? AND academy_id=? AND status='approved' AND role IN ('student','ustad','principal')");
+        $recipient->execute([$recipientId,(int)$user['academy_id']]);
+        $target=$recipient->fetch();
+        if(!$target)api_error('NOTIFICATION_RECIPIENT_NOT_FOUND',404);
+        if($user['role']==='ustad'){
+            if($target['role']!=='student')api_error('FORBIDDEN',403);
+            $assigned=$db->prepare('SELECT COUNT(*) FROM student_profiles WHERE user_id=? AND ustad_user_id=? AND status=\'active\'');
+            $assigned->execute([$recipientId,(int)$user['id']]);
+            if((int)$assigned->fetchColumn()!==1)api_error('FORBIDDEN',403);
+        }
+        $now=api_now();
+        $db->prepare('INSERT INTO academy_notifications(academy_id,sender_user_id,recipient_user_id,title,body,created_at) VALUES(?,?,?,?,?,?)')
+            ->execute([(int)$user['academy_id'],(int)$user['id'],$recipientId,$title,$message,$now]);
+        $id=(int)$db->lastInsertId();
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'notification.sent','notification',(string)$id,['recipientUserId'=>$recipientId]);
+        api_json_response(['ok'=>true,'notificationId'=>$id],201);
+    }
+
+    if ($method === 'PATCH' && count($segments)===2 && $segments[0]==='notifications' && ctype_digit($segments[1])) {
+        api_require_csrf();
+        $user=api_current_user($db);
+        $body=api_request_json();
+        if(($body['action']??'read')!=='read')api_error('INVALID_NOTIFICATION_ACTION',422);
+        $stmt=$db->prepare('UPDATE academy_notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND academy_id=? AND recipient_user_id=?');
+        $stmt->execute([api_now(),(int)$segments[1],(int)$user['academy_id'],(int)$user['id']]);
+        if($stmt->rowCount()===0){$check=$db->prepare('SELECT COUNT(*) FROM academy_notifications WHERE id=? AND academy_id=? AND recipient_user_id=?');$check->execute([(int)$segments[1],(int)$user['academy_id'],(int)$user['id']]);if((int)$check->fetchColumn()!==1)api_error('NOTIFICATION_NOT_FOUND',404);}
+        api_json_response(['ok'=>true]);
+    }
+
+    if ($method === 'POST' && $path === 'push/subscriptions') {
+        api_require_csrf();
+        $user=api_current_user($db);
+        $body=api_request_json();
+        $subscription=$body['subscription']??[];
+        if(!is_array($subscription))api_error('INVALID_PUSH_SUBSCRIPTION',422);
+        $endpoint=trim((string)($subscription['endpoint']??''));
+        $keys=$subscription['keys']??[];
+        $p256dh=is_array($keys)?trim((string)($keys['p256dh']??'')):'';
+        $authSecret=is_array($keys)?trim((string)($keys['auth']??'')):'';
+        if(!filter_var($endpoint,FILTER_VALIDATE_URL)||!str_starts_with($endpoint,'https://')||strlen($endpoint)>2048||$p256dh===''||$authSecret==='')api_error('INVALID_PUSH_SUBSCRIPTION',422);
+        $now=api_now();
+        $db->prepare('INSERT INTO academy_push_subscriptions(academy_id,user_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET academy_id=excluded.academy_id,user_id=excluded.user_id,p256dh=excluded.p256dh,auth_secret=excluded.auth_secret,updated_at=excluded.updated_at')
+            ->execute([(int)$user['academy_id'],(int)$user['id'],$endpoint,$p256dh,$authSecret,$now,$now]);
+        api_json_response(['ok'=>true,'stored'=>true],201);
+    }
+
+    if ($method === 'GET' && $path === 'hifz/progress') {
+        $user=api_current_user($db);
+        $studentId=$user['role']==='student'?(int)$user['id']:(int)($_GET['studentUserId']??0);
+        if($studentId<=0)api_error('STUDENT_REQUIRED',422);
+        if($user['role']==='ustad'){
+            $check=$db->prepare('SELECT COUNT(*) FROM student_profiles WHERE user_id=? AND ustad_user_id=? AND status=\'active\'');
+            $check->execute([$studentId,(int)$user['id']]);
+            if((int)$check->fetchColumn()!==1)api_error('FORBIDDEN',403);
+        }elseif(!in_array($user['role'],['student','principal'],true))api_error('FORBIDDEN',403);
+        $student=$db->prepare("SELECT u.id,u.display_name,sp.roll,sp.ustad_user_id FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='student'");
+        $student->execute([$studentId,(int)$user['academy_id']]);
+        $profile=$student->fetch();if(!$profile)api_error('STUDENT_NOT_FOUND',404);
+        $lessons=$db->prepare('SELECT COUNT(*) AS total,SUM(CASE WHEN status=\'active\' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status=\'completed\' THEN 1 ELSE 0 END) AS completed FROM hifz_lessons WHERE academy_id=? AND student_user_id=?');
+        $lessons->execute([(int)$user['academy_id'],$studentId]);
+        $recitations=$db->prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='submitted' THEN 1 ELSE 0 END) AS pending,SUM(CASE WHEN status='reviewed' THEN 1 ELSE 0 END) AS reviewed,SUM(CASE WHEN status='needs_revision' THEN 1 ELSE 0 END) AS needs_revision,AVG(score) AS average_score,MAX(submitted_at) AS last_submission FROM hifz_recitations WHERE academy_id=? AND student_user_id=?");
+        $recitations->execute([(int)$user['academy_id'],$studentId]);
+        $history=$db->prepare('SELECT r.id,r.status,r.score,r.submitted_at,r.reviewed_at,r.review_note,l.lesson_type,l.surah_id,l.from_ayah,l.to_ayah FROM hifz_recitations r JOIN hifz_lessons l ON l.id=r.lesson_id WHERE r.academy_id=? AND r.student_user_id=? ORDER BY r.submitted_at DESC LIMIT 50');
+        $history->execute([(int)$user['academy_id'],$studentId]);
+        api_json_response(['ok'=>true,'student'=>$profile,'lessons'=>$lessons->fetch(),'recitations'=>$recitations->fetch(),'history'=>$history->fetchAll()]);
+    }
+
     if ($method === 'GET' && $path === 'hifz/lessons') {
         $user = api_current_user($db);
         $sql = 'SELECT l.*, student.display_name AS student_name, sp.roll AS student_roll, teacher.display_name AS ustad_name
