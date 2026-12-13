@@ -67,6 +67,7 @@ jobs:
                   "index.html", "api/index.php", "api/lib.php",
                   "api/drive.php", "api/.htaccess",
                   "scripts/cleanup_academy_audio.php",
+                  "scripts/generate_live_classes.php",
                   "ENTERPRISE-CPANEL-SETUP.md"
               },
           }
@@ -105,6 +106,7 @@ jobs:
           php -l public/api/index.php
           php -l public/api/router.php
           php -l scripts/cleanup_academy_audio.php
+          php -l scripts/generate_live_classes.php
           python3 -m py_compile scripts/create_enterprise_cpanel_pack.py scripts/create_mdo_hs_cpanel_pack.py
       - name: PHP API authorization and persistence smoke tests
         run: bash tests/php_api_smoke.sh
