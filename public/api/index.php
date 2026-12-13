@@ -121,6 +121,59 @@ function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): 
     return $stmt->fetchAll();
 }
 
+function api_live_session_for_user(PDO $db, array $user, int $sessionId): array {
+    $stmt = $db->prepare('SELECT * FROM live_sessions WHERE id = ? AND academy_id = ?');
+    $stmt->execute([$sessionId, (int) $user['academy_id']]);
+    $session = $stmt->fetch();
+    if (!$session) api_error('LIVE_SESSION_NOT_FOUND', 404);
+    if ($user['role'] === 'ustad' && $session['ustad_user_id'] !== null && (int) $session['ustad_user_id'] !== (int) $user['id']) api_error('FORBIDDEN', 403);
+    return $session;
+}
+
+function api_live_create_daily_sessions(PDO $db, int $academyId, string $date): void {
+    $settingsStmt = $db->prepare('SELECT * FROM academy_live_settings WHERE academy_id = ?');
+    $settingsStmt->execute([$academyId]);
+    $settings = $settingsStmt->fetch();
+    if (!$settings) {
+        $db->prepare('INSERT OR IGNORE INTO academy_live_settings(academy_id,latitude,longitude,timezone,prayer_method,updated_at) VALUES(?,?,?,?,?,?)')
+            ->execute([$academyId, 23.8103, 90.4125, 'Asia/Dhaka', 1, api_now()]);
+        $settingsStmt->execute([$academyId]);
+        $settings = $settingsStmt->fetch();
+    }
+    $cache = $db->prepare('SELECT fajr_at, maghrib_at FROM academy_prayer_cache WHERE academy_id = ? AND prayer_date = ?');
+    $cache->execute([$academyId, $date]);
+    $times = $cache->fetch();
+    if (!$times) {
+        if (!function_exists('curl_init')) throw new RuntimeException('Prayer-time service requires PHP cURL.');
+        $tz = new DateTimeZone((string) $settings['timezone']);
+        $dateObj = new DateTimeImmutable($date . ' 12:00:00', $tz);
+        $query = http_build_query(['latitude'=>(float)$settings['latitude'],'longitude'=>(float)$settings['longitude'],'method'=>(int)$settings['prayer_method'],'timezonestring'=>(string)$settings['timezone']]);
+        $url = 'https://api.aladhan.com/v1/timings/' . rawurlencode($dateObj->format('d-m-Y')) . '?' . $query;
+        $ch = curl_init($url);
+        curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>10,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_HTTPHEADER=>['Accept: application/json']]);
+        $raw = curl_exec($ch); $status = (int)curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
+        $payload = is_string($raw) ? json_decode($raw,true) : null;
+        $fajr = $payload['data']['timings']['Fajr'] ?? null; $maghrib = $payload['data']['timings']['Maghrib'] ?? null;
+        if ($status!==200 || !is_string($fajr) || !is_string($maghrib)) throw new RuntimeException('Unable to retrieve prayer times for '.$date.'.');
+        $fajr=trim(explode(' ',$fajr)[0]); $maghrib=trim(explode(' ',$maghrib)[0]);
+        foreach([$fajr,$maghrib] as $time) if(!preg_match('/^\d{2}:\d{2}$/',$time)) throw new RuntimeException('Invalid prayer-time response.');
+        $fajrAt=(new DateTimeImmutable($date.' '.$fajr.':00',$tz))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+        $maghribAt=(new DateTimeImmutable($date.' '.$maghrib.':00',$tz))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+        $db->prepare('INSERT OR REPLACE INTO academy_prayer_cache(academy_id,prayer_date,fajr_at,maghrib_at,fetched_at) VALUES(?,?,?,?,?)')->execute([$academyId,$date,$fajrAt,$maghribAt,api_now()]);
+        $times=['fajr_at'=>$fajrAt,'maghrib_at'=>$maghribAt];
+    }
+    $defaultUstad=$db->prepare("SELECT id FROM users WHERE academy_id=? AND role='ustad' AND status='approved' ORDER BY id LIMIT 1");
+    $defaultUstad->execute([$academyId]); $ustadId=$defaultUstad->fetchColumn();
+    $academyStmt=$db->prepare('SELECT room_slug FROM academies WHERE id=?'); $academyStmt->execute([$academyId]); $roomSlug=(string)$academyStmt->fetchColumn();
+    foreach([['fajr',$times['fajr_at'],90],['maghrib',$times['maghrib_at'],45]] as [$type,$prayerAt,$offset]){
+        $start=(new DateTimeImmutable((string)$prayerAt,new DateTimeZone('UTC')))->modify('+'.$offset.' minutes');
+        $end=$start->modify('+60 minutes');
+        $room='Tadabbur-'.$roomSlug.'-'.$type.'-'.str_replace('-','',$date);
+        $db->prepare("INSERT OR IGNORE INTO live_sessions(academy_id,session_date,session_type,starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at) VALUES(?,?,?,?,?,?,'scheduled',?,?,?)")
+          ->execute([$academyId,$date,$type,$start->format('Y-m-d\TH:i:s\Z'),$end->format('Y-m-d\TH:i:s\Z'),$ustadId?:null,$room,api_now(),api_now()]);
+    }
+}
+
 if (getenv('TADABBUR_ENTERPRISE_ENABLED') !== '1') {
     api_error('ENTERPRISE_API_DISABLED', 404);
 }
@@ -903,6 +956,69 @@ try {
         }
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'principal.updated', 'principal', (string) $user['id'], $body);
         api_json_response(['ok' => true]);
+    }
+
+    if (($method === 'GET' || $method === 'PATCH') && $path === 'live/settings') {
+        $user=api_current_user($db);
+        if($method==='GET'){
+            $academyId=(int)$user['academy_id'];
+            if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);}
+            $stmt=$db->prepare('SELECT latitude,longitude,timezone,prayer_method,whatsapp_group_url,attendance_open_minutes,minimum_attendance_minutes FROM academy_live_settings WHERE academy_id=?');$stmt->execute([$academyId]);$settings=$stmt->fetch();
+            if(!$settings)$settings=['latitude'=>23.8103,'longitude'=>90.4125,'timezone'=>'Asia/Dhaka','prayer_method'=>1,'whatsapp_group_url'=>null,'attendance_open_minutes'=>30,'minimum_attendance_minutes'=>15];
+            api_json_response(['ok'=>true,'settings'=>$settings]);
+        }
+        api_require_csrf();api_require_role($user,['principal']);$body=api_request_json();
+        $lat=(float)($body['latitude']??23.8103);$lon=(float)($body['longitude']??90.4125);$timezone=trim((string)($body['timezone']??'Asia/Dhaka'));$methodId=(int)($body['prayerMethod']??1);$group=trim((string)($body['whatsappGroupUrl']??''));$open=(int)($body['attendanceOpenMinutes']??30);$minimum=(int)($body['minimumAttendanceMinutes']??15);
+        if($lat < -90 || $lat > 90 || $lon < -180 || $lon > 180)api_error('INVALID_COORDINATES',422);
+        if(!in_array($timezone,timezone_identifiers_list(),true))api_error('INVALID_TIMEZONE',422);
+        if($methodId<0||$methodId>23||$open<0||$open>180||$minimum<1||$minimum>60)api_error('INVALID_LIVE_SETTINGS',422);
+        if($group!==''&&(!filter_var($group,FILTER_VALIDATE_URL)||!preg_match('#^https://(chat\.whatsapp\.com|whatsapp\.com)/#i',$group)))api_error('INVALID_WHATSAPP_GROUP_URL',422);
+        $db->prepare('INSERT INTO academy_live_settings(academy_id,latitude,longitude,timezone,prayer_method,whatsapp_group_url,attendance_open_minutes,minimum_attendance_minutes,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(academy_id) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude,timezone=excluded.timezone,prayer_method=excluded.prayer_method,whatsapp_group_url=excluded.whatsapp_group_url,attendance_open_minutes=excluded.attendance_open_minutes,minimum_attendance_minutes=excluded.minimum_attendance_minutes,updated_by=excluded.updated_by,updated_at=excluded.updated_at')
+          ->execute([(int)$user['academy_id'],$lat,$lon,$timezone,$methodId,$group?:null,$open,$minimum,(int)$user['id'],api_now()]);
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'live.settings_updated','academy',(string)$user['academy_id']);api_json_response(['ok'=>true]);
+    }
+
+    if($method==='GET'&&$path==='live/sessions'){
+        $user=api_current_user($db);$academyId=(int)$user['academy_id'];
+        if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);}
+        $fromDate=trim((string)($_GET['from']??gmdate('Y-m-d')));$toDate=trim((string)($_GET['to']??gmdate('Y-m-d',time()+7*86400)));
+        if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$fromDate)||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$toDate))api_error('INVALID_DATE_RANGE',422);
+        $cursor=new DateTimeImmutable($fromDate,new DateTimeZone('UTC'));$last=new DateTimeImmutable($toDate,new DateTimeZone('UTC'));if($last<$cursor||$last->diff($cursor)->days>14)api_error('INVALID_DATE_RANGE',422);
+        while($cursor<=$last){try{api_live_create_daily_sessions($db,$academyId,$cursor->format('Y-m-d'));}catch(Throwable $e){error_log('Live class schedule generation failed: '.$e->getMessage());}$cursor=$cursor->modify('+1 day');}
+        $stmt=$db->prepare('SELECT s.*,u.display_name AS ustad_name FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.academy_id=? AND s.session_date BETWEEN ? AND ? ORDER BY s.starts_at');$stmt->execute([$academyId,$fromDate,$toDate]);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if($method==='GET'&&$path==='live/attendance'){
+        $user=api_current_user($db);$params=[(int)$user['academy_id']];$where='a.academy_id=?';$sessionId=(int)($_GET['sessionId']??0);
+        if($sessionId>0){$where.=' AND a.session_id=?';$params[]=$sessionId;}
+        if($user['role']==='student'){$where.=' AND a.student_user_id=?';$params[]=(int)$user['id'];}
+        elseif($user['role']==='ustad'){$where.=' AND (s.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp WHERE sp.user_id=a.student_user_id AND sp.ustad_user_id=?))';$params[]=(int)$user['id'];$params[]=(int)$user['id'];}
+        elseif(!in_array($user['role'],['principal','vartex_admin'],true))api_error('FORBIDDEN',403);
+        if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$params[0]=(int)$find->fetchColumn();if($params[0]<=0)api_error('ACADEMY_NOT_FOUND',404);}
+        $stmt=$db->prepare('SELECT a.*,u.display_name AS student_name,sp.roll,s.session_date,s.session_type,s.starts_at,s.ends_at FROM live_attendance a JOIN users u ON u.id=a.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN live_sessions s ON s.id=a.session_id WHERE '.$where.' ORDER BY a.checkin_at DESC LIMIT 500');$stmt->execute($params);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if($method==='POST'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&in_array($segments[2],['whatsapp-checkin','jitsi-checkin'],true)){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['student']);$sessionId=(int)($_GET['sessionId']??0);if($sessionId<=0)api_error('LIVE_SESSION_REQUIRED',422);$session=api_live_session_for_user($db,$user,$sessionId);
+        $settingsStmt=$db->prepare('SELECT attendance_open_minutes FROM academy_live_settings WHERE academy_id=?');$settingsStmt->execute([(int)$user['academy_id']]);$openMinutes=(int)($settingsStmt->fetchColumn()?:30);
+        $now=time();$start=(new DateTimeImmutable($session['starts_at'],new DateTimeZone('UTC')))->getTimestamp();$end=(new DateTimeImmutable($session['ends_at'],new DateTimeZone('UTC')))->getTimestamp();if($now<$start-$openMinutes*60||$now>$end+15*60)api_error('ATTENDANCE_WINDOW_CLOSED',409);
+        $source=$segments[2]==='whatsapp-checkin'?'whatsapp':'jitsi';$existing=$db->prepare('SELECT id,status FROM live_attendance WHERE session_id=? AND student_user_id=?');$existing->execute([$sessionId,(int)$user['id']]);$row=$existing->fetch();
+        if($row){$attendanceId=(int)$row['id'];if($row['status']==='rejected')api_error('ATTENDANCE_ALREADY_REJECTED',409);$db->prepare('UPDATE live_attendance SET source=?,updated_at=? WHERE id=?')->execute([$source,api_now(),$attendanceId]);}
+        else{$db->prepare('INSERT INTO live_attendance(academy_id,session_id,student_user_id,source,status,checkin_at,created_at,updated_at) VALUES(?,?,?,?,\'pending\',?,?,?)')->execute([(int)$user['academy_id'],$sessionId,(int)$user['id'],$source,api_now(),api_now(),api_now()]);$attendanceId=(int)$db->lastInsertId();}
+        $event=$source==='whatsapp'?'student_self_report':'jitsi_client_join_event';$db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')->execute([$attendanceId,$event,api_now(),json_encode(['source'=>$source],JSON_UNESCAPED_SLASHES)]);
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'attendance.'.$source.'_reported','live_attendance',(string)$attendanceId,['sessionId'=>$sessionId]);api_json_response(['ok'=>true,'attendanceId'=>$attendanceId,'status'=>'pending','source'=>$source],$row?200:201);
+    }
+
+    if($method==='PATCH'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='attendance'&&ctype_digit($segments[2])){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal','ustad']);$body=api_request_json();$decision=(string)($body['decision']??'');if(!in_array($decision,['verify','reject'],true))api_error('INVALID_ATTENDANCE_DECISION',422);
+        $stmt=$db->prepare('SELECT a.*,s.ustad_user_id FROM live_attendance a JOIN live_sessions s ON s.id=a.session_id WHERE a.id=? AND a.academy_id=?');$stmt->execute([(int)$segments[2],(int)$user['academy_id']]);$row=$stmt->fetch();if(!$row)api_error('ATTENDANCE_NOT_FOUND',404);
+        if($user['role']==='ustad'&&$row['ustad_user_id']!==null&&(int)$row['ustad_user_id']!==(int)$user['id'])api_error('FORBIDDEN',403);
+        $status=$decision==='verify'?'verified':'rejected';$db->prepare('UPDATE live_attendance SET status=?,verified_by=?,verified_at=?,verification_note=?,updated_at=? WHERE id=?')->execute([$status,(int)$user['id'],api_now(),trim((string)($body['note']??''))?:null,api_now(),(int)$row['id']]);
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'attendance.'.$decision,'live_attendance',(string)$row['id'],['source'=>$row['source']]);api_json_response(['ok'=>true,'status'=>$status]);
+    }
+
+    if($method==='GET'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&ctype_digit($segments[2])){
+        $user=api_current_user($db);$session=api_live_session_for_user($db,$user,(int)$segments[2]);$domain=preg_replace('/[^a-z0-9.-]/i','',getenv('JITSI_DOMAIN')?:'meet.ffmuc.net');$token=api_jitsi_token($user,$domain,(string)$session['room_name']);$url='https://'.$domain.'/'.rawurlencode((string)$session['room_name']);if($token!==null)$url.='?jwt='.rawurlencode($token);$url.='#config.startAudioOnly=true&config.startWithVideoMuted=true&config.prejoinPageEnabled=false';api_json_response(['ok'=>true,'roomUrl'=>$url,'jwtConfigured'=>$token!==null,'session'=>$session]);
     }
 
     if ($method === 'GET' && $path === 'room') {
