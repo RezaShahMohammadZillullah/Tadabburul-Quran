@@ -981,11 +981,12 @@ try {
     if($method==='GET'&&$path==='live/sessions'){
         $user=api_current_user($db);$academyId=(int)$user['academy_id'];
         if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);}
-        $fromDate=trim((string)($_GET['from']??gmdate('Y-m-d')));$toDate=trim((string)($_GET['to']??gmdate('Y-m-d',time()+7*86400)));
+        $timezoneStmt=$db->prepare('SELECT timezone FROM academy_live_settings WHERE academy_id=?');$timezoneStmt->execute([$academyId]);$academyTimezone=(string)($timezoneStmt->fetchColumn()?:'Asia/Dhaka');$localToday=(new DateTimeImmutable('now',new DateTimeZone($academyTimezone)))->format('Y-m-d');
+        $fromDate=trim((string)($_GET['from']??$localToday));$toDate=trim((string)($_GET['to']??(new DateTimeImmutable($localToday,new DateTimeZone($academyTimezone)))->modify('+7 days')->format('Y-m-d')));
         if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$fromDate)||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$toDate))api_error('INVALID_DATE_RANGE',422);
         $cursor=new DateTimeImmutable($fromDate,new DateTimeZone('UTC'));$last=new DateTimeImmutable($toDate,new DateTimeZone('UTC'));if($last<$cursor||$last->diff($cursor)->days>14)api_error('INVALID_DATE_RANGE',422);
         while($cursor<=$last){try{api_live_create_daily_sessions($db,$academyId,$cursor->format('Y-m-d'));}catch(Throwable $e){error_log('Live class schedule generation failed: '.$e->getMessage());}$cursor=$cursor->modify('+1 day');}
-        $stmt=$db->prepare('SELECT s.*,u.display_name AS ustad_name,(SELECT af.id FROM audio_files af WHERE af.session_id=s.id AND af.purpose='class_recording' AND af.deleted_at IS NULL ORDER BY af.created_at DESC LIMIT 1) AS recording_audio_id FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.academy_id=? AND s.session_date BETWEEN ? AND ? ORDER BY s.starts_at');$stmt->execute([$academyId,$fromDate,$toDate]);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+        $stmt=$db->prepare('SELECT s.*,u.display_name AS ustad_name,(SELECT af.id FROM audio_files af WHERE af.session_id=s.id AND af.purpose='class_recording' AND af.deleted_at IS NULL ORDER BY af.created_at DESC LIMIT 1) AS recording_audio_id FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.academy_id=? AND s.session_date BETWEEN ? AND ? AND (? = 'all' OR s.ustad_user_id IS NULL OR s.ustad_user_id = ?) ORDER BY s.starts_at');$stmt->execute([$academyId,$fromDate,$toDate,$user['role']==='ustad'?'assigned':'all',(int)$user['id']]);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
     }
 
     if($method==='PATCH'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&ctype_digit($segments[2])){
