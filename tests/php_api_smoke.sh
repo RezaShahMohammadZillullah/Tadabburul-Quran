@@ -292,6 +292,8 @@ LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_co
 [[ "$LIVE_VERIFIED" == "verified" ]] || fail "Verified WhatsApp attendance was not persisted"
 
 # A signed Jitsi server webhook, not a browser event, verifies actual attendance.
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/sessions" "" ""
+expect_status 200 "Fetch session room for trusted Jitsi webhook"
 LIVE_ROOM_NAME="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["id"]??0)===(int)$argv[1]) {echo $s["room_name"];break;}' "$LIVE_FAJR_ID")"
 [[ -n "$LIVE_ROOM_NAME" ]] || fail "Live Jitsi room name missing"
 make_webhook_body() {
