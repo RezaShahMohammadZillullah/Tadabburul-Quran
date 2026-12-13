@@ -192,9 +192,10 @@ export default function App() {
   const [showAcademyModal, setShowAcademyModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
+    const academyCode = (params.get('academy') || '').trim();
     return (
+      /^[A-Z0-9-]{3,40}$/i.test(academyCode) ||
       params.get('demo') === 'hifz' ||
-      params.get('academy') === 'MDOHS-2026' ||
       params.get('edition') === 'enterprise' ||
       window.location.hash === '#hifz-demo' ||
       import.meta.env.VITE_EDITION === 'enterprise'
