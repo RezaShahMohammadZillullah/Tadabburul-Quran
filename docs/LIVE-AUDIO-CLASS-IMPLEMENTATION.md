@@ -119,3 +119,40 @@ Production branch: main must not be changed.
 5. Complete Jitsi audio-only and WhatsApp fallback join flows.
 6. Apply the 48-hour class-recording retention and verified cPanel Cron cleanup.
 7. Test tenant isolation, attendance correctness, schedule calculations across changing prayer times, missed-study submission, notification fallback, and Demo feature parity before deployment.
+
+
+## Unified central attendance register with WhatsApp student self-report (approved 2026-12-13)
+
+### One central register
+
+- Maintain one authoritative attendance register per academy and scheduled session.
+- Both Jitsi attendance events and WhatsApp attendance reports feed into this central register; do not maintain disconnected attendance books.
+- Each entry includes academy, session/date, student user ID, student roll number, student name, source (Jitsi or WhatsApp), report/join timestamp, leave timestamp/duration when available, verification status, and verifier/audit timestamps.
+- Enforce one effective attendance entry per student per session. Repeated check-ins or reconnects update/append event history without creating duplicate attendance rows.
+- Principal and authorized Ustad can view/export attendance for their academy; students can view only their own attendance. Enforce all permissions server-side.
+
+### Jitsi source
+
+- Capture authenticated Jitsi room join/leave events through a trusted server-side integration/webhook or an appropriately secured meeting integration.
+- Match the authenticated Academy student identity to the room participant; do not trust a client-supplied display name as proof of identity.
+- Automatically update the central register with attendance source Jitsi, join/leave times, and duration where reliable event data is available.
+- If the selected Jitsi deployment cannot provide trusted participant events, label the event as unverified and do not claim fully automatic verified attendance.
+
+### WhatsApp student self-report
+
+- Add a separate WhatsApp attendance check-in feature inside the Academy portal, alongside the WhatsApp Group link/call instructions. This is an Academy feature, not a feature embedded inside WhatsApp itself.
+- Student joins the WhatsApp Group Voice Call, returns to the Academy portal, and presses a session-specific "I am Present / আমি উপস্থিত" button.
+- The button is available only to an authenticated student enrolled in that academy and eligible for that scheduled session, and only during a configured attendance window.
+- Submit the self-report to the central attendance register with source WhatsApp, server timestamp, student identity/roll, session ID, and status "self-reported / pending verification".
+- Ustad can review the WhatsApp attendance list and confirm or reject entries based on the live call roster/voice interaction. Store who verified it and when. The Principal can review the register and audit trail.
+- Clearly distinguish "Self-reported" from "Verified present". Do not represent a student's self-report as automatic proof that WhatsApp detected the student in the call: WhatsApp Group Call participant data is not automatically available to this web portal.
+- Prevent duplicate check-ins and allow an authorized Ustad to correct an entry with an audit reason; never silently overwrite the original self-report event.
+
+### Central register behavior
+
+- Jitsi trusted join events update attendance automatically.
+- WhatsApp student self-reports enter the same register as pending verification and become verified only after Ustad confirmation (or another explicitly configured verification rule).
+- If a student tries Jitsi and later switches to WhatsApp, merge the source events into the same student/session attendance record and retain the source history.
+- Apply the academy's attendance policy to calculate present/late/partial/absent from verified attendance and configurable minimum participation duration. Do not infer attendance solely from a link click.
+- Include attendance in daily class reports and student history, searchable by date, class, Ustad, student name, and roll number.
+
