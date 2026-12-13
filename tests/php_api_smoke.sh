@@ -113,7 +113,7 @@ expect_status 202 "Principal registration"
 PRINCIPAL_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
-  '{"email":"principal@mdohs.test","password":"Princ1"}'
+  '{"email":"principal@mdohs.test","password":"Princ1","academyCode":"MDOHS-2026"}'
 expect_status 403 "Unapproved Principal login"
 
 api_request "$ADMIN_COOKIE" GET "/api/approvals" "" ""
@@ -128,7 +128,7 @@ api_request "$ADMIN_COOKIE" POST "/api/approvals/$PRINCIPAL_APPROVAL_ID/decision
 expect_status 200 "Vartex Admin approves Principal"
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
-  '{"email":"principal@mdohs.test","password":"Princ1"}'
+  '{"email":"principal@mdohs.test","password":"Princ1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Principal login"
 principal_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
@@ -179,14 +179,14 @@ ASSIGNED_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
 
 # Ustad sees assigned Students only; Student cannot access approvals or edit roster.
 api_request "$USTAD_COOKIE" POST "/api/auth/login" "$ustad_csrf" \
-  '{"email":"ustad@mdohs.test","password":"Ustad1"}'
+  '{"email":"ustad@mdohs.test","password":"Ustad1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Ustad login"
 ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$USTAD_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Ustad assigned roster access"
 
 api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
-  '{"email":"student@mdohs.test","password":"Studnt1"}'
+  '{"email":"student@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
