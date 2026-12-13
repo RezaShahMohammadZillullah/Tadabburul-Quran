@@ -4,10 +4,12 @@ type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student' | 'vartex_a
 type Lesson = { id: number; student_user_id: number; student_name: string; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
 type Recitation = { id: number; audio_id?: string|null; lesson_id: number; student_user_id: number; student_name: string; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
 type RosterItem = { id?: number; user_id?: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
+const ACADEMY_CODE = (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
 const API = '/api/router.php?route=';
+const apiUrl = (path: string) => API + path + '&academyCode=' + encodeURIComponent(ACADEMY_CODE);
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
-  const response = await fetch(API + path, {
+  const response = await fetch(apiUrl(path), {
     method, credentials: 'same-origin',
     headers: { ...(body ? {'Content-Type':'application/json'} : {}), ...(csrf ? {'X-CSRF-Token':csrf} : {}) },
     body: body ? JSON.stringify(body) : undefined,
@@ -80,14 +82,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try { await request('/auth/register','POST',{role:registerRole,academyCode:'MDOHS-2026',displayName:registerName,email,phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
+    try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email,phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
     catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
     finally { setBusy(false); }
   };
 
   const decideApproval = async (id:number, decision:'approve'|'reject') => {
     setBusy(true); setError('');
-    try { await request('/approvals/'+id+'/decision','POST',{decision,note:'MDOHS trial account review'},csrf); await refresh('vartex_admin'); setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।'); }
+    try { await request('/approvals/'+id+'/decision','POST',{decision,note:'Academy account review'},csrf); await refresh('vartex_admin'); setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।'); }
     catch(e) { setError(e instanceof Error ? e.message : 'অনুমোদন ব্যর্থ'); }
     finally { setBusy(false); }
   };
@@ -95,7 +97,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const login = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await request('/auth/login','POST',{email,password},csrf);
+      const result = await request('/auth/login','POST',{email,password,academyCode:ACADEMY_CODE},csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
@@ -126,7 +128,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       let audioId = '';
       if (recitationFile) {
         const form = new FormData(); form.append('audio', recitationFile);
-        const uploaded = await fetch(API + '/audio', {method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body:form});
+        const uploaded = await fetch(apiUrl('/audio'), {method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body:form});
         const uploadData = await uploaded.json().catch(()=>({}));
         if (!uploaded.ok) throw new Error(uploadData.message || uploadData.error || 'অডিও আপলোড হয়নি');
         audioId = uploadData.audioId;
@@ -152,7 +154,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   return <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100">
     <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-emerald-900 pb-4">
-        <div><div className="text-xs font-semibold tracking-wide text-emerald-700">TADABBURUL QURAN · VARtex ENGINEERING</div><h1 className="text-2xl font-bold">MDOHS Hifz Academy</h1><p className="text-sm text-slate-500">নিরাপদ একাডেমি পোর্টাল · MDOHS-2026</p></div>
+        <div><div className="text-xs font-semibold tracking-wide text-emerald-700">TADABBURUL QURAN · VARtex ENGINEERING</div><h1 className="text-2xl font-bold">Academy Management Portal</h1><p className="text-sm text-slate-500">নিরাপদ একাডেমি পোর্টাল · {ACADEMY_CODE}</p></div>
         <div className="flex gap-2">{user && <button className="rounded-lg border px-3 py-2 text-sm" onClick={logout}>লগআউট</button>}{onClose && <button className="rounded-lg border px-3 py-2 text-sm" onClick={onClose}>মূল অ্যাপ</button>}</div>
       </header>
       {error && <div role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</div>}
@@ -166,7 +168,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
           <button type="button" className="w-full rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800" onClick={()=>{setRegisterMode(true);setError('');}}>নতুন অ্যাকাউন্টের আবেদন</button>
         </form> : <form onSubmit={register} className="space-y-4">
-          <h2 className="text-lg font-bold">MDOHS অ্যাকাউন্টের আবেদন</h2>
+          <h2 className="text-lg font-bold">একাডেমি অ্যাকাউন্টের আবেদন</h2>
           <p className="text-xs text-slate-500">Principal-এর আবেদন Vartex Admin অনুমোদন করবেন। Ustad ও Student-এর আবেদন Principal অনুমোদন করবেন।</p>
           <label className="block text-sm">ভূমিকা<select className={inputClass+' mt-1'} value={registerRole} onChange={e=>setRegisterRole(e.target.value as 'principal'|'ustad'|'student')}><option value="principal">Principal</option><option value="ustad">Ustad</option><option value="student">Student</option></select></label>
           <label className="block text-sm">পূর্ণ নাম<input className={inputClass+' mt-1'} required value={registerName} onChange={e=>setRegisterName(e.target.value)}/></label>
@@ -197,7 +199,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <label className="block text-sm">তিলাওয়াতের অডিও (ঐচ্ছিক, সর্বোচ্চ ৩০ MB)<input className={inputClass+' mt-1'} type="file" accept="audio/*" onChange={e=>setRecitationFile(e.target.files?.[0] || null)}/></label><label className="block text-sm">জমার নোট<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button className={buttonClass} disabled={busy||!selectedLesson}>পাঠ জমা দিন</button><p className="text-xs text-slate-500">অডিও ঐচ্ছিক। আপলোড করা অডিও সার্ভারে ৪৮ ঘণ্টা পর্যন্ত রাখা হয়; ব্যাকআপ কনফিগার না থাকলে মেয়াদ শেষে স্বয়ংক্রিয় মুছে ফেলার নীতি প্রযোজ্য।</p>
         </form>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">পাঠের তালিকা</h2>{lessons.length===0?<p className="text-sm text-slate-500">এখনো কোনো পাঠ নির্ধারণ করা হয়নি।</p>:<div className="space-y-2">{lessons.map(l=><article key={l.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm"><div className="font-semibold">{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</div><div className="text-xs text-slate-500">{l.student_name} · {l.due_date||'তারিখ নির্ধারিত নয়'} · {l.status}</div>{l.notes&&<p className="mt-1">{l.notes}</p>}</article>)}</div>}</section>
-        {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.audio_id&&<audio className="w-full" controls preload="none" src={API+'/audio/'+r.audio_id} />}{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
+        {user.role!=='student' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">শিক্ষার্থীদের জমা ও মূল্যায়ন</h2>{recitations.length===0?<p className="text-sm text-slate-500">কোনো পাঠ জমা হয়নি।</p>:recitations.map(r=><article key={r.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="font-semibold">{r.student_name} · {label(r.lesson_type)} · সূরা {r.surah_id}, আয়াত {r.from_ayah}–{r.to_ayah}</div><div className="text-xs text-slate-500">অবস্থা: {r.status} {r.score!=null?'· নম্বর: '+r.score:''}</div>{r.audio_id&&<audio className="w-full" controls preload="none" src={apiUrl('/audio/'+r.audio_id)} />}{r.review_note&&<p className="text-sm">{r.review_note}</p>}{r.status==='submitted'&&<div className="grid sm:grid-cols-[100px_1fr_auto_auto] gap-2"><input className={inputClass} type="number" min="0" max="100" value={score} onChange={e=>setScore(e.target.value)}/><input className={inputClass} placeholder="মূল্যায়ন মন্তব্য" value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/><button className={buttonClass} disabled={busy} onClick={()=>reviewRecitation(r.id,'reviewed')}>অনুমোদন</button><button className="rounded-xl bg-amber-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>reviewRecitation(r.id,'needs_revision')}>পুনরায় পড়ুন</button></div>}</article>)}</section>}
         {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.user_id ?? u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
       </>}
     </div>
