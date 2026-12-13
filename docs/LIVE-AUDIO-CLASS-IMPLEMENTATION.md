@@ -182,3 +182,12 @@ Production branch: main must not be changed.
 - Prayer-based schedule generation requires outbound HTTPS/cURL access from PHP to Aladhan. Academy location, timezone, and calculation method should be confirmed before live use.
 - Full Demo feature parity is not complete. The root Demo remains separate; its full UI/workflow inventory (student/ustad/principal/founder views, room controls, notifications, review marks, storage settings, presentation/theme features, etc.) still needs to be mapped and ported to authenticated tenant data without copying demo records.
 - No changes have been deployed to cPanel or production main. Do not upload this development branch directly until remaining integrations and parity work are completed and reviewed.
+
+
+### Additional demo-derived controls now added
+
+- Principal can edit student Roll No, level, and assigned Ustad in the tenant-scoped Student Register.
+- Ustad can mute all participants in the Jitsi room when the configured Jitsi host grants moderator permissions.
+- Ustad recitation review now supports category, Ayah number, word position, and correction note marks.
+- Added `scripts/generate_live_classes.php` for cPanel CLI Cron. It ensures the next eight days of Fajr/Maghrib sessions for approved academies using each academy's timezone.
+- Recommended cPanel Cron entries after deployment: run `generate_live_classes.php` once daily and `cleanup_academy_audio.php` hourly. Exact absolute paths depend on the actual cPanel account and must be entered by the account owner.
