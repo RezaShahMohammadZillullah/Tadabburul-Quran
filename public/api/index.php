@@ -1348,7 +1348,9 @@ try {
         $keys=$subscription['keys']??[];
         $p256dh=is_array($keys)?trim((string)($keys['p256dh']??'')):'';
         $authSecret=is_array($keys)?trim((string)($keys['auth']??'')):'';
-        if(!filter_var($endpoint,FILTER_VALIDATE_URL)||!str_starts_with($endpoint,'https://')||strlen($endpoint)>2048||$p256dh===''||$authSecret==='')api_error('INVALID_PUSH_SUBSCRIPTION',422);
+        $pushHost=strtolower((string)parse_url($endpoint,PHP_URL_HOST));
+        $trustedPushHost=in_array($pushHost,['fcm.googleapis.com','updates.push.services.mozilla.com','web.push.apple.com'],true)||preg_match('/(^|\\.)notify\\.windows\\.com$/',$pushHost)===1;
+        if(!filter_var($endpoint,FILTER_VALIDATE_URL)||!str_starts_with($endpoint,'https://')||!$trustedPushHost||strlen($endpoint)>2048||$p256dh===''||$authSecret==='')api_error('INVALID_PUSH_SUBSCRIPTION',422);
         $now=api_now();
         $db->prepare('INSERT INTO academy_push_subscriptions(academy_id,user_id,endpoint,p256dh,auth_secret,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET academy_id=excluded.academy_id,user_id=excluded.user_id,p256dh=excluded.p256dh,auth_secret=excluded.auth_secret,updated_at=excluded.updated_at')
             ->execute([(int)$user['academy_id'],(int)$user['id'],$endpoint,$p256dh,$authSecret,$now,$now]);
