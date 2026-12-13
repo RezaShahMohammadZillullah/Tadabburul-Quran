@@ -283,7 +283,21 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const enableDeviceNotifications=async()=>{
     if(typeof Notification==='undefined'){setDeviceNoticePermission('unsupported');return;}
     const permission=await Notification.requestPermission();setDeviceNoticePermission(permission);
-    if(permission==='granted')setNotice('এই ডিভাইসে নতুন পাঠ জমার Notification চালু হয়েছে। পোর্টাল খোলা থাকলে নতুন জমার সতর্কবার্তা আসবে।');
+    if(permission!=='granted')return;
+    let pushReady=false;
+    try{
+      if('serviceWorker' in navigator&&'PushManager' in window){
+        const config=await request('/push/public-key');
+        if(config.configured&&config.publicKey){
+          const registration=await navigator.serviceWorker.ready;
+          const decode=(value:string)=>{const pad='='.repeat((4-value.length%4)%4);const raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(raw,c=>c.charCodeAt(0));};
+          const subscription=await registration.pushManager.getSubscription()||await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:decode(config.publicKey)});
+          await request('/push/subscriptions','POST',{subscription:subscription.toJSON()},csrf);
+          pushReady=true;
+        }
+      }
+    }catch(err){setError(err instanceof Error?err.message:'Push subscription could not be saved');}
+    setNotice(pushReady?'এই ডিভাইসের Background Push subscription সার্ভারে সংরক্ষিত হয়েছে। Push sender configuration যাচাই প্রয়োজন।':'Browser notification চালু হয়েছে; পোর্টাল খোলা থাকলে নতুন জমার সতর্কবার্তা আসবে। Background Push-এর জন্য VAPID key এবং sender configuration প্রয়োজন।');
   };
 
 
