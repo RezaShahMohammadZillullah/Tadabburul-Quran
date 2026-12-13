@@ -467,6 +467,14 @@ try {
         api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
     }
 
+    if ($method === 'GET' && $path === 'storage/summary') {
+        $user=api_current_user($db);api_require_role($user,['principal']);
+        $stmt=$db->prepare("SELECT COUNT(*) AS active_files,COALESCE(SUM(size_bytes),0) AS active_bytes,MIN(expires_at) AS next_expiry FROM audio_files WHERE academy_id=? AND deleted_at IS NULL");
+        $stmt->execute([(int)$user['academy_id']]);$audio=$stmt->fetch();
+        $drive=$db->prepare('SELECT connected_email,connected_at FROM academy_drive_credentials WHERE academy_id=?');$drive->execute([(int)$user['academy_id']]);$gdrive=$drive->fetch();
+        api_json_response(['ok'=>true,'storage'=>['active_files'=>(int)$audio['active_files'],'active_mb'=>round((int)$audio['active_bytes']/1048576,2),'retention_hours'=>48,'next_expiry'=>$audio['next_expiry'],'drive_connected'=>(bool)$gdrive,'drive_email'=>$gdrive['connected_email']??null,'drive_connected_at'=>$gdrive['connected_at']??null]]);
+    }
+
     if ($method === 'GET' && $path === 'admin/overview') {
         $user=api_current_user($db);api_require_role($user,['vartex_admin']);
         $academies=(int)$db->query('SELECT COUNT(*) FROM academies')->fetchColumn();
