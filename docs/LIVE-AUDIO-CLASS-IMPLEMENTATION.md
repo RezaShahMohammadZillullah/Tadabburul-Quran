@@ -191,3 +191,26 @@ Production branch: main must not be changed.
 - Ustad recitation review now supports category, Ayah number, word position, and correction note marks.
 - Added `scripts/generate_live_classes.php` for cPanel CLI Cron. It ensures the next eight days of Fajr/Maghrib sessions for approved academies using each academy's timezone.
 - Recommended cPanel Cron entries after deployment: run `generate_live_classes.php` once daily and `cleanup_academy_audio.php` hourly. Exact absolute paths depend on the actual cPanel account and must be entered by the account owner.
+
+
+## Follow-up implementation update (2026-12-13)
+
+### Additional Academy code now added
+
+- Tenant-scoped notification inbox in SQLite, with Principal notices to Students/Ustads and Ustad reminders restricted to assigned Students; recipients can mark messages as read.
+- Student Hifz progress API and dashboard: lesson totals, completed/active lessons, submission/review counts, average score and recent Ustad feedback.
+- Principal/Ustad Hifz overview table scoped to the authenticated Academy and assigned Ustad roster.
+- Principal storage summary (active audio file count/size, 48-hour retention policy, Google Drive connection status) and Google Drive OAuth connect action.
+- Vartex Admin global overview (academy count, approved academy count, user count and active audio storage only; no recitation content).
+- Server-backed Live Pass completion: creates a reviewed recitation record, completes the current active lesson, and assigns the next Sabaq in one database transaction.
+- Jitsi Ustad panel includes individual participant mute controls and mute-all; actual moderator permission is enforced by the configured Jitsi host.
+- Web Push subscriptions are saved per user and academy. The Enterprise package includes the PHP Web Push library and notification sending helper; VAPID public/private/subject values must be generated and placed in the private server configuration. The service-worker extension displays received Academy push notices.
+- Signed Jitsi server webhook endpoint: verifies HMAC-SHA256 signature, validates session/academy/student mapping and event time, rejects duplicate provider event IDs, and records join/leave duration. JWT identity claims include Academy user ID and academy ID. Client-only attendance remains pending if no trusted webhook secret/adapter is configured.
+
+### Still external/configuration dependent
+
+- A trusted Jitsi webhook adapter/provider must send normalized participant events to `/api/webhooks/jitsi` using the exact HMAC contract in `ENTERPRISE-CPANEL-SETUP.md`. Merely setting a secret without a functioning trusted adapter does not create server attendance events.
+- VAPID keys must be generated and stored in the private configuration. Push subscriptions can be saved before keys exist, but closed-app delivery only works after VAPID is configured and browser permission is granted.
+- Google Drive OAuth credentials and a real Academy-owned Drive account must be configured and tested.
+- Full Demo parity remains incomplete: active-reciter selection, hand-raise/speaking-state workflow, group/bulk reminders, full Founder controls/feature flags, presentation/theme parity and browser end-to-end tests remain release gates.
+- No changes are deployed to cPanel or production `main`.
