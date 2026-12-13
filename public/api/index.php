@@ -985,7 +985,14 @@ try {
         if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$fromDate)||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$toDate))api_error('INVALID_DATE_RANGE',422);
         $cursor=new DateTimeImmutable($fromDate,new DateTimeZone('UTC'));$last=new DateTimeImmutable($toDate,new DateTimeZone('UTC'));if($last<$cursor||$last->diff($cursor)->days>14)api_error('INVALID_DATE_RANGE',422);
         while($cursor<=$last){try{api_live_create_daily_sessions($db,$academyId,$cursor->format('Y-m-d'));}catch(Throwable $e){error_log('Live class schedule generation failed: '.$e->getMessage());}$cursor=$cursor->modify('+1 day');}
-        $stmt=$db->prepare('SELECT s.*,u.display_name AS ustad_name FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.academy_id=? AND s.session_date BETWEEN ? AND ? ORDER BY s.starts_at');$stmt->execute([$academyId,$fromDate,$toDate]);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+        $stmt=$db->prepare('SELECT s.*,u.display_name AS ustad_name,(SELECT af.id FROM audio_files af WHERE af.session_id=s.id AND af.purpose='class_recording' AND af.deleted_at IS NULL ORDER BY af.created_at DESC LIMIT 1) AS recording_audio_id FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.academy_id=? AND s.session_date BETWEEN ? AND ? ORDER BY s.starts_at');$stmt->execute([$academyId,$fromDate,$toDate]);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if($method==='PATCH'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&ctype_digit($segments[2])){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal']);$body=api_request_json();$ustadId=(int)($body['ustadUserId']??0);
+        if($ustadId>0){$check=$db->prepare("SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='ustad' AND u.status='approved' AND p.status='active'");$check->execute([$ustadId,(int)$user['academy_id']]);if((int)$check->fetchColumn()!==1)api_error('USTAD_NOT_AVAILABLE',422);}
+        $stmt=$db->prepare('UPDATE live_sessions SET ustad_user_id=?,updated_at=? WHERE id=? AND academy_id=?');$stmt->execute([$ustadId>0?$ustadId:null,api_now(),(int)$segments[2],(int)$user['academy_id']]);if($stmt->rowCount()===0){$exists=$db->prepare('SELECT COUNT(*) FROM live_sessions WHERE id=? AND academy_id=?');$exists->execute([(int)$segments[2],(int)$user['academy_id']]);if((int)$exists->fetchColumn()!==1)api_error('LIVE_SESSION_NOT_FOUND',404);}
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'live.session_ustad_assigned','live_session',$segments[2],['ustadUserId'=>$ustadId?:null]);api_json_response(['ok'=>true]);
     }
 
     if($method==='GET'&&$path==='live/attendance'){
