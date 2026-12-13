@@ -17,6 +17,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Set up PHP with SQLite and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, sqlite3, fileinfo, openssl, curl
+          tools: composer:v2
+      - name: Install PHP production dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -94,11 +102,6 @@ jobs:
           path: public/downloads/*.zip
           if-no-files-found: error
           retention-days: 14
-      - name: Set up PHP with SQLite
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.3'
-          extensions: pdo_sqlite, sqlite3, fileinfo, openssl, curl
       - name: PHP syntax checks
         run: |
           php -l public/api/lib.php
