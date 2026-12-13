@@ -231,6 +231,45 @@ expect_status 200 "Student reads Ustad review"
 REVIEW_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
 [[ "$REVIEW_STATUS" == "needs_revision" ]] || fail "Recitation review status was not persisted"
 
+# Live audio schedule and unified WhatsApp attendance register.
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/live/settings" "$principal_csrf" \
+  '{"latitude":23.8103,"longitude":90.4125,"timezone":"Asia/Dhaka","prayerMethod":1,"whatsappGroupUrl":"https://chat.whatsapp.com/ExampleInvite","attendanceOpenMinutes":60,"minimumAttendanceMinutes":15}'
+expect_status 200 "Principal configures live class settings"
+
+# Seed deterministic prayer-time cache rows so this smoke test does not depend on an external prayer-time API.
+php -r '
+  $db = new PDO("sqlite:" . getenv("TADABBUR_DATA_DIR") . "/academy.sqlite");
+  $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  $tz = new DateTimeZone("Asia/Dhaka");
+  $today = new DateTimeImmutable("today", $tz);
+  $now = new DateTimeImmutable("now", $tz);
+  $fajr = $now->modify("-100 minutes")->setTimezone(new DateTimeZone("UTC"))->format("Y-m-d\\TH:i:s\\Z");
+  $maghrib = $now->modify("+60 minutes")->setTimezone(new DateTimeZone("UTC"))->format("Y-m-d\\TH:i:s\\Z");
+  $stmt = $db->prepare("INSERT OR REPLACE INTO academy_prayer_cache(academy_id,prayer_date,fajr_at,maghrib_at,fetched_at) VALUES(1,?,?,?,?,?)");
+  for ($i=0; $i<=7; $i++) {
+    $date = $today->modify("+$i days")->format("Y-m-d");
+    $stmt->execute([$date,$fajr,$maghrib,gmdate("Y-m-d\\TH:i:s\\Z")]);
+  }
+'
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/sessions" "" ""
+expect_status 200 "Prayer-based live sessions generated"
+LIVE_FAJR_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["session_type"]??"")==="fajr") {echo $s["id"];break;}')"
+[[ -n "$LIVE_FAJR_ID" ]] || fail "Fajr live session was not generated"
+
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/whatsapp-checkin?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
+expect_status 201 "Student WhatsApp attendance self-report"
+LIVE_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+[[ -n "$LIVE_ATTENDANCE_ID" ]] || fail "WhatsApp attendance report was not created"
+LIVE_ATTENDANCE_STATUS="$(printf '%s' "$LAST_BODY" | json_value status)"
+[[ "$LIVE_ATTENDANCE_STATUS" == "pending" ]] || fail "WhatsApp attendance should await Ustad verification"
+
+api_request "$USTAD_COOKIE" PATCH "/api/live/attendance/$LIVE_ATTENDANCE_ID" "$ustad_csrf" '{"decision":"verify","note":"Confirmed in WhatsApp Group Call"}'
+expect_status 200 "Ustad verifies WhatsApp attendance"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
+expect_status 200 "Principal reads central attendance register"
+LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
+[[ "$LIVE_VERIFIED" == "verified" ]] || fail "Verified WhatsApp attendance was not persisted"
+
 # Principal can release a Student; released account loses access.
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/students/$STUDENT_ID/release" "$principal_csrf" ""
