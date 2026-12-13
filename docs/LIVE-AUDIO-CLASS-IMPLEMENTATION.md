@@ -1,0 +1,78 @@
+# Live Audio Classes — Approved Implementation Plan
+
+Status: approved scope / implementation notes
+Target branch: Academy
+Production branch: main must not be changed.
+
+## Product decisions
+
+- Classes are audio-only for the current phase. Do not enable camera/video UI or request camera permission.
+- Offer two join methods for each scheduled class:
+  1. Jitsi as the primary in-browser audio room.
+  2. WhatsApp Group Voice Call as an alternative.
+- A Ustad starts a WhatsApp call from the WhatsApp app. The Academy portal cannot originate, control, or detect WhatsApp Group Calls through a normal web link. The Ustad opens the academy's configured group link and starts the voice call; students join through WhatsApp call notifications or the group call interface.
+- If Jitsi is unavailable, the Ustad can direct students to the WhatsApp option.
+- Class audio recordings, when available, are retained for 48 hours and then deleted automatically.
+- For WhatsApp classes, recording is optional and conditional: the Ustad may record using a device/app feature where lawful and supported, then upload the resulting audio to the Academy. Do not promise automatic WhatsApp call recording.
+- The current Vartex cPanel account is the initial web/API and temporary audio-storage host. Design configuration so the storage and recording service can be moved to a separate server later.
+- Keep future video support possible, but do not implement or activate it now.
+
+## Roles and tenant isolation
+
+- Vartex Admin: global feature/configuration control.
+- Principal: creates/schedules classes for their own academy, configures that academy's WhatsApp group link, assigns a Ustad, and reviews available recordings.
+- Ustad: sees assigned classes, starts the Jitsi room or opens WhatsApp group, and may upload a class recording.
+- Student: sees only classes assigned to their academy and permitted class roster; joins through the selected method.
+- Every database query and API action must be scoped server-side to the authenticated user's academy. A client-supplied academy code is context only, never authorization.
+- Only assigned Ustad/Principal and eligible students may access a class. Vartex Admin may inspect configuration globally.
+
+## Jitsi constraints
+
+- Use audio-only configuration (camera disabled, video muted/disabled) in the embedded client.
+- Do not expose Jitsi signing secrets in frontend code.
+- If the chosen Jitsi deployment requires JWT, issue short-lived room-scoped tokens server-side. Public meet.jit.si must not be treated as a private, access-controlled institutional service without verifying its current authentication/hosting policy.
+- Jitsi recording is not provided by a basic shared cPanel PHP host. Automated Jitsi recording requires a separate compatible recorder such as Jibri or a managed recording provider. Until that exists, do not display a false "recording available" status.
+
+## WhatsApp constraints
+
+- Store a WhatsApp group invite URL per academy or per class, with access restricted to authorized academy members.
+- The portal's "Start WhatsApp Class" action opens the configured WhatsApp group link for the Ustad. It does not start the call automatically.
+- Student "Join WhatsApp Class" opens WhatsApp; students join the active Group Voice Call in WhatsApp.
+- The Ustad is responsible for initiating the call from WhatsApp.
+- WhatsApp call audio is not automatically captured by the Academy. An uploaded recording is a separate, optional Ustad action.
+
+## Recording lifecycle
+
+- Reuse the existing private audio-file storage and expiry mechanism where suitable; current source already has an `audio_files.expires_at` field and a 48-hour retention note for uploaded recitation audio.
+- Class recordings must be tagged with academy and class IDs, uploader, MIME type, size, created time, and expiry time.
+- Store audio outside the public web root; serve only through authenticated, academy-scoped API routes.
+- Set expiry to upload/recording completion time + 48 hours.
+- Add/verify a cPanel Cron Job that runs a cleanup endpoint/script at least hourly. It must delete expired physical files and mark/remove corresponding metadata safely. It must be idempotent and log failures. Do not rely on a browser being open to trigger deletion.
+- Do not delete active student recitation audio sooner than the existing policy or alter unrelated audio records.
+- Confirm actual cPanel storage quota, upload limits, PHP execution limits, and Cron availability before enabling uploads for full-length class recordings.
+
+## cPanel first, migration-ready
+
+- Keep PHP API and SQLite/database configuration compatible with the existing cPanel deployment.
+- Keep storage root, maximum upload size, and recording retention configurable through private server-side configuration/environment variables.
+- Do not put secrets, database files, uploaded audio, or private configuration in the public document root or Git.
+- Do not overwrite the live database, private configuration, or existing API shutdown/error handler during deployment.
+- A later dedicated server migration should move the API, database, private audio storage, cron cleanup, and (if selected) Jitsi/Jibri recording service as a coordinated migration.
+
+## Implementation sequence
+
+1. Add tenant-scoped class scheduling and class roster/assignment data model.
+2. Add Principal class creation and Ustad assignment UI.
+3. Add audio-only Jitsi join flow with server-side authorization and short-lived room credentials where supported.
+4. Add academy/class WhatsApp group configuration and role-specific Start/Join links.
+5. Add class recording upload using the existing private audio store, with a strict 48-hour expiry.
+6. Verify/enable cPanel cron cleanup and provide the exact cron command after confirming the live deployment paths.
+7. Test tenant isolation, role permissions, audio-only behavior, upload/download authorization, expiry cleanup, and WhatsApp fallback before deployment.
+
+## Explicitly not included in this phase
+
+- Video classes or camera access.
+- Automatic recording of WhatsApp calls.
+- Jitsi server-side recording on shared cPanel.
+- A separate paid server or managed recording subscription.
+- Any change to production main branch or live cPanel files without the user's manual deployment approval.
