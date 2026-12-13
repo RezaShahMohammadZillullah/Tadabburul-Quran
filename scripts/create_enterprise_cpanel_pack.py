@@ -42,6 +42,7 @@ def build_pack() -> Path:
     guide = ROOT / "ENTERPRISE-CPANEL-SETUP.md"
     cleanup = ROOT / "scripts" / "cleanup_academy_audio.php"
     schedule = ROOT / "scripts" / "generate_live_classes.php"
+    vendor = ROOT / "vendor"
 
     required = [
         dist / "index.html",
@@ -51,6 +52,7 @@ def build_pack() -> Path:
         dist / "api" / ".htaccess",
         cleanup,
         schedule,
+        vendor / "autoload.php",
         guide,
     ]
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
@@ -75,6 +77,12 @@ def build_pack() -> Path:
 
         zf.write(cleanup, "scripts/cleanup_academy_audio.php")
         zf.write(schedule, "scripts/generate_live_classes.php")
+        for root_str, dirs, files in os.walk(vendor):
+            root_path = Path(root_str)
+            rel_dir = root_path.relative_to(ROOT)
+            dirs[:] = sorted(d for d in dirs if d not in {"tests", ".git"})
+            for file_name in sorted(files):
+                zf.write(root_path / file_name, (rel_dir / file_name).as_posix())
         zf.write(guide, "ENTERPRISE-CPANEL-SETUP.md")
 
     shutil.rmtree(dist, ignore_errors=True)
@@ -91,6 +99,7 @@ def build_pack() -> Path:
             "api/.htaccess",
             "scripts/cleanup_academy_audio.php",
             "scripts/generate_live_classes.php",
+            "vendor/autoload.php",
             "ENTERPRISE-CPANEL-SETUP.md",
         }
         missing_names = required_names - names
@@ -98,7 +107,7 @@ def build_pack() -> Path:
             raise SystemExit("Enterprise cPanel ZIP missing: " + ", ".join(sorted(missing_names)))
 
     print(f"Created {output} ({output.stat().st_size / (1024 * 1024):.2f} MB)")
-    print("PASS: Enterprise cPanel ZIP contains frontend, PHP API, daily schedule generator, and hourly audio cleanup script.")
+    print("PASS: Enterprise cPanel ZIP contains frontend, PHP API, Web Push dependency, daily schedule generator, and hourly audio cleanup script.")
     return output
 
 
