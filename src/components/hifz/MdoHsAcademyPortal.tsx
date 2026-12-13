@@ -4,7 +4,7 @@ type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student' | 'vartex_a
 type Lesson = { id: number; student_user_id: number; student_name: string; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
 type Recitation = { id: number; audio_id?: string|null; lesson_id: number; student_user_id: number; student_name: string; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
 type RosterItem = { id?: number; user_id?: number; display_name: string; role?: string; level?: string; ustad_user_id?: number };
-const API = '/api/index.php?route=';
+const API = '/api/router.php?route=';
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
   const response = await fetch(API + path, {
