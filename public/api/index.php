@@ -1336,6 +1336,27 @@ try {
         api_json_response(['ok'=>true,'stored'=>true],201);
     }
 
+    if ($method === 'GET' && $path === 'hifz/overview') {
+        $user=api_current_user($db);
+        api_require_role($user,['principal','ustad']);
+        $sql="SELECT u.id AS user_id,u.display_name,sp.roll,sp.level,sp.ustad_user_id,teacher.display_name AS ustad_name,
+          (SELECT COUNT(*) FROM hifz_lessons l WHERE l.academy_id=u.academy_id AND l.student_user_id=u.id) AS lesson_total,
+          (SELECT COUNT(*) FROM hifz_lessons l WHERE l.academy_id=u.academy_id AND l.student_user_id=u.id AND l.status='active') AS lesson_active,
+          (SELECT COUNT(*) FROM hifz_lessons l WHERE l.academy_id=u.academy_id AND l.student_user_id=u.id AND l.status='completed') AS lesson_completed,
+          (SELECT COUNT(*) FROM hifz_recitations r WHERE r.academy_id=u.academy_id AND r.student_user_id=u.id) AS submission_total,
+          (SELECT COUNT(*) FROM hifz_recitations r WHERE r.academy_id=u.academy_id AND r.student_user_id=u.id AND r.status='submitted') AS submission_pending,
+          (SELECT COUNT(*) FROM hifz_recitations r WHERE r.academy_id=u.academy_id AND r.student_user_id=u.id AND r.status='reviewed') AS submission_reviewed,
+          (SELECT AVG(r.score) FROM hifz_recitations r WHERE r.academy_id=u.academy_id AND r.student_user_id=u.id AND r.score IS NOT NULL) AS average_score,
+          (SELECT MAX(r.submitted_at) FROM hifz_recitations r WHERE r.academy_id=u.academy_id AND r.student_user_id=u.id) AS last_submission
+          FROM users u JOIN student_profiles sp ON sp.user_id=u.id LEFT JOIN users teacher ON teacher.id=sp.ustad_user_id
+          WHERE u.academy_id=? AND u.role='student' AND u.status='approved' AND sp.status='active'";
+        $params=[(int)$user['academy_id']];
+        if($user['role']==='ustad'){$sql.=' AND sp.ustad_user_id=?';$params[]=(int)$user['id'];}
+        $sql.=' ORDER BY CAST(sp.roll AS INTEGER),u.display_name';
+        $stmt=$db->prepare($sql);$stmt->execute($params);
+        api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
     if ($method === 'GET' && $path === 'hifz/progress') {
         $user=api_current_user($db);
         $studentId=$user['role']==='student'?(int)$user['id']:(int)($_GET['studentUserId']??0);
