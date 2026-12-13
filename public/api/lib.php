@@ -223,6 +223,67 @@ CREATE TABLE IF NOT EXISTS academy_drive_credentials (
   connected_email TEXT,
   connected_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS academy_live_settings (
+  academy_id INTEGER PRIMARY KEY REFERENCES academies(id) ON DELETE CASCADE,
+  latitude REAL NOT NULL DEFAULT -6.2088,
+  longitude REAL NOT NULL DEFAULT 106.8456,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Dhaka',
+  prayer_method INTEGER NOT NULL DEFAULT 1,
+  whatsapp_group_url TEXT,
+  attendance_open_minutes INTEGER NOT NULL DEFAULT 30,
+  minimum_attendance_minutes INTEGER NOT NULL DEFAULT 15,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS live_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  session_date TEXT NOT NULL,
+  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib')),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  ustad_user_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','live','completed','cancelled')),
+  room_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(academy_id, session_date, session_type)
+);
+CREATE INDEX IF NOT EXISTS idx_live_sessions_academy_date ON live_sessions(academy_id, session_date, starts_at);
+CREATE TABLE IF NOT EXISTS live_attendance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  session_id INTEGER NOT NULL REFERENCES live_sessions(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK(source IN ('jitsi','whatsapp')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','verified','rejected')),
+  checkin_at TEXT NOT NULL,
+  joined_at TEXT,
+  left_at TEXT,
+  duration_seconds INTEGER,
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  verification_note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(session_id, student_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_live_attendance_academy_session ON live_attendance(academy_id, session_id, status);
+CREATE TABLE IF NOT EXISTS live_attendance_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  attendance_id INTEGER NOT NULL REFERENCES live_attendance(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL,
+  event_at TEXT NOT NULL,
+  metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS academy_prayer_cache (
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  prayer_date TEXT NOT NULL,
+  fajr_at TEXT NOT NULL,
+  maghrib_at TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY(academy_id, prayer_date)
+);
 CREATE TABLE IF NOT EXISTS hifz_lessons (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
