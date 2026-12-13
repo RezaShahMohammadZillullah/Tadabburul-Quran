@@ -106,6 +106,9 @@ api_request "$TMP/short-password.cookie" POST "/api/auth/register" "$short_passw
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Short Password","email":"short-password@mdohs.test","password":"12345"}'
 expect_status 422 "Reject 5-character student password"
 
+api_request "$ADMIN_COOKIE" GET "/api/admin/overview" "" ""
+expect_status 200 "Vartex Admin global overview"
+
 # MDOHS Principal registration must remain pending until Vartex Admin approves it.
 principal_csrf="$(get_csrf "$PRINCIPAL_COOKIE")"
 api_request "$PRINCIPAL_COOKIE" POST "/api/auth/register" "$principal_csrf" \
@@ -132,6 +135,11 @@ api_request "$PRINCIPAL_COOKIE" POST "/api/auth/login" "$principal_csrf" \
   '{"email":"principal@mdohs.test","password":"Princ1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Principal login"
 principal_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+api_request "$PRINCIPAL_COOKIE" GET "/api/storage/summary" "" ""
+expect_status 200 "Principal storage summary"
+api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/overview" "" ""
+expect_status 200 "Principal Hifz overview"
 
 # Ustad and Student registrations are pending until Principal approval.
 ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
@@ -250,6 +258,15 @@ api_request "$STUDENT_COOKIE" GET "/api/hifz/recitations" "" ""
 expect_status 200 "Student reads Ustad review"
 REVIEW_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
 [[ "$REVIEW_STATUS" == "needs_revision" ]] || fail "Recitation review status was not persisted"
+
+# Demo live-pass completion records the reviewed pass and assigns the next Sabaq.
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-pass" "$ustad_csrf" \
+  "{\\"studentUserId\\":$STUDENT_ID,\\"score\\":92,\\"note\\":\\"Live pass completed\\",\\"nextSurahId\\":3,\\"nextFromAyah\\":1,\\"nextToAyah\\":10}"
+expect_status 201 "Ustad completes live pass and creates next lesson"
+api_request "$USTAD_COOKIE" GET "/api/hifz/lessons?studentUserId=$STUDENT_ID" "" ""
+expect_status 200 "Ustad reads next live-pass lesson"
+NEXT_LESSON="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo (($d["items"][0]["lesson_type"]??"")==="new_sabaq" && (int)($d["items"][0]["surah_id"]??0)===3 && ($d["items"][0]["status"]??"")==="active")?"ok":"");')"
+[[ "$NEXT_LESSON" == "ok" ]] || fail "Live pass did not assign the next Sabaq"
 
 # Live audio schedule and unified WhatsApp attendance register.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/live/settings" "$principal_csrf" \
