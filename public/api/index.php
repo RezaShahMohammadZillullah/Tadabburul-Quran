@@ -1006,13 +1006,21 @@ try {
         $stmt=$db->prepare('SELECT a.*,u.display_name AS student_name,sp.roll,s.session_date,s.session_type,s.starts_at,s.ends_at FROM live_attendance a JOIN users u ON u.id=a.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN live_sessions s ON s.id=a.session_id WHERE '.$where.' ORDER BY a.checkin_at DESC LIMIT 500');$stmt->execute($params);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
     }
 
-    if($method==='POST'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&in_array($segments[2],['whatsapp-checkin','jitsi-checkin'],true)){
+    if($method==='POST'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&in_array($segments[2],['whatsapp-checkin','jitsi-checkin','jitsi-leave'],true)){
         api_require_csrf();$user=api_current_user($db);api_require_role($user,['student']);$sessionId=(int)($_GET['sessionId']??0);if($sessionId<=0)api_error('LIVE_SESSION_REQUIRED',422);$session=api_live_session_for_user($db,$user,$sessionId);
         $settingsStmt=$db->prepare('SELECT attendance_open_minutes FROM academy_live_settings WHERE academy_id=?');$settingsStmt->execute([(int)$user['academy_id']]);$openMinutes=(int)($settingsStmt->fetchColumn()?:30);
         $now=time();$start=(new DateTimeImmutable($session['starts_at'],new DateTimeZone('UTC')))->getTimestamp();$end=(new DateTimeImmutable($session['ends_at'],new DateTimeZone('UTC')))->getTimestamp();if($now<$start-$openMinutes*60||$now>$end+15*60)api_error('ATTENDANCE_WINDOW_CLOSED',409);
-        $source=$segments[2]==='whatsapp-checkin'?'whatsapp':'jitsi';$existing=$db->prepare('SELECT id,status FROM live_attendance WHERE session_id=? AND student_user_id=?');$existing->execute([$sessionId,(int)$user['id']]);$row=$existing->fetch();
-        if($row){$attendanceId=(int)$row['id'];if($row['status']==='rejected')api_error('ATTENDANCE_ALREADY_REJECTED',409);$db->prepare('UPDATE live_attendance SET source=?,updated_at=? WHERE id=?')->execute([$source,api_now(),$attendanceId]);}
-        else{$db->prepare('INSERT INTO live_attendance(academy_id,session_id,student_user_id,source,status,checkin_at,created_at,updated_at) VALUES(?,?,?,?,\'pending\',?,?,?)')->execute([(int)$user['academy_id'],$sessionId,(int)$user['id'],$source,api_now(),api_now(),api_now()]);$attendanceId=(int)$db->lastInsertId();}
+        $source=$segments[2]==='whatsapp-checkin'?'whatsapp':'jitsi';
+        if($segments[2]==='jitsi-leave'){
+            $existing=$db->prepare('SELECT id,checkin_at FROM live_attendance WHERE session_id=? AND student_user_id=?');$existing->execute([$sessionId,(int)$user['id']]);$row=$existing->fetch();if(!$row)api_error('ATTENDANCE_JOIN_NOT_FOUND',404);
+            $leftAt=api_now();$duration=max(0,time()-(new DateTimeImmutable($row['checkin_at'],new DateTimeZone('UTC')))->getTimestamp());
+            $db->prepare('UPDATE live_attendance SET left_at=?,duration_seconds=?,updated_at=? WHERE id=?')->execute([$leftAt,$duration,$leftAt,(int)$row['id']]);
+            $db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')->execute([(int)$row['id'],'jitsi_client_left_event',$leftAt,json_encode(['durationSeconds'=>$duration],JSON_UNESCAPED_SLASHES)]);
+            api_audit($db,(int)$user['academy_id'],(int)$user['id'],'attendance.jitsi_left','live_attendance',(string)$row['id'],['durationSeconds'=>$duration]);api_json_response(['ok'=>true,'durationSeconds'=>$duration]);
+        }
+        $existing=$db->prepare('SELECT id,status FROM live_attendance WHERE session_id=? AND student_user_id=?');$existing->execute([$sessionId,(int)$user['id']]);$row=$existing->fetch();
+        if($row){$attendanceId=(int)$row['id'];if($row['status']==='rejected')api_error('ATTENDANCE_ALREADY_REJECTED',409);$db->prepare('UPDATE live_attendance SET source=?,joined_at=COALESCE(joined_at,?),updated_at=? WHERE id=?')->execute([$source,api_now(),api_now(),$attendanceId]);}
+        else{$db->prepare('INSERT INTO live_attendance(academy_id,session_id,student_user_id,source,status,checkin_at,joined_at,created_at,updated_at) VALUES(?,?,?,?,\'pending\',?,?,?,?)')->execute([(int)$user['academy_id'],$sessionId,(int)$user['id'],$source,api_now(),api_now(),api_now(),api_now()]);$attendanceId=(int)$db->lastInsertId();}
         $event=$source==='whatsapp'?'student_self_report':'jitsi_client_join_event';$db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')->execute([$attendanceId,$event,api_now(),json_encode(['source'=>$source],JSON_UNESCAPED_SLASHES)]);
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'attendance.'.$source.'_reported','live_attendance',(string)$attendanceId,['sessionId'=>$sessionId]);api_json_response(['ok'=>true,'attendanceId'=>$attendanceId,'status'=>'pending','source'=>$source],$row?200:201);
     }
