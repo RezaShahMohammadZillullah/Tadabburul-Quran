@@ -15,10 +15,12 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
   onOpen,
   onClose,
 }) => {
-  const isMdoHsAcademy = typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('academy') === 'MDOHS-2026';
+  const academyCode = typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('academy') || '').trim()
+    : '';
+  const isAcademyPortal = /^[A-Z0-9-]{3,40}$/i.test(academyCode);
 
-  if (isMdoHsAcademy) {
+  if (isAcademyPortal) {
     return open ? <MdoHsAcademyPortal onClose={onClose} /> : null;
   }
 
