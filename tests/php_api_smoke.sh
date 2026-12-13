@@ -270,6 +270,16 @@ expect_status 200 "Principal reads central attendance register"
 LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
 [[ "$LIVE_VERIFIED" == "verified" ]] || fail "Verified WhatsApp attendance was not persisted"
 
+# Jitsi conference join/leave events update the same central attendance row.
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/jitsi-checkin?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
+expect_status 200 "Jitsi join event updates central attendance"
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/jitsi-leave?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
+expect_status 200 "Jitsi leave event stores participation duration"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
+expect_status 200 "Principal reads merged Jitsi and WhatsApp attendance"
+JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["duration_seconds"] ?? "";')"
+[[ -n "$JITSI_DURATION" ]] || fail "Jitsi duration was not recorded"
+
 # Principal can release a Student; released account loses access.
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/students/$STUDENT_ID/release" "$principal_csrf" ""
