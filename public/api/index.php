@@ -315,6 +315,15 @@ try {
             api_record_login_result($db, $email, false);
             api_error('INVALID_CREDENTIALS', 401);
         }
+        if ($user['role'] !== 'vartex_admin') {
+            $requestedAcademyCode = strtoupper(trim((string) ($body['academyCode'] ?? '')));
+            $accountAcademyCode = strtoupper((string) ($user['academy_code'] ?? ''));
+            if ($requestedAcademyCode === '' || $accountAcademyCode === '' ||
+                !hash_equals($accountAcademyCode, $requestedAcademyCode)) {
+                api_record_login_result($db, $email, false);
+                api_error('ACADEMY_CONTEXT_MISMATCH', 403);
+            }
+        }
         if ($user['status'] !== 'approved') {
             api_record_login_result($db, $email, false);
             api_error('ACCOUNT_NOT_APPROVED', 403, ['status' => $user['status']]);
