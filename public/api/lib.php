@@ -374,8 +374,8 @@ function api_current_user(PDO $db): array {
     if ($user['role'] !== 'vartex_admin') {
         $requestedAcademyCode = strtoupper(trim((string) ($_GET['academyCode'] ?? '')));
         $accountAcademyCode = strtoupper((string) ($user['academy_code'] ?? ''));
-        if ($requestedAcademyCode === '' || $accountAcademyCode === '' ||
-            !hash_equals($accountAcademyCode, $requestedAcademyCode)) {
+        if ($requestedAcademyCode !== '' &&
+            ($accountAcademyCode === '' || !hash_equals($accountAcademyCode, $requestedAcademyCode))) {
             api_error('ACADEMY_CONTEXT_MISMATCH', 403);
         }
     }
