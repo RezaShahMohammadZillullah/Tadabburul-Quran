@@ -156,3 +156,29 @@ Production branch: main must not be changed.
 - Apply the academy's attendance policy to calculate present/late/partial/absent from verified attendance and configurable minimum participation duration. Do not infer attendance solely from a link click.
 - Include attendance in daily class reports and student history, searchable by date, class, Ustad, student name, and roll number.
 
+
+
+## Code implementation progress (2026-12-13)
+
+### Implemented on the Academy branch
+
+- Additive SQLite schema for academy live settings, prayer-time cache, scheduled sessions, central attendance, and attendance event history.
+- Daily Fajr and Maghrib session generation using academy latitude/longitude, timezone, and Aladhan prayer-time calculation response; Fajr +90 minutes, Maghrib +45 minutes, each 60 minutes. Sessions are generated when the authenticated Academy portal requests the schedule.
+- Principal can configure academy location/timezone/prayer calculation method and WhatsApp group invite link, and assign an approved Ustad to each session.
+- Audio-only Jitsi iframe flow, with camera/video controls omitted from the visible toolbar. The browser's Jitsi conference-joined/left events submit attendance events to the authenticated API.
+- Academy WhatsApp group link, Ustad group-opening/start-call instructions, student group-opening and self-report check-in.
+- Unified central register with one row per student/session, source tracking, self-report pending status, Ustad verification/rejection, and Jitsi join/leave duration events.
+- Optional Ustad/Principal class-audio upload linked to a session; the existing audio expiry mechanism assigns a 48-hour expiry. Students can access a class recording only after their attendance is verified.
+- Existing assigned Hifz lesson submission remains available; Ustad portal polls for new submissions and can show browser device notifications while the portal is open and Notification permission is granted.
+- Existing audio cleanup script continues to process expired audio files.
+
+### Deployment / provider configuration still required
+
+- Configure a Jitsi host with enforced authentication/JWT using private server-side JITSI_APP_ID and JITSI_APP_SECRET. Without this, the generated room name is hard to guess but the public Jitsi host itself does not enforce Academy membership.
+- The current Jitsi browser event is a client-reported event, not a signed server-side Jitsi webhook. It automatically enters the central register as pending; it must not be described as cryptographically verified attendance until a trusted Jitsi webhook/provider integration is configured.
+- Background Web Push when the browser/PWA is closed is not implemented; current device notification works only while the Ustad portal is open. VAPID keys and a server-side Web Push sender are required for closed-app push.
+- WhatsApp calls cannot be recorded automatically by the Academy. Ustad must record locally where supported/lawful and upload the audio manually.
+- Configure cPanel Cron to run scripts/cleanup_academy_audio.php at least hourly. A GitHub code change cannot create the user's cPanel Cron Job.
+- Prayer-based schedule generation requires outbound HTTPS/cURL access from PHP to Aladhan. Academy location, timezone, and calculation method should be confirmed before live use.
+- Full Demo feature parity is not complete. The root Demo remains separate; its full UI/workflow inventory (student/ustad/principal/founder views, room controls, notifications, review marks, storage settings, presentation/theme features, etc.) still needs to be mapped and ported to authenticated tenant data without copying demo records.
+- No changes have been deployed to cPanel or production main. Do not upload this development branch directly until remaining integrations and parity work are completed and reviewed.
