@@ -30,12 +30,23 @@ This ZIP contains the Enterprise React/PWA build, PHP API, SQLite database boots
 ```apache
 SetEnv TADABBUR_ENTERPRISE_ENABLED 1
 SetEnv TADABBUR_DATA_DIR /home/CPANEL_USER/tadabbur-enterprise-private
+SetEnv TADABBUR_AUDIO_DIR /home/CPANEL_USER/tadabbur-enterprise-private/data
 SetEnv TADABBUR_ADMIN_BOOTSTRAP_KEY REPLACE_WITH_LONG_RANDOM_SECRET
 SetEnv TADABBUR_AUDIT_SALT REPLACE_WITH_DIFFERENT_RANDOM_SECRET
 SetEnv TADABBUR_ENCRYPTION_KEY REPLACE_WITH_BASE64_32_BYTE_KEY
 ```
 
 Never place these secrets in frontend JavaScript, HTML, a public JSON file, GitHub, or a publicly accessible folder.
+
+## Separate private audio storage directory
+
+Set `TADABBUR_AUDIO_DIR` independently from `TADABBUR_DATA_DIR`. The database remains in the private application data directory; uploaded audio is stored under the configured audio directory. For the Vartex cPanel pilot, use:
+
+```text
+TADABBUR_AUDIO_DIR=/home/vartexengg/tadabbur-enterprise-private/data
+```
+
+The API creates tenant-specific audio subfolders beneath this directory (for example, `data/audio/{academy_id}/`). Create the directory outside `public_html` with permissions `0700`, owned/writable by the cPanel PHP account. Do not move the SQLite database into this audio directory. If the setting is omitted, the API retains its legacy behavior and stores audio beneath the configured `TADABBUR_DATA_DIR`.
 
 ## Google Drive backup (optional)
 The API includes Google Drive OAuth and remote-file verification. Configure:
@@ -105,6 +116,7 @@ The API also loads server settings from a PHP file outside the document root. Th
 return [
     'TADABBUR_ENTERPRISE_ENABLED' => '1',
     'TADABBUR_DATA_DIR' => '/home/CPANEL_USER/tadabbur-enterprise-private',
+    'TADABBUR_AUDIO_DIR' => '/home/CPANEL_USER/tadabbur-enterprise-private/data',
     'TADABBUR_ADMIN_BOOTSTRAP_KEY' => 'PASTE_A_LONG_RANDOM_SECRET_HERE',
     'TADABBUR_AUDIT_SALT' => 'PASTE_A_DIFFERENT_LONG_RANDOM_SECRET_HERE',
     'TADABBUR_ENCRYPTION_KEY' => 'PASTE_BASE64_32_BYTE_KEY_HERE',
