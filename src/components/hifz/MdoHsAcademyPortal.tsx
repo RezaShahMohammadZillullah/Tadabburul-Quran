@@ -130,7 +130,7 @@ const SURAH_NAMES = [
 ] as const;
 const ACADEMY_CODE = (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
 const API = '/api/router.php?route=';
-const apiUrl = (path: string) => API + path + '&academyCode=' + encodeURIComponent(ACADEMY_CODE);
+const apiUrl = (path: string) => { const [route, query] = path.split('?'); return API + route + (query ? '&' + query : '') + '&academyCode=' + encodeURIComponent(ACADEMY_CODE); };
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
   const response = await fetch(apiUrl(path), {
