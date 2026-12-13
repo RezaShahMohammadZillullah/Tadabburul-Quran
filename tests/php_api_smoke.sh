@@ -265,7 +265,7 @@ api_request "$USTAD_COOKIE" POST "/api/hifz/live-pass" "$ustad_csrf" "$LIVE_PASS
 expect_status 201 "Ustad completes live pass and creates next lesson"
 api_request "$USTAD_COOKIE" GET "/api/hifz/lessons?studentUserId=$STUDENT_ID" "" ""
 expect_status 200 "Ustad reads next live-pass lesson"
-NEXT_LESSON="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo (($d["items"][0]["lesson_type"]??"")==="new_sabaq" && (int)($d["items"][0]["surah_id"]??0)===3 && ($d["items"][0]["status"]??"")==="active")?"ok":"");')"
+NEXT_LESSON="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo (($d["items"][0]["lesson_type"]??"")==="new_sabaq" && (int)($d["items"][0]["surah_id"]??0)===3 && ($d["items"][0]["status"]??"")==="active")?"ok":"";')"
 [[ "$NEXT_LESSON" == "ok" ]] || fail "Live pass did not assign the next Sabaq"
 
 # Live audio schedule and unified WhatsApp attendance register.
