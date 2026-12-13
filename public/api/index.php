@@ -467,6 +467,15 @@ try {
         api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
     }
 
+    if ($method === 'GET' && $path === 'admin/overview') {
+        $user=api_current_user($db);api_require_role($user,['vartex_admin']);
+        $academies=(int)$db->query('SELECT COUNT(*) FROM academies')->fetchColumn();
+        $approved=(int)$db->query("SELECT COUNT(*) FROM academies WHERE status='approved'")->fetchColumn();
+        $users=(int)$db->query("SELECT COUNT(*) FROM users WHERE role<>'vartex_admin'")->fetchColumn();
+        $audioBytes=(int)$db->query('SELECT COALESCE(SUM(size_bytes),0) FROM audio_files WHERE deleted_at IS NULL')->fetchColumn();
+        api_json_response(['ok'=>true,'overview'=>['academies'=>$academies,'approved_academies'=>$approved,'users'=>$users,'audio_mb'=>round($audioBytes/1048576,2)]]);
+    }
+
     if ($method === 'POST' && $path === 'admin/academies') {
         api_require_csrf();
         $user = api_current_user($db);
