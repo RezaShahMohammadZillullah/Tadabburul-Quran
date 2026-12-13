@@ -1,9 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student' | 'vartex_admin'; display_name: string; academy_id: number; csrfToken?: string };
 type Lesson = { id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
 type Recitation = { id: number; audio_id?: string|null; lesson_id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: string; surah_id: number; from_ayah: number; to_ayah: number; status: string; score?: number; review_note?: string; submitted_at: string; marks?: Array<{category:string;ayah_number?:number;word_position?:number;note:string}> };
 type RosterItem = { id?: number; user_id?: number; display_name: string; roll?: string | null; role?: string; level?: string; ustad_user_id?: number };
+type LiveSession = { id:number; session_date:string; session_type:'fajr'|'maghrib'; starts_at:string; ends_at:string; ustad_user_id?:number|null; ustad_name?:string|null; status:string; room_name:string };
+type AttendanceRow = { id:number; session_id:number; student_user_id:number; student_name:string; roll?:string|null; source:'jitsi'|'whatsapp'; status:'pending'|'verified'|'rejected'; checkin_at:string; session_date:string; session_type:string; verification_note?:string|null };
+declare global { interface Window { JitsiMeetExternalAPI?: new (domain:string, options:any)=>any } }
+const LiveJitsiRoom: React.FC<{roomUrl:string; onJoined:()=>void; onLeft:()=>void; onClose:()=>void}> = ({roomUrl,onJoined,onLeft,onClose}) => {
+ const host=useRef<HTMLDivElement|null>(null);
+ useEffect(()=>{let api:any=null;let cancelled=false;const start=()=>{if(cancelled||!host.current||!window.JitsiMeetExternalAPI)return;const parsed=new URL(roomUrl);const roomName=decodeURIComponent(parsed.pathname.replace(/^\\//,''));api=new window.JitsiMeetExternalAPI(parsed.hostname,{roomName,parentNode:host.current,jwt:parsed.searchParams.get('jwt')||undefined,configOverwrite:{startAudioOnly:true,startWithVideoMuted:true,prejoinPageEnabled:false,disableDeepLinking:true,toolbarButtons:['microphone','hangup']},interfaceConfigOverwrite:{TOOLBAR_BUTTONS:['microphone','hangup']}});api.addListener('videoConferenceJoined',onJoined);api.addListener('videoConferenceLeft',onLeft);};if(window.JitsiMeetExternalAPI)start();else{let script=document.querySelector<HTMLScriptElement>('script[data-jitsi-external-api]');if(!script){script=document.createElement('script');script.src='https://'+new URL(roomUrl).hostname+'/external_api.js';script.async=true;script.dataset.jitsiExternalApi='true';document.head.appendChild(script);}script.addEventListener('load',start);}return()=>{cancelled=true;try{api?.dispose();}catch{}};},[roomUrl,onJoined,onLeft]);
+ return <div className="fixed inset-0 z-[120] bg-slate-950 flex flex-col"><div className="p-3 flex justify-between items-center text-white"><strong>Live Audio Class · Jitsi</strong><button className="rounded-lg bg-white/15 px-3 py-2" onClick={onClose}>Close</button></div><div ref={host} className="flex-1 min-h-0"/></div>;
+};
 const SURAH_NAMES = [
   "আল-ফাতিহা",
   "আল-বাকারা",
@@ -146,6 +154,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [students,setStudents] = useState<RosterItem[]>([]);
   const [lessons,setLessons] = useState<Lesson[]>([]);
   const [recitations,setRecitations] = useState<Recitation[]>([]);
+  const [liveSessions,setLiveSessions] = useState<LiveSession[]>([]);
+  const [attendance,setAttendance] = useState<AttendanceRow[]>([]);
+  const [liveSettings,setLiveSettings] = useState<any>({latitude:23.8103,longitude:90.4125,timezone:'Asia/Dhaka',prayer_method:1,whatsapp_group_url:'',attendance_open_minutes:30,minimum_attendance_minutes:15});
+  const [activeRoom,setActiveRoom] = useState<{sessionId:number;roomUrl:string}|null>(null);
+  const [liveTab,setLiveTab] = useState<'sessions'|'attendance'>('sessions');
   const [ustads,setUstads] = useState<RosterItem[]>([]);
   const [studentId,setStudentId] = useState('');
   const [lessonType,setLessonType] = useState<'new_sabaq'|'sabqi'|'amukhta'>('new_sabaq');
@@ -173,11 +186,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       setAcademies(academyList.items || []);
       return;
     }
-    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students')];
+    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings')];
     if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
     const values = await Promise.all(tasks);
     setLessons(values[0].items || []);
     setRecitations(values[1].items || []);
+    setLiveSessions(values[3]?.items || []);
+    setAttendance(values[4]?.items || []);
+    setLiveSettings(values[5]?.settings || liveSettings);
     const roster = values[2].items || [];
     setStudents(roster);
     if (role !== 'student') {
@@ -275,6 +291,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     finally { setBusy(false); }
   };
 
+  const refreshLive = async () => { const [s,a,g]=await Promise.all([request('/live/sessions'),request('/live/attendance'),request('/live/settings')]);setLiveSessions(s.items||[]);setAttendance(a.items||[]);setLiveSettings(g.settings||liveSettings); };
+  const reportAttendance = async (session:LiveSession,source:'whatsapp-checkin'|'jitsi-checkin') => {setBusy(true);setError('');setNotice('');try{await request('/live/sessions/'+source+'?sessionId='+session.id,'POST',{},csrf);await refreshLive();setNotice(source==='whatsapp-checkin'?'WhatsApp উপস্থিতির রিপোর্ট জমা হয়েছে; Ustad যাচাই করবেন।':'Jitsi-তে যোগদানের তথ্য Attendance Register-এ পাঠানো হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'উপস্থিতি জমা হয়নি');}finally{setBusy(false);}};
+  const verifyAttendance = async (id:number,decision:'verify'|'reject') => {setBusy(true);setError('');try{await request('/live/attendance/'+id,'PATCH',{decision},csrf);await refreshLive();setNotice(decision==='verify'?'উপস্থিতি নিশ্চিত হয়েছে।':'উপস্থিতির রিপোর্ট বাতিল হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'যাচাই করা যায়নি');}finally{setBusy(false);}};
+  const openJitsi = async (session:LiveSession) => {setBusy(true);setError('');try{const result=await request('/live/sessions/'+session.id);setActiveRoom({sessionId:session.id,roomUrl:result.roomUrl});}catch(e){setError(e instanceof Error?e.message:'Jitsi রুম খোলা যায়নি');}finally{setBusy(false);}};
+  const saveLiveSettings = async (e:React.FormEvent) => {e.preventDefault();setBusy(true);setError('');setNotice('');try{await request('/live/settings','PATCH',{latitude:Number(liveSettings.latitude),longitude:Number(liveSettings.longitude),timezone:liveSettings.timezone,prayerMethod:Number(liveSettings.prayer_method),whatsappGroupUrl:liveSettings.whatsapp_group_url||'',attendanceOpenMinutes:Number(liveSettings.attendance_open_minutes),minimumAttendanceMinutes:Number(liveSettings.minimum_attendance_minutes)},csrf);await refreshLive();setNotice('লাইভ ক্লাস ও নামাজের সময়ের সেটিংস সংরক্ষিত হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'সেটিংস সংরক্ষণ হয়নি');}finally{setBusy(false);}};
   const reviewRecitation = async (id:number,status:'reviewed'|'needs_revision') => {
     setBusy(true); setError(''); setNotice('');
     try {
@@ -330,6 +351,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           </article>)}</div>
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">দৈনিক লাইভ অডিও ক্লাস</h2><button className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refreshLive().catch(e=>setError(e.message))}>Refresh</button></div>
+          <p className="text-xs text-slate-500">Fajr ওয়াক্ত শুরুর ৯০ মিনিট পর এবং Maghrib ওয়াক্ত শুরুর ৪৫ মিনিট পর · প্রতিটি ক্লাস ৬০ মিনিট। সময় একাডেমির অবস্থান ও Prayer Time settings অনুযায়ী তৈরি হয়।</p>
+          <div className="flex gap-2"><button type="button" className={liveTab==='sessions'?buttonClass:'rounded-xl border px-4 py-2 text-sm'} onClick={()=>setLiveTab('sessions')}>ক্লাসসমূহ</button><button type="button" className={liveTab==='attendance'?buttonClass:'rounded-xl border px-4 py-2 text-sm'} onClick={()=>setLiveTab('attendance')}>Attendance Register</button></div>
+          {liveTab==='sessions'?<div className="space-y-2">{liveSessions.length===0?<p className="text-sm text-slate-500">ক্লাসের সময় তৈরি হয়নি। Prayer Time service বা academy location settings যাচাই করুন।</p>:liveSessions.map(s=><article key={s.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><strong>{s.session_type==='fajr'?'Fajr-এর পরের ক্লাস':'Maghrib-এর পরের ক্লাস'}</strong><span className="text-xs text-slate-500">{s.session_date} · {new Date(s.starts_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})} – {new Date(s.ends_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</span></div><div className="text-xs text-slate-500">Ustad: {s.ustad_name||'নির্ধারিত হয়নি'} · {s.status}</div>{user.role==='student'?<div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={()=>openJitsi(s)}>Join via Jitsi</button>{liveSettings.whatsapp_group_url&&<a className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white" href={liveSettings.whatsapp_group_url} target="_blank" rel="noreferrer">Join WhatsApp Group</a>}<button className="rounded-xl border px-3 py-2 text-sm" disabled={busy} onClick={()=>reportAttendance(s,'whatsapp-checkin')}>I am Present · WhatsApp</button></div>:<div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={()=>openJitsi(s)}>Open Jitsi Audio Room</button>{liveSettings.whatsapp_group_url&&<a className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white" href={liveSettings.whatsapp_group_url} target="_blank" rel="noreferrer">Start WhatsApp Class</a>}</div>}</article>)}</div>:<div className="space-y-2">{attendance.length===0?<p className="text-sm text-slate-500">এখনো কোনো উপস্থিতির রিপোর্ট নেই।</p>:attendance.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap justify-between gap-2"><div><strong>{a.student_name}{a.roll?' · Roll No: '+a.roll:''}</strong><div className="text-xs text-slate-500">{a.session_date} · {a.session_type} · {a.source==='jitsi'?'Jitsi':'WhatsApp'} · {new Date(a.checkin_at).toLocaleString()}</div><div className="text-xs">Status: {a.status}</div></div>{user.role!=='student'&&a.status==='pending'&&<div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>verifyAttendance(a.id,'verify')}>Verify</button><button className="rounded-xl bg-red-600 px-3 py-2 text-white" disabled={busy} onClick={()=>verifyAttendance(a.id,'reject')}>Reject</button></div>}</article>)}</div>}
+          {user.role==='principal'&&<form onSubmit={saveLiveSettings} className="border-t pt-3 space-y-2"><h3 className="font-semibold text-sm">Academy Live Class Settings</h3><div className="grid sm:grid-cols-2 gap-2"><label className="text-xs">Latitude<input className={inputClass+' mt-1'} type="number" step="any" value={liveSettings.latitude} onChange={e=>setLiveSettings({...liveSettings,latitude:e.target.value})}/></label><label className="text-xs">Longitude<input className={inputClass+' mt-1'} type="number" step="any" value={liveSettings.longitude} onChange={e=>setLiveSettings({...liveSettings,longitude:e.target.value})}/></label><label className="text-xs">Timezone<input className={inputClass+' mt-1'} value={liveSettings.timezone} onChange={e=>setLiveSettings({...liveSettings,timezone:e.target.value})}/></label><label className="text-xs">Prayer calculation method<input className={inputClass+' mt-1'} type="number" min="0" max="23" value={liveSettings.prayer_method} onChange={e=>setLiveSettings({...liveSettings,prayer_method:e.target.value})}/></label></div><label className="block text-xs">WhatsApp Group Invite URL<input className={inputClass+' mt-1'} type="url" placeholder="https://chat.whatsapp.com/..." value={liveSettings.whatsapp_group_url||''} onChange={e=>setLiveSettings({...liveSettings,whatsapp_group_url:e.target.value})}/></label><button className={buttonClass} disabled={busy}>Save Settings</button></form>}
+        </section>
         {user.role!=='student' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">শিক্ষার্থীর জন্য পাঠ নির্ধারণ</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -352,5 +380,6 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.user_id ?? u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
       </>}
     </div>
+    {activeRoom&&<LiveJitsiRoom roomUrl={activeRoom.roomUrl} onClose={()=>setActiveRoom(null)} onJoined={()=>{const s=liveSessions.find(x=>x.id===activeRoom.sessionId);if(s)reportAttendance(s,'jitsi-checkin');}} onLeft={()=>{}}/>}
   </div>;
 };
