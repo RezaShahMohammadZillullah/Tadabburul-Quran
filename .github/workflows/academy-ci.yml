@@ -73,7 +73,7 @@ jobs:
           with ZipFile(zips[0]) as archive:
               assert archive.testzip() is None, 'ZIP integrity check failed'
               names = set(archive.namelist())
-              required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess'}
+              required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
               missing = required - names
               assert not missing, f'Missing ZIP entries: {sorted(missing)}'
           print(f'PASS: {zips[0]}')
