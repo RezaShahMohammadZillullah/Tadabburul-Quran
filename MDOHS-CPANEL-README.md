@@ -8,6 +8,16 @@ This package contains the Enterprise PWA, PHP/SQLite API, MDOHS tenant configura
 3. Follow `ENTERPRISE-CPANEL-SETUP.md` to configure PHP 8.2+, PDO SQLite, HTTPS, private storage outside public_html, and the server-only environment variables.
 4. Configure the daily class-generation cron and hourly audio-cleanup cron described in the setup guide.
 
+## MDOHS pilot audio storage
+
+For the Vartex cPanel pilot, configure the private audio directory as:
+
+```text
+/home/vartexengg/tadabbur-enterprise-private/data
+```
+
+This directory must be outside `public_html` and have private permissions (`0700`). Set `TADABBUR_AUDIO_DIR` to this exact path in the server-only `config.php`. The API stores uploaded audio in academy-specific subfolders under it and continues to keep the SQLite database in the separate private application data directory. The 48-hour expiry policy remains unchanged.
+
 ## MDOHS portal
 After the Enterprise API is enabled and the academy tenant is approved, open:
 
