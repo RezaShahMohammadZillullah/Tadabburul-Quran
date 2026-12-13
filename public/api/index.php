@@ -1090,9 +1090,10 @@ try {
 
     if ($method === 'GET' && $path === 'hifz/lessons') {
         $user = api_current_user($db);
-        $sql = 'SELECT l.*, student.display_name AS student_name, teacher.display_name AS ustad_name
+        $sql = 'SELECT l.*, student.display_name AS student_name, sp.roll AS student_roll, teacher.display_name AS ustad_name
                 FROM hifz_lessons l
                 JOIN users student ON student.id = l.student_user_id
+                LEFT JOIN student_profiles sp ON sp.user_id = l.student_user_id
                 LEFT JOIN users teacher ON teacher.id = l.assigned_by
                 WHERE l.academy_id = ?';
         $params = [(int) $user['academy_id']];
@@ -1181,10 +1182,11 @@ try {
     if ($method === 'GET' && $path === 'hifz/recitations') {
         $user = api_current_user($db);
         $sql = 'SELECT r.*, l.lesson_type, l.surah_id, l.from_ayah, l.to_ayah,
-                       student.display_name AS student_name, reviewer.display_name AS reviewer_name
+                       student.display_name AS student_name, sp.roll AS student_roll, reviewer.display_name AS reviewer_name
                 FROM hifz_recitations r
                 JOIN hifz_lessons l ON l.id = r.lesson_id
                 JOIN users student ON student.id = r.student_user_id
+                LEFT JOIN student_profiles sp ON sp.user_id = r.student_user_id
                 LEFT JOIN users reviewer ON reviewer.id = r.reviewed_by
                 WHERE r.academy_id = ?';
         $params = [(int) $user['academy_id']];
