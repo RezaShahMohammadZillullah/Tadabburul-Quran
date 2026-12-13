@@ -245,7 +245,7 @@ php -r '
   $now = new DateTimeImmutable("now", $tz);
   $fajr = $now->modify("-100 minutes")->setTimezone(new DateTimeZone("UTC"))->format("Y-m-d\\TH:i:s\\Z");
   $maghrib = $now->modify("+60 minutes")->setTimezone(new DateTimeZone("UTC"))->format("Y-m-d\\TH:i:s\\Z");
-  $stmt = $db->prepare("INSERT OR REPLACE INTO academy_prayer_cache(academy_id,prayer_date,fajr_at,maghrib_at,fetched_at) VALUES(1,?,?,?,?,?)");
+  $stmt = $db->prepare("INSERT OR REPLACE INTO academy_prayer_cache(academy_id,prayer_date,fajr_at,maghrib_at,fetched_at) VALUES(1,?,?,?,?)");
   for ($i=0; $i<=7; $i++) {
     $date = $today->modify("+$i days")->format("Y-m-d");
     $stmt->execute([$date,$fajr,$maghrib,gmdate("Y-m-d\\TH:i:s\\Z")]);
