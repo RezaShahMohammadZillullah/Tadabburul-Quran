@@ -156,6 +156,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [recitations,setRecitations] = useState<Recitation[]>([]);
   const [liveSessions,setLiveSessions] = useState<LiveSession[]>([]);
   const [attendance,setAttendance] = useState<AttendanceRow[]>([]);
+  const [notifications,setNotifications] = useState<any[]>([]);
+  const [progress,setProgress] = useState<any|null>(null);
+  const [notificationTarget,setNotificationTarget] = useState('');
+  const [notificationTitle,setNotificationTitle] = useState('পড়ার নির্দেশনা');
+  const [notificationBody,setNotificationBody] = useState('');
   const [liveSettings,setLiveSettings] = useState<any>({latitude:23.8103,longitude:90.4125,timezone:'Asia/Dhaka',prayer_method:1,whatsapp_group_url:'',attendance_open_minutes:30,minimum_attendance_minutes:15});
   const [activeRoom,setActiveRoom] = useState<{sessionId:number;roomUrl:string}|null>(null);
   const [recordingFile,setRecordingFile] = useState<File|null>(null);
@@ -194,7 +199,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       setAcademies(academyList.items || []);
       return;
     }
-    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings')];
+    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings'),request('/notifications')];
     if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
     const values = await Promise.all(tasks);
     setLessons(values[0].items || []);
@@ -202,11 +207,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     setLiveSessions(values[3]?.items || []);
     setAttendance(values[4]?.items || []);
     setLiveSettings(values[5]?.settings || liveSettings);
+    setNotifications(values[6]?.items || []);
     const roster = values[2].items || [];
     setStudents(roster);
     if (role !== 'student') {
       if (!studentId && roster[0]) setStudentId(String(roster[0].user_id ?? roster[0].id));
-      if (role === 'principal') { setUstads(values[3]?.items || []); setApprovals(values[4]?.items || []); }
+      if (role === 'principal') { setUstads(values[7]?.items || []); setApprovals(values[8]?.items || []); }
+    } else {
+      try { setProgress(await request('/hifz/progress')); } catch { setProgress(null); }
     }
   }, [studentId]);
 
@@ -251,6 +259,26 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     const timer=window.setInterval(poll,30000);
     return()=>{active=false;window.clearInterval(timer);};
   },[user?.id,user?.role]);
+
+  useEffect(()=>{
+    if(!user)return;
+    let active=true;
+    const poll=async()=>{try{const result=await request('/notifications');if(active)setNotifications(result.items||[]);if(user.role==='student'){const p=await request('/hifz/progress');if(active)setProgress(p);}}catch{/* keep the last successfully loaded data */}};
+    const timer=window.setInterval(poll,30000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[user?.id,user?.role]);
+
+  const sendAcademyNotification=async(e:React.FormEvent)=>{
+    e.preventDefault();if(!notificationTarget||!notificationBody.trim())return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/notifications','POST',{recipientUserId:Number(notificationTarget),title:notificationTitle,body:notificationBody.trim()},csrf);setNotificationBody('');setNotice('নির্দেশনা/নোটিশ শিক্ষার্থীর ইনবক্সে পাঠানো হয়েছে।');}
+    catch(err){setError(err instanceof Error?err.message:'নোটিশ পাঠানো যায়নি');}
+    finally{setBusy(false);}
+  };
+  const markNotificationRead=async(id:number)=>{
+    try{await request('/notifications/'+id,'PATCH',{action:'read'},csrf);setNotifications(prev=>prev.map(n=>n.id===id?{...n,read_at:new Date().toISOString()}:n));}
+    catch(err){setError(err instanceof Error?err.message:'নোটিশ আপডেট হয়নি');}
+  };
 
   const enableDeviceNotifications=async()=>{
     if(typeof Notification==='undefined'){setDeviceNoticePermission('unsupported');return;}
@@ -406,6 +434,12 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           </article>)}</div>
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
+        <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">নোটিশ ও নির্দেশনা · Notification Inbox</h2><span className="text-xs text-slate-500">{notifications.filter(n=>!n.read_at).length} unread</span></div>
+          {notifications.length===0?<p className="text-sm text-slate-500">এখনো কোনো নোটিশ নেই।</p>:notifications.map(n=><article key={n.id} className={'rounded-xl border p-3 space-y-1 '+(n.read_at?'opacity-70':'border-amber-300 bg-amber-50/60 dark:bg-amber-950/20')}><div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{n.title}</strong>{!n.read_at&&<button className="text-xs underline text-emerald-700" onClick={()=>markNotificationRead(n.id)}>পড়া হয়েছে</button>}</div><p className="text-sm whitespace-pre-wrap">{n.body}</p><div className="text-xs text-slate-500">{n.sender_name||'Academy'} · {n.created_at}</div></article>)}
+          {(user.role==='principal'||user.role==='ustad')&&<form onSubmit={sendAcademyNotification} className="border-t pt-3 space-y-2"><h3 className="text-sm font-semibold">শিক্ষার্থীকে নির্দেশনা / Reminder পাঠান</h3><div className="grid sm:grid-cols-2 gap-2"><select className={inputClass} required value={notificationTarget} onChange={e=>setNotificationTarget(e.target.value)}><option value="">শিক্ষার্থী নির্বাচন করুন</option>{students.map(s=><option key={s.user_id??s.id} value={s.user_id??s.id}>{s.display_name}{s.roll?' · Roll '+s.roll:''}</option>)}</select><input className={inputClass} maxLength={120} value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)} placeholder="শিরোনাম"/></div><textarea className={inputClass} maxLength={1000} rows={2} required value={notificationBody} onChange={e=>setNotificationBody(e.target.value)} placeholder="পড়ার নির্দেশনা বা Reminder লিখুন"/><button className={buttonClass} disabled={busy||!notificationTarget||!notificationBody.trim()}>নোটিশ পাঠান</button><p className="text-xs text-slate-500">নোটিশ শিক্ষার্থীর Academy Inbox-এ সংরক্ষিত থাকবে।</p></form>}
+        </section>
+        {user.role==='student'&&progress&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">আমার Hifz Progress</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">{[['মোট পাঠ',progress.lessons?.total||0],['চলমান',progress.lessons?.active||0],['সম্পন্ন',progress.lessons?.completed||0],['জমা',progress.recitations?.total||0],['পর্যালোচিত',progress.recitations?.reviewed||0],['অপেক্ষমাণ',progress.recitations?.pending||0],['পুনরায় পড়া',progress.recitations?.needs_revision||0],['গড় নম্বর',progress.recitations?.average_score?Number(progress.recitations.average_score).toFixed(1):'—']].map(([label,value])=><div key={String(label)} className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><div className="text-xs text-slate-500">{label}</div><div className="text-xl font-bold">{value}</div></div>)}</div><h3 className="text-sm font-semibold">সাম্প্রতিক জমা ও Ustad-এর feedback</h3>{(progress.history||[]).length===0?<p className="text-xs text-slate-500">এখনো কোনো পড়া জমা হয়নি।</p>:(progress.history||[]).map((h:any)=><div key={h.id} className="border-t pt-2 text-sm"><div>{label(h.lesson_type)} · সূরা {h.surah_id}, আয়াত {h.from_ayah}–{h.to_ayah} · {h.status}</div><div className="text-xs text-slate-500">নম্বর: {h.score??'—'} · {h.review_note||'মন্তব্য নেই'}</div></div>)}</section>}
         {user.role==='ustad'&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong className="text-sm">Device Notifications</strong><p className="text-xs text-slate-500">নতুন পাঠ জমা হলে এই পোর্টাল খোলা থাকা অবস্থায় সতর্কবার্তা আসবে।</p></div><button className={buttonClass} onClick={enableDeviceNotifications} disabled={deviceNoticePermission==='granted'}>{deviceNoticePermission==='granted'?'Enabled':'Enable Notifications'}</button></section>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">দৈনিক লাইভ অডিও ক্লাস</h2><button className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refreshLive().catch(e=>setError(e.message))}>Refresh</button></div>
