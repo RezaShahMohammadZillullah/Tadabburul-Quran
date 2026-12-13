@@ -130,50 +130,6 @@ function api_live_session_for_user(PDO $db, array $user, int $sessionId): array 
     return $session;
 }
 
-function api_live_create_daily_sessions(PDO $db, int $academyId, string $date): void {
-    $settingsStmt = $db->prepare('SELECT * FROM academy_live_settings WHERE academy_id = ?');
-    $settingsStmt->execute([$academyId]);
-    $settings = $settingsStmt->fetch();
-    if (!$settings) {
-        $db->prepare('INSERT OR IGNORE INTO academy_live_settings(academy_id,latitude,longitude,timezone,prayer_method,updated_at) VALUES(?,?,?,?,?,?)')
-            ->execute([$academyId, 23.8103, 90.4125, 'Asia/Dhaka', 1, api_now()]);
-        $settingsStmt->execute([$academyId]);
-        $settings = $settingsStmt->fetch();
-    }
-    $cache = $db->prepare('SELECT fajr_at, maghrib_at FROM academy_prayer_cache WHERE academy_id = ? AND prayer_date = ?');
-    $cache->execute([$academyId, $date]);
-    $times = $cache->fetch();
-    if (!$times) {
-        if (!function_exists('curl_init')) throw new RuntimeException('Prayer-time service requires PHP cURL.');
-        $tz = new DateTimeZone((string) $settings['timezone']);
-        $dateObj = new DateTimeImmutable($date . ' 12:00:00', $tz);
-        $query = http_build_query(['latitude'=>(float)$settings['latitude'],'longitude'=>(float)$settings['longitude'],'method'=>(int)$settings['prayer_method'],'timezonestring'=>(string)$settings['timezone']]);
-        $url = 'https://api.aladhan.com/v1/timings/' . rawurlencode($dateObj->format('d-m-Y')) . '?' . $query;
-        $ch = curl_init($url);
-        curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>10,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_HTTPHEADER=>['Accept: application/json']]);
-        $raw = curl_exec($ch); $status = (int)curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
-        $payload = is_string($raw) ? json_decode($raw,true) : null;
-        $fajr = $payload['data']['timings']['Fajr'] ?? null; $maghrib = $payload['data']['timings']['Maghrib'] ?? null;
-        if ($status!==200 || !is_string($fajr) || !is_string($maghrib)) throw new RuntimeException('Unable to retrieve prayer times for '.$date.'.');
-        $fajr=trim(explode(' ',$fajr)[0]); $maghrib=trim(explode(' ',$maghrib)[0]);
-        foreach([$fajr,$maghrib] as $time) if(!preg_match('/^\d{2}:\d{2}$/',$time)) throw new RuntimeException('Invalid prayer-time response.');
-        $fajrAt=(new DateTimeImmutable($date.' '.$fajr.':00',$tz))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
-        $maghribAt=(new DateTimeImmutable($date.' '.$maghrib.':00',$tz))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
-        $db->prepare('INSERT OR REPLACE INTO academy_prayer_cache(academy_id,prayer_date,fajr_at,maghrib_at,fetched_at) VALUES(?,?,?,?,?)')->execute([$academyId,$date,$fajrAt,$maghribAt,api_now()]);
-        $times=['fajr_at'=>$fajrAt,'maghrib_at'=>$maghribAt];
-    }
-    $defaultUstad=$db->prepare("SELECT id FROM users WHERE academy_id=? AND role='ustad' AND status='approved' ORDER BY id LIMIT 1");
-    $defaultUstad->execute([$academyId]); $ustadId=$defaultUstad->fetchColumn();
-    $academyStmt=$db->prepare('SELECT room_slug FROM academies WHERE id=?'); $academyStmt->execute([$academyId]); $roomSlug=(string)$academyStmt->fetchColumn();
-    foreach([['fajr',$times['fajr_at'],90],['maghrib',$times['maghrib_at'],45]] as [$type,$prayerAt,$offset]){
-        $start=(new DateTimeImmutable((string)$prayerAt,new DateTimeZone('UTC')))->modify('+'.$offset.' minutes');
-        $end=$start->modify('+60 minutes');
-        $room='Tadabbur-'.$roomSlug.'-'.$type.'-'.str_replace('-','',$date);
-        $db->prepare("INSERT OR IGNORE INTO live_sessions(academy_id,session_date,session_type,starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at) VALUES(?,?,?,?,?,?,'scheduled',?,?,?)")
-          ->execute([$academyId,$date,$type,$start->format('Y-m-d\TH:i:s\Z'),$end->format('Y-m-d\TH:i:s\Z'),$ustadId?:null,$room,api_now(),api_now()]);
-    }
-}
-
 if (getenv('TADABBUR_ENTERPRISE_ENABLED') !== '1') {
     api_error('ENTERPRISE_API_DISABLED', 404);
 }
