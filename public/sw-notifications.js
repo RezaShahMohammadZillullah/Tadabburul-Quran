@@ -119,3 +119,28 @@ self.addEventListener('periodicsync', (event) => {
     })()
   );
 });
+
+
+/* Academy notification delivery: invoked by the Web Push service worker event. */
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch {
+    payload = { body: event.data ? event.data.text() : '' };
+  }
+  const title = payload.title || 'Tadabburul Quran Academy';
+  const options = {
+    body: payload.body || 'আপনার জন্য নতুন একাডেমি নোটিশ এসেছে।',
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: payload.notificationId ? 'academy-notice-' + payload.notificationId : 'academy-notice',
+    renotify: true,
+    data: {
+      url: payload.url || '/?openTab=hifz',
+      openTab: 'hifz',
+      notificationId: payload.notificationId || null,
+    },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
