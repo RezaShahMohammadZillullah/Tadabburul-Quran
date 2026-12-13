@@ -1,0 +1,42 @@
+# Academy Portal — Demo Feature Parity Checklist
+
+Source of truth for the existing Demo UI: `src/components/hifz/HifzAcademyDemo.tsx` and its Student, Ustad, Principal, Founder and audio-room child views.
+
+This checklist prevents the Academy Portal from being called feature-complete until every Demo capability is either ported to tenant-scoped server data or explicitly approved for retirement.
+
+## Already represented in the Academy Portal
+
+- [x] Authenticated Principal, Ustad and Student roles with server-side academy scoping.
+- [x] Principal approval and academy user management flows.
+- [x] Student roster with Roll No, level and assigned Ustad editing.
+- [x] Assigned Hifz lesson creation (New Sabaq, Sabqi, Amukhta; Surah and Ayah range).
+- [x] Student recitation submission with optional audio and notes.
+- [x] Ustad review with score, note, category, Ayah and word-position marks.
+- [x] Ustad browser notification for new submissions while the portal remains open and notification permission is granted.
+- [x] Jitsi audio-only room with Ustad mute-all command when host permissions permit.
+- [x] WhatsApp Group Voice Call link and student self-report attendance.
+- [x] Central attendance register, Ustad verification and join/leave event history.
+- [x] Daily Fajr/Maghrib sessions and 48-hour class-recording upload.
+
+## Still to port or verify against the Demo
+
+- [ ] Student dashboard's complete progress view, assigned lesson history and review feedback presentation.
+- [ ] Student notification inbox, dismissal and notification deep-links.
+- [ ] Ustad's complete student/batch dashboard and per-student microphone state controls.
+- [ ] Active reciter selection and the Demo's live-pass completion workflow.
+- [ ] Ustad's ability to send reminders/notifications to selected students and groups.
+- [ ] Principal's complete student add/edit/release workflow and Ustad administration.
+- [ ] Principal/Founder storage settings, retention controls and Google Drive backup status UI.
+- [ ] Founder/global administration tools and feature flags, adapted to safe tenant-aware global controls.
+- [ ] Demo's presentation mode, theme switching and all responsive navigation states.
+- [ ] Any remaining Demo audio-room moderation, monitoring, history and reporting actions.
+- [ ] Full end-to-end test of each role and each workflow using isolated academy data.
+
+## Rules for completion
+
+1. Inspect the Demo implementation and map each visible action to its server-backed Academy equivalent.
+2. Never copy the 35 Demo students, Demo submissions, or Demo notifications into a real academy tenant.
+3. Every read/write must be authorized server-side and scoped to the authenticated academy and role.
+4. Replace localStorage-only Demo persistence with API/database persistence where the feature represents real Academy records.
+5. Keep the root Demo and its current dataset working unchanged.
+6. Mark this checklist complete only after tests cover every feature and the Demo remains regression-free.
