@@ -73,7 +73,7 @@ function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payl
         return;
     }
     require_once $autoload;
-    if (!class_exists(\Minishlink\\WebPush\\WebPush::class)) {
+    if (!class_exists(\Minishlink\WebPush\WebPush::class)) {
         error_log('Tadabbur Web Push dependency is unavailable.');
         return;
     }
@@ -82,12 +82,12 @@ function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payl
     $subscriptions = $stmt->fetchAll();
     if (!$subscriptions) return;
     try {
-        $webPush = new \Minishlink\\WebPush\\WebPush([
+        $webPush = new \Minishlink\WebPush\WebPush([
             'VAPID' => ['subject'=>$subject,'publicKey'=>$publicKey,'privateKey'=>$privateKey],
         ]);
         $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         foreach ($subscriptions as $row) {
-            $subscription = \Minishlink\\WebPush\\Subscription::create([
+            $subscription = \Minishlink\WebPush\Subscription::create([
                 'endpoint'=>$row['endpoint'],
                 'publicKey'=>$row['p256dh'],
                 'authToken'=>$row['auth_secret'],
