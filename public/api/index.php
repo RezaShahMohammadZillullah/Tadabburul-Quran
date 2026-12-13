@@ -388,6 +388,48 @@ try {
         api_json_response(['ok' => true, 'status' => 'approved', 'userId' => $id], 201);
     }
 
+    if ($method === 'GET' && $path === 'admin/academies') {
+        $user = api_current_user($db);
+        api_require_role($user, ['vartex_admin']);
+        $stmt = $db->query(
+            "SELECT a.id, a.name, a.code, a.status, a.created_at, a.brand_color, a.logo_url,
+                    COUNT(u.id) AS user_count
+             FROM academies a
+             LEFT JOIN users u ON u.academy_id = a.id
+             GROUP BY a.id
+             ORDER BY a.created_at DESC, a.id DESC"
+        );
+        api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && $path === 'admin/academies') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['vartex_admin']);
+        $body = api_request_json();
+        $name = trim((string) ($body['name'] ?? ''));
+        if ($name === '' || api_text_length($name) > 150) {
+            api_error('INVALID_ACADEMY_NAME', 422);
+        }
+        $code = strtoupper(substr(api_slug($name), 0, 24)) . '-' . strtoupper(bin2hex(random_bytes(3)));
+        $roomSlug = bin2hex(random_bytes(24));
+        $now = api_now();
+        $stmt = $db->prepare(
+            'INSERT INTO academies(name, code, status, room_slug, created_at) VALUES(?,?,?,?,?)'
+        );
+        $stmt->execute([$name, $code, 'pending', $roomSlug, $now]);
+        $academyId = (int) $db->lastInsertId();
+        api_audit($db, $academyId, (int) $user['id'], 'academy.created', 'academy', (string) $academyId, [
+            'academyCode' => $code,
+            'name' => $name,
+        ]);
+        api_json_response([
+            'ok' => true,
+            'academy' => ['id' => $academyId, 'name' => $name, 'code' => $code, 'status' => 'pending'],
+            'link' => '/?academy=' . rawurlencode($code),
+        ], 201);
+    }
+
     if ($method === 'GET' && $path === 'drive/connect-url') {
         $user = api_current_user($db);
         api_require_role($user, ['principal']);
