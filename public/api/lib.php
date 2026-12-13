@@ -37,6 +37,8 @@ declare(strict_types=1);
         'JITSI_APP_SECRET',
         'JITSI_WEBHOOK_SECRET',
         'VAPID_PUBLIC_KEY',
+        'VAPID_PRIVATE_KEY',
+        'VAPID_SUBJECT',
     ];
 
     foreach ($allowed as $name) {
@@ -59,6 +61,50 @@ declare(strict_types=1);
 
 function api_now(): string {
     return gmdate('Y-m-d\TH:i:s\Z');
+}
+
+
+function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payload): void {
+    $autoload = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
+    $publicKey = getenv('VAPID_PUBLIC_KEY') ?: '';
+    $privateKey = getenv('VAPID_PRIVATE_KEY') ?: '';
+    $subject = getenv('VAPID_SUBJECT') ?: '';
+    if (!is_file($autoload) || $publicKey === '' || $privateKey === '' || $subject === '') {
+        return;
+    }
+    require_once $autoload;
+    if (!class_exists(\\Minishlink\\WebPush\\WebPush::class)) {
+        error_log('Tadabbur Web Push dependency is unavailable.');
+        return;
+    }
+    $stmt = $db->prepare('SELECT id,endpoint,p256dh,auth_secret FROM academy_push_subscriptions WHERE academy_id=? AND user_id=?');
+    $stmt->execute([$academyId,$userId]);
+    $subscriptions = $stmt->fetchAll();
+    if (!$subscriptions) return;
+    try {
+        $webPush = new \\Minishlink\\WebPush\\WebPush([
+            'VAPID' => ['subject'=>$subject,'publicKey'=>$publicKey,'privateKey'=>$privateKey],
+        ]);
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        foreach ($subscriptions as $row) {
+            $subscription = \\Minishlink\\WebPush\\Subscription::create([
+                'endpoint'=>$row['endpoint'],
+                'publicKey'=>$row['p256dh'],
+                'authToken'=>$row['auth_secret'],
+            ]);
+            $webPush->queueNotification($subscription, $json, ['TTL'=>3600]);
+        }
+        foreach ($webPush->flush() as $report) {
+            if ($report->isSubscriptionExpired()) {
+                $endpoint = $report->getEndpoint();
+                $db->prepare('DELETE FROM academy_push_subscriptions WHERE endpoint=? AND academy_id=?')->execute([$endpoint,$academyId]);
+            } elseif (!$report->isSuccess()) {
+                error_log('Tadabbur Web Push delivery failed: ' . $report->getReason());
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Tadabbur Web Push error: ' . $e->getMessage());
+    }
 }
 
 function api_json_response(array $payload, int $status = 200): never {
