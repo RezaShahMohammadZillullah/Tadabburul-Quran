@@ -204,6 +204,13 @@ api_request "$STUDENT_COOKIE" PATCH "/api/students/$STUDENT_ID" "$student_csrf" 
   '{"displayName":"Attempted Escalation","role":"principal"}'
 expect_status 403 "Student cannot escalate role or edit roster"
 
+# Push configuration is authenticated and arbitrary subscription endpoints are rejected (SSRF protection).
+api_request "$STUDENT_COOKIE" GET "/api/push/public-key" "" ""
+expect_status 200 "Authenticated VAPID public key endpoint"
+api_request "$STUDENT_COOKIE" POST "/api/push/subscriptions" "$student_csrf" \
+  '{"subscription":{"endpoint":"https://127.0.0.1/internal","keys":{"p256dh":"not-a-real-key","auth":"not-a-real-secret"}}}'
+expect_status 422 "Reject private-network Web Push endpoint"
+
 # Academy notifications are persistent, recipient-scoped and markable as read.
 NOTIFY_BODY="$(php -r 'echo json_encode(["recipientUserId"=>(int)$argv[1],"title"=>"Study reminder","body"=>"Please complete today assigned lesson."]);' "$STUDENT_ID")"
 api_request "$PRINCIPAL_COOKIE" POST "/api/notifications" "$principal_csrf" "$NOTIFY_BODY"
