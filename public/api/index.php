@@ -49,6 +49,8 @@ function api_jitsi_token(array $user, string $domain, string $room): ?string {
                 'name' => (string) $user['display_name'],
                 'email' => (string) $user['email'],
                 'moderator' => in_array($user['role'], ['principal', 'ustad'], true),
+            'id' => (string) $user['id'],
+            'academyId' => (string) $user['academy_id'],
             ],
         ],
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
@@ -158,6 +160,57 @@ $body = null;
 
 try {
     $db = api_db();
+
+    if ($method === 'POST' && $path === 'webhooks/jitsi') {
+        $secret=getenv('JITSI_WEBHOOK_SECRET')?:'';
+        if($secret==='')api_error('JITSI_WEBHOOK_NOT_CONFIGURED',503);
+        $rawBody=file_get_contents('php://input')?:'';
+        $signature=(string)($_SERVER['HTTP_X_JITSI_SIGNATURE']??'');
+        $expected=hash_hmac('sha256',$rawBody,$secret);
+        if($signature===''||!hash_equals($expected,$signature))api_error('INVALID_JITSI_WEBHOOK_SIGNATURE',401);
+        $event=json_decode($rawBody,true);
+        if(!is_array($event))api_error('INVALID_JITSI_WEBHOOK_BODY',400);
+        $room=trim((string)($event['roomName']??''));
+        $studentId=(int)($event['userId']??0);
+        $eventType=(string)($event['eventType']??'');
+        $eventAtRaw=trim((string)($event['eventAt']??''));
+        if($room===''||$studentId<=0||!in_array($eventType,['participant_joined','participant_left'],true))api_error('INVALID_JITSI_WEBHOOK_EVENT',422);
+        try{$eventAt=$eventAtRaw!==''?(new DateTimeImmutable($eventAtRaw))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\\TH:i:s\\Z'):api_now();}
+        catch(Throwable $e){api_error('INVALID_JITSI_WEBHOOK_TIMESTAMP',422);}
+        $lookup=$db->prepare("SELECT s.id AS session_id,s.academy_id,s.starts_at,s.ends_at,u.id AS student_id FROM live_sessions s JOIN users u ON u.id=? AND u.academy_id=s.academy_id AND u.role='student' AND u.status='approved' WHERE s.room_name=?");
+        $lookup->execute([$studentId,$room]);
+        $session=$lookup->fetch();
+        if(!$session)api_error('JITSI_WEBHOOK_SESSION_OR_STUDENT_NOT_FOUND',404);
+        $sessionId=(int)$session['session_id'];$academyId=(int)$session['academy_id'];
+        $existing=$db->prepare('SELECT id,joined_at,duration_seconds FROM live_attendance WHERE session_id=? AND student_user_id=?');
+        $existing->execute([$sessionId,$studentId]);$row=$existing->fetch();
+        if($eventType==='participant_joined'){
+            if($row){
+                $attendanceId=(int)$row['id'];
+                $db->prepare("UPDATE live_attendance SET source='jitsi',status='pending',joined_at=?,left_at=NULL,updated_at=? WHERE id=?")
+                    ->execute([$eventAt,api_now(),$attendanceId]);
+            }else{
+                $db->prepare("INSERT INTO live_attendance(academy_id,session_id,student_user_id,source,status,checkin_at,joined_at,created_at,updated_at) VALUES(?,?,?,'jitsi','pending',?,?,?,?)")
+                    ->execute([$academyId,$sessionId,$studentId,$eventAt,$eventAt,api_now(),api_now()]);
+                $attendanceId=(int)$db->lastInsertId();
+            }
+            $db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')
+                ->execute([$attendanceId,'jitsi_server_participant_joined',$eventAt,json_encode(['trustedWebhook'=>true],JSON_UNESCAPED_SLASHES)]);
+        }else{
+            if(!$row||empty($row['joined_at']))api_error('JITSI_JOIN_EVENT_NOT_FOUND',409);
+            $attendanceId=(int)$row['id'];
+            $seconds=max(0,(new DateTimeImmutable($eventAt))->getTimestamp()-(new DateTimeImmutable($row['joined_at'],new DateTimeZone('UTC')))->getTimestamp());
+            $total=(int)($row['duration_seconds']??0)+$seconds;
+            $minStmt=$db->prepare('SELECT minimum_attendance_minutes FROM academy_live_settings WHERE academy_id=?');
+            $minStmt->execute([$academyId]);$minimum=max(1,(int)($minStmt->fetchColumn()?:15));
+            $status=$total >= $minimum*60 ? 'verified' : 'pending';
+            $db->prepare('UPDATE live_attendance SET left_at=?,duration_seconds=?,status=?,verified_at=?,verification_note=?,updated_at=? WHERE id=?')
+                ->execute([$eventAt,$total,$status,$status==='verified'?$eventAt:null,$status==='verified'?'Verified by signed Jitsi server webhook':null,api_now(),$attendanceId]);
+            $db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')
+                ->execute([$attendanceId,'jitsi_server_participant_left',$eventAt,json_encode(['trustedWebhook'=>true,'sessionSeconds'=>$seconds,'totalSeconds'=>$total],JSON_UNESCAPED_SLASHES)]);
+        }
+        api_json_response(['ok'=>true,'trusted'=>true,'attendanceId'=>$attendanceId,'eventType'=>$eventType]);
+    }
 
     if ($method === 'GET' && $path === 'health') {
         api_json_response(['ok' => true, 'service' => 'tadabbur-academy-api', 'database' => 'sqlite']);
