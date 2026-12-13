@@ -284,6 +284,30 @@ CREATE TABLE IF NOT EXISTS academy_prayer_cache (
   fetched_at TEXT NOT NULL,
   PRIMARY KEY(academy_id, prayer_date)
 );
+CREATE TABLE IF NOT EXISTS academy_notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  sender_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  recipient_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  related_type TEXT,
+  related_id TEXT,
+  read_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_academy_notifications_recipient ON academy_notifications(academy_id,recipient_user_id,read_at,created_at);
+CREATE TABLE IF NOT EXISTS academy_push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth_secret TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_academy_push_user ON academy_push_subscriptions(academy_id,user_id);
 CREATE TABLE IF NOT EXISTS hifz_lessons (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
