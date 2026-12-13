@@ -127,9 +127,23 @@ if (getenv('TADABBUR_ENTERPRISE_ENABLED') !== '1') {
 
 $db = null;
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-$requestPath = (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/api/health', PHP_URL_PATH) ?: '/api/health');
-$path = preg_replace('#^/api(?:/|$)#', '', $requestPath) ?? '';
-$path = trim($path, '/');
+
+$routeFromQuery = $_GET['route'] ?? null;
+
+if (is_string($routeFromQuery) && trim($routeFromQuery) !== '') {
+    $path = trim($routeFromQuery, '/');
+} else {
+    $requestPath = (string) (
+        parse_url(
+            $_SERVER['REQUEST_URI'] ?? '/api/health',
+            PHP_URL_PATH
+        ) ?: '/api/health'
+    );
+
+    $path = preg_replace('#^/api(?:/|$)#', '', $requestPath) ?? '';
+    $path = trim($path, '/');
+}
+
 $segments = $path === '' ? [] : explode('/', $path);
 $body = null;
 
