@@ -1293,6 +1293,7 @@ try {
         $db->prepare('INSERT INTO academy_notifications(academy_id,sender_user_id,recipient_user_id,title,body,created_at) VALUES(?,?,?,?,?,?)')
             ->execute([(int)$user['academy_id'],(int)$user['id'],$recipientId,$title,$message,$now]);
         $id=(int)$db->lastInsertId();
+        api_send_push_to_user($db,(int)$user['academy_id'],$recipientId,['title'=>$title,'body'=>$message,'url'=>'/?academy='.rawurlencode((string)($_GET['academy']??'')),'notificationId'=>$id]);
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'notification.sent','notification',(string)$id,['recipientUserId'=>$recipientId]);
         api_json_response(['ok'=>true,'notificationId'=>$id],201);
     }
