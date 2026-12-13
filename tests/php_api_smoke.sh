@@ -318,15 +318,17 @@ LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_co
 # A signed Jitsi server webhook, not a browser event, verifies actual attendance.
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/sessions" "" ""
 expect_status 200 "Fetch session room for trusted Jitsi webhook"
-LIVE_ROOM_NAME="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["id"]??0)===(int)$argv[1]) {echo $s["room_name"];break;}' "$LIVE_FAJR_ID")"
-[[ -n "$LIVE_ROOM_NAME" ]] || fail "Live Jitsi room name missing"
+LIVE_SESSION_META="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["id"]??0)===(int)$argv[1]) {echo json_encode(["room"=>$s["room_name"],"start"=>$s["starts_at"]]);break;}' "$LIVE_FAJR_ID")"
+LIVE_ROOM_NAME="$(printf '%s' "$LIVE_SESSION_META" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["room"]??"";')"
+LIVE_SESSION_START="$(printf '%s' "$LIVE_SESSION_META" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["start"]??"";')"
+[[ -n "$LIVE_ROOM_NAME" && -n "$LIVE_SESSION_START" ]] || fail "Live Jitsi room metadata missing"
 make_webhook_body() {
   local event_id="$1" event_type="$2" offset="$3"
   php -r '
-    $start=(new DateTimeImmutable("now",new DateTimeZone("Asia/Dhaka")))->modify("-100 minutes")->setTimezone(new DateTimeZone("UTC"));
-    $at=$start->modify($argv[3]." minutes");
-    echo json_encode(["eventId"=>$argv[1],"eventType"=>$argv[2],"roomName"=>$argv[4],"userId"=>(int)$argv[5],"eventAt"=>$at->format("Y-m-d\\TH:i:s\\Z")],JSON_UNESCAPED_SLASHES);
-  ' "$event_id" "$event_type" "$offset" "$LIVE_ROOM_NAME" "$STUDENT_ID"
+    $start=new DateTimeImmutable($argv[3],new DateTimeZone("UTC"));
+    $at=$start->modify($argv[4]." minutes");
+    echo json_encode(["eventId"=>$argv[1],"eventType"=>$argv[2],"roomName"=>$argv[5],"userId"=>(int)$argv[6],"eventAt"=>$at->format("Y-m-d\\TH:i:s\\Z")],JSON_UNESCAPED_SLASHES);
+  ' "$event_id" "$event_type" "$LIVE_SESSION_START" "$offset" "$LIVE_ROOM_NAME" "$STUDENT_ID"
 }
 send_jitsi_webhook() {
   local payload="$1"
