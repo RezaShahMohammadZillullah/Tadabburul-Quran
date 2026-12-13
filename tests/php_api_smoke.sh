@@ -11,7 +11,7 @@ export TADABBUR_ADMIN_BOOTSTRAP_KEY="ci-only-bootstrap-secret-2026"
 export TADABBUR_AUDIT_SALT="ci-only-audit-salt"
 export JITSI_WEBHOOK_SECRET="ci-only-jitsi-webhook-secret"
 
-php -r 'require "vendor/autoload.php"; $keys=\\Minishlink\\WebPush\\VAPID::createVapidKeys(); if(empty($keys["publicKey"])||empty($keys["privateKey"])) exit(1);' || { echo "FAIL: Web Push VAPID key generation"; exit 1; }
+php -r 'require "vendor/autoload.php"; $keys=\Minishlink\WebPush\VAPID::createVapidKeys(); if(empty($keys["publicKey"])||empty($keys["privateKey"])) exit(1);' || { echo "FAIL: Web Push VAPID key generation"; exit 1; }
 
 php -S "127.0.0.1:$PORT" -t "$ROOT/public" "$ROOT/public/api/router.php" >"$TMP/php-server.log" 2>&1 &
 SERVER_PID=$!
