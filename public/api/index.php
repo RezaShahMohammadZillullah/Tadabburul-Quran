@@ -1022,6 +1022,7 @@ try {
         $now=time();$start=(new DateTimeImmutable($session['starts_at'],new DateTimeZone('UTC')))->getTimestamp();$end=(new DateTimeImmutable($session['ends_at'],new DateTimeZone('UTC')))->getTimestamp();if($now<$start-$openMinutes*60||$now>$end+15*60)api_error('ATTENDANCE_WINDOW_CLOSED',409);
         $source=$segments[2]==='whatsapp-checkin'?'whatsapp':'jitsi';
         if($segments[2]==='jitsi-leave'){
+            if((getenv('JITSI_WEBHOOK_SECRET')?:'')!=='')api_json_response(['ok'=>true,'trustedWebhookExpected'=>true]);
             $existing=$db->prepare('SELECT id,checkin_at,joined_at FROM live_attendance WHERE session_id=? AND student_user_id=?');$existing->execute([$sessionId,(int)$user['id']]);$row=$existing->fetch();if(!$row)api_error('ATTENDANCE_JOIN_NOT_FOUND',404);
             $leftAt=api_now();$joinedAt=(string)($row['joined_at']?:$row['checkin_at']);$duration=max(0,time()-(new DateTimeImmutable($joinedAt,new DateTimeZone('UTC')))->getTimestamp());
             $db->prepare('UPDATE live_attendance SET left_at=?,duration_seconds=?,updated_at=? WHERE id=?')->execute([$leftAt,$duration,$leftAt,(int)$row['id']]);
