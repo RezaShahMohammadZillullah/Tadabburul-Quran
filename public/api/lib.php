@@ -322,7 +322,8 @@ CREATE TABLE IF NOT EXISTS live_attendance_events (
   attendance_id INTEGER NOT NULL REFERENCES live_attendance(id) ON DELETE CASCADE,
   event_type TEXT NOT NULL,
   event_at TEXT NOT NULL,
-  metadata_json TEXT NOT NULL DEFAULT '{}'
+  metadata_json TEXT NOT NULL DEFAULT '{}',
+  provider_event_id TEXT UNIQUE
 );
 CREATE TABLE IF NOT EXISTS academy_prayer_cache (
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
@@ -406,6 +407,12 @@ SQL);
     }
     if (!in_array('session_id', $audioColumns, true)) {
         $pdo->exec('ALTER TABLE audio_files ADD COLUMN session_id INTEGER REFERENCES live_sessions(id) ON DELETE SET NULL');
+    }
+
+    $attendanceEventColumns = $pdo->query('PRAGMA table_info(live_attendance_events)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('provider_event_id', $attendanceEventColumns, true)) {
+        $pdo->exec('ALTER TABLE live_attendance_events ADD COLUMN provider_event_id TEXT');
+        $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_live_event_provider_id ON live_attendance_events(provider_event_id)');
     }
 
     $seed = $pdo->prepare(
