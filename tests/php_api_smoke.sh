@@ -260,8 +260,8 @@ REVIEW_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_co
 [[ "$REVIEW_STATUS" == "needs_revision" ]] || fail "Recitation review status was not persisted"
 
 # Demo live-pass completion records the reviewed pass and assigns the next Sabaq.
-api_request "$USTAD_COOKIE" POST "/api/hifz/live-pass" "$ustad_csrf" \
-  "{\\"studentUserId\\":$STUDENT_ID,\\"score\\":92,\\"note\\":\\"Live pass completed\\",\\"nextSurahId\\":3,\\"nextFromAyah\\":1,\\"nextToAyah\\":10}"
+LIVE_PASS_BODY="$(php -r 'echo json_encode(["studentUserId"=>(int)$argv[1],"score"=>92,"note"=>"Live pass completed","nextSurahId"=>3,"nextFromAyah"=>1,"nextToAyah"=>10]);' "$STUDENT_ID")"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-pass" "$ustad_csrf" "$LIVE_PASS_BODY"
 expect_status 201 "Ustad completes live pass and creates next lesson"
 api_request "$USTAD_COOKIE" GET "/api/hifz/lessons?studentUserId=$STUDENT_ID" "" ""
 expect_status 200 "Ustad reads next live-pass lesson"
