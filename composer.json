@@ -4,7 +4,7 @@
   "type": "project",
   "require": {
     "php": "^8.2",
-    "minishlink/web-push": "^8.0"
+    "minishlink/web-push": "^9.0"
   },
   "config": {
     "optimize-autoloader": true,
