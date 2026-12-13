@@ -26,6 +26,7 @@ declare(strict_types=1);
     $allowed = [
         'TADABBUR_ENTERPRISE_ENABLED',
         'TADABBUR_DATA_DIR',
+        'TADABBUR_AUDIO_DIR',
         'TADABBUR_ADMIN_BOOTSTRAP_KEY',
         'TADABBUR_AUDIT_SALT',
         'TADABBUR_ENCRYPTION_KEY',
@@ -639,11 +640,23 @@ function api_record_login_result(PDO $db, string $email, bool $success): void {
     $stmt->execute([$success ? 1 : 0, $email, api_ip_hash()]);
 }
 
+function api_audio_storage_dir(): string {
+    $configured = getenv('TADABBUR_AUDIO_DIR');
+    $dir = ($configured !== false && trim($configured) !== '')
+        ? rtrim($configured, DIRECTORY_SEPARATOR)
+        : api_data_dir();
+
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Unable to create private audio storage directory.');
+    }
+    return $dir;
+}
+
 function api_safe_audio_path(string $relativePath): string {
-    if ($relativePath === '' || str_contains($relativePath, '..') || str_starts_with($relativePath, '/') || str_contains($relativePath, '\\')) {
+    if ($relativePath === '' || str_contains($relativePath, '..') || str_starts_with($relativePath, '/') || str_contains($relativePath, '\\\\')) {
         throw new RuntimeException('Invalid audio path.');
     }
-    $root = realpath(api_data_dir());
+    $root = realpath(api_audio_storage_dir());
     if ($root === false) {
         throw new RuntimeException('Private audio directory is unavailable.');
     }
