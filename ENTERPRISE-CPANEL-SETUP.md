@@ -51,8 +51,19 @@ For JWT-protected rooms, configure:
 - `JITSI_DOMAIN`
 - `JITSI_APP_ID`
 - `JITSI_APP_SECRET`
+- `JITSI_WEBHOOK_SECRET` (a separate long random secret shared only with the trusted Jitsi webhook adapter)
 
-A public Jitsi room without a JWT-enabled server is not equivalent to a private, authenticated Madrasa room.
+A public Jitsi room without a JWT-enabled server is not equivalent to a private, authenticated Madrasa room. JWT claims include the authenticated Academy user ID and academy ID. A trusted webhook adapter must verify the Jitsi JWT/participant identity, map room events to `roomName`, `userId`, `eventType` (`participant_joined` or `participant_left`), unique `eventId`, and ISO `eventAt`, then POST the JSON body to `/api/webhooks/jitsi` with `X-Jitsi-Signature: <hex HMAC-SHA256 of the exact raw request body using JITSI_WEBHOOK_SECRET>`. The API rejects unsigned, duplicate, out-of-session, and cross-academy events. Do not expose this secret to browser code. Until the trusted adapter is configured, client-reported Jitsi attendance remains pending Ustad verification.
+
+## Background Web Push notifications
+
+The Academy inbox is database-backed. Browser Push subscriptions are stored per authenticated user and academy. To enable background notifications when the portal is closed, generate VAPID keys on a trusted machine with the installed `minishlink/web-push` library:
+
+```bash
+php -r 'require "vendor/autoload.php"; print_r(\\Minishlink\\WebPush\\VAPID::createVapidKeys());'
+```
+
+Store `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (for example `mailto:admin@example.org`) in the private `config.php`. The public key is returned only to an authenticated browser; the private key must never leave private server configuration. Notification delivery uses the PHP Web Push library included in the Enterprise package. HTTPS and browser notification permission are required.
 
 ## Daily class schedule and audio retention cron
 Configure cPanel Cron Jobs to generate the next eight days of daily classes once per day, and to clean expired audio files hourly:
@@ -97,6 +108,13 @@ return [
     'TADABBUR_ADMIN_BOOTSTRAP_KEY' => 'PASTE_A_LONG_RANDOM_SECRET_HERE',
     'TADABBUR_AUDIT_SALT' => 'PASTE_A_DIFFERENT_LONG_RANDOM_SECRET_HERE',
     'TADABBUR_ENCRYPTION_KEY' => 'PASTE_BASE64_32_BYTE_KEY_HERE',
+    'JITSI_DOMAIN' => 'your-jitsi-host.example',
+    'JITSI_APP_ID' => 'YOUR_JITSI_APP_ID',
+    'JITSI_APP_SECRET' => 'YOUR_JITSI_APP_SECRET',
+    'JITSI_WEBHOOK_SECRET' => 'A_DIFFERENT_LONG_RANDOM_SECRET',
+    'VAPID_PUBLIC_KEY' => 'GENERATED_VAPID_PUBLIC_KEY',
+    'VAPID_PRIVATE_KEY' => 'GENERATED_VAPID_PRIVATE_KEY',
+    'VAPID_SUBJECT' => 'mailto:admin@example.org',
 ];
 ```
 
