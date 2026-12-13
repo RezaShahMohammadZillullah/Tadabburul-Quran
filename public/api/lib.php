@@ -8,7 +8,7 @@ declare(strict_types=1);
  */
 (function (): void {
     $projectRoot = dirname(__DIR__, 2);
-    $accountHome = dirname(dirname($projectRoot));
+    $accountHome = dirname($projectRoot);
     $privateConfig = $accountHome
         . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private'
         . DIRECTORY_SEPARATOR . 'config.php';
