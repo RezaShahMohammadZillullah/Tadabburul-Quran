@@ -197,8 +197,8 @@ api_request "$STUDENT_COOKIE" PATCH "/api/students/$STUDENT_ID" "$student_csrf" 
 expect_status 403 "Student cannot escalate role or edit roster"
 
 # Academy notifications are persistent, recipient-scoped and markable as read.
-api_request "$PRINCIPAL_COOKIE" POST "/api/notifications" "$principal_csrf" \
-  "{\\"recipientUserId\\":$STUDENT_ID,\\"title\\":\\"Study reminder\\",\\"body\\":\\"Please complete today's assigned lesson.\\"}"
+NOTIFY_BODY="$(php -r 'echo json_encode(["recipientUserId"=>(int)$argv[1],"title"=>"Study reminder","body"=>"Please complete today assigned lesson."]);' "$STUDENT_ID")"
+api_request "$PRINCIPAL_COOKIE" POST "/api/notifications" "$principal_csrf" "$NOTIFY_BODY"
 expect_status 201 "Principal sends student notification"
 NOTIFICATION_ID="$(printf '%s' "$LAST_BODY" | json_value notificationId)"
 api_request "$STUDENT_COOKIE" GET "/api/notifications" "" ""
@@ -207,8 +207,8 @@ FOUND_NOTIFICATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_g
 [[ "$FOUND_NOTIFICATION" == "$NOTIFICATION_ID" ]] || fail "Notification was not delivered to the correct student inbox"
 api_request "$STUDENT_COOKIE" PATCH "/api/notifications/$NOTIFICATION_ID" "$student_csrf" '{"action":"read"}'
 expect_status 200 "Student marks notification as read"
-api_request "$USTAD_COOKIE" POST "/api/notifications" "$ustad_csrf" \
-  "{\\"recipientUserId\\":$STUDENT_ID,\\"title\\":\\"Ustad reminder\\",\\"body\\":\\"Please revise the assigned ayat.\\"}"
+NOTIFY_BODY="$(php -r 'echo json_encode(["recipientUserId"=>(int)$argv[1],"title"=>"Ustad reminder","body"=>"Please revise the assigned ayat."]);' "$STUDENT_ID")"
+api_request "$USTAD_COOKIE" POST "/api/notifications" "$ustad_csrf" "$NOTIFY_BODY"
 expect_status 201 "Assigned Ustad sends reminder"
 api_request "$STUDENT_COOKIE" GET "/api/hifz/progress" "" ""
 expect_status 200 "Student reads own Hifz progress"
