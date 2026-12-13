@@ -54,14 +54,18 @@ For JWT-protected rooms, configure:
 
 A public Jitsi room without a JWT-enabled server is not equivalent to a private, authenticated Madrasa room.
 
-## Audio retention cron
-Configure cPanel Cron Jobs to run the cleanup script hourly:
+## Daily class schedule and audio retention cron
+Configure cPanel Cron Jobs to generate the next eight days of daily classes once per day, and to clean expired audio files hourly:
 
 ```bash
+# Daily, shortly after midnight
+/usr/local/bin/php /home/CPANEL_USER/ENTERPRISE_DOCUMENT_ROOT/scripts/generate_live_classes.php
+
+# Hourly audio cleanup
 /usr/local/bin/php /home/CPANEL_USER/ENTERPRISE_DOCUMENT_ROOT/scripts/cleanup_academy_audio.php
 ```
 
-Adjust the PHP binary and absolute path to match the hosting account. The cleanup script defers deletion when a requested backup is pending or failed. Test this behavior with disposable test audio before enabling production cleanup. Permanent Quran, Dua and Azkar assets must never be registered as academy-created audio.
+Adjust the PHP binary and absolute paths to match the hosting account. The schedule generator uses each academy’s saved latitude, longitude, timezone, and prayer calculation method; it requires outbound HTTPS/cURL access to Aladhan. The cleanup script defers deletion when a requested backup is pending or failed. Test this behavior with disposable test audio before enabling production cleanup. Permanent Quran, Dua and Azkar assets must never be registered as academy-created audio.
 
 ## Initial Vartex Admin bootstrap
 The first Vartex Admin is created through the protected API bootstrap endpoint using the server-only `TADABBUR_ADMIN_BOOTSTRAP_KEY`. Keep that key private and remove/rotate it after the initial bootstrap if the operational process permits. Principal registration remains pending until Vartex Admin approval; Student and Ustad registrations remain pending until Principal approval.
