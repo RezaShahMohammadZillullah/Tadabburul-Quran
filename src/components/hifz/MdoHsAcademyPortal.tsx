@@ -160,6 +160,9 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [activeRoom,setActiveRoom] = useState<{sessionId:number;roomUrl:string}|null>(null);
   const [recordingFile,setRecordingFile] = useState<File|null>(null);
   const [liveTab,setLiveTab] = useState<'sessions'|'attendance'>('sessions');
+  const [deviceNoticePermission,setDeviceNoticePermission] = useState(typeof Notification!=='undefined'?Notification.permission:'unsupported');
+  const seenSubmissionIds=useRef<Set<number>>(new Set());
+  const notificationPollStarted=useRef(false);
   const [ustads,setUstads] = useState<RosterItem[]>([]);
   const [studentId,setStudentId] = useState('');
   const [lessonType,setLessonType] = useState<'new_sabaq'|'sabqi'|'amukhta'>('new_sabaq');
@@ -218,6 +221,40 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   }, [refresh]);
 
   useEffect(() => { loadSession().catch(e=>setError(e.message)); }, [loadSession]);
+
+  useEffect(() => {
+    if(user?.role!=='ustad')return;
+    let active=true;
+    const poll=async()=>{
+      try{
+        const result=await request('/hifz/recitations');
+        const items:Recitation[]=result.items||[];
+        if(!notificationPollStarted.current){items.forEach(item=>seenSubmissionIds.current.add(item.id));notificationPollStarted.current=true;}
+        else{
+          for(const item of items){
+            if(!seenSubmissionIds.current.has(item.id)){
+              seenSubmissionIds.current.add(item.id);
+              if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
+                new Notification('নতুন পাঠ জমা হয়েছে',{body:item.student_name+' · সূরা '+item.surah_id+' · আয়াত '+item.from_ayah+'–'+item.to_ayah,tag:'hifz-submission-'+item.id});
+              }
+            }
+          }
+        }
+        if(active)setRecitations(items);
+      }catch{/* dashboard refresh remains available */}
+    };
+    poll();
+    const timer=window.setInterval(poll,30000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[user?.id,user?.role]);
+
+  const enableDeviceNotifications=async()=>{
+    if(typeof Notification==='undefined'){setDeviceNoticePermission('unsupported');return;}
+    const permission=await Notification.requestPermission();setDeviceNoticePermission(permission);
+    if(permission==='granted')setNotice('এই ডিভাইসে নতুন পাঠ জমার Notification চালু হয়েছে। পোর্টাল খোলা থাকলে নতুন জমার সতর্কবার্তা আসবে।');
+  };
+
+
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
@@ -293,6 +330,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   };
 
   const refreshLive = async () => { const [s,a,g]=await Promise.all([request('/live/sessions'),request('/live/attendance'),request('/live/settings')]);setLiveSessions(s.items||[]);setAttendance(a.items||[]);setLiveSettings(g.settings||liveSettings); };
+  const reportJitsiLeave=async(session:LiveSession)=>{try{await request('/live/sessions/jitsi-leave?sessionId='+session.id,'POST',{},csrf);await refreshLive();}catch{/* connection loss should not block leaving the room */}};
   const reportAttendance = async (session:LiveSession,source:'whatsapp-checkin'|'jitsi-checkin') => {setBusy(true);setError('');setNotice('');try{await request('/live/sessions/'+source+'?sessionId='+session.id,'POST',{},csrf);await refreshLive();setNotice(source==='whatsapp-checkin'?'WhatsApp উপস্থিতির রিপোর্ট জমা হয়েছে; Ustad যাচাই করবেন।':'Jitsi-তে যোগদানের তথ্য Attendance Register-এ পাঠানো হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'উপস্থিতি জমা হয়নি');}finally{setBusy(false);}};
   const verifyAttendance = async (id:number,decision:'verify'|'reject') => {setBusy(true);setError('');try{await request('/live/attendance/'+id,'PATCH',{decision},csrf);await refreshLive();setNotice(decision==='verify'?'উপস্থিতি নিশ্চিত হয়েছে।':'উপস্থিতির রিপোর্ট বাতিল হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'যাচাই করা যায়নি');}finally{setBusy(false);}};
   const openJitsi = async (session:LiveSession) => {setBusy(true);setError('');try{const result=await request('/live/sessions/'+session.id);setActiveRoom({sessionId:session.id,roomUrl:result.roomUrl});}catch(e){setError(e instanceof Error?e.message:'Jitsi রুম খোলা যায়নি');}finally{setBusy(false);}};
@@ -360,6 +398,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           </article>)}</div>
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
+        {user.role==='ustad'&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong className="text-sm">Device Notifications</strong><p className="text-xs text-slate-500">নতুন পাঠ জমা হলে এই পোর্টাল খোলা থাকা অবস্থায় সতর্কবার্তা আসবে।</p></div><button className={buttonClass} onClick={enableDeviceNotifications} disabled={deviceNoticePermission==='granted'}>{deviceNoticePermission==='granted'?'Enabled':'Enable Notifications'}</button></section>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">দৈনিক লাইভ অডিও ক্লাস</h2><button className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refreshLive().catch(e=>setError(e.message))}>Refresh</button></div>
           <p className="text-xs text-slate-500">Fajr ওয়াক্ত শুরুর ৯০ মিনিট পর এবং Maghrib ওয়াক্ত শুরুর ৪৫ মিনিট পর · প্রতিটি ক্লাস ৬০ মিনিট। সময় একাডেমির অবস্থান ও Prayer Time settings অনুযায়ী তৈরি হয়।</p>
@@ -389,6 +428,6 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.user_id ?? u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
       </>}
     </div>
-    {activeRoom&&<LiveJitsiRoom roomUrl={activeRoom.roomUrl} onClose={()=>setActiveRoom(null)} onJoined={()=>{if(user?.role==='student'){const s=liveSessions.find(x=>x.id===activeRoom.sessionId);if(s)reportAttendance(s,'jitsi-checkin');}}} onLeft={()=>{}}/>}
+    {activeRoom&&<LiveJitsiRoom roomUrl={activeRoom.roomUrl} onClose={()=>setActiveRoom(null)} onJoined={()=>{if(user?.role==='student'){const s=liveSessions.find(x=>x.id===activeRoom.sessionId);if(s)reportAttendance(s,'jitsi-checkin');}}} onLeft={()=>{if(user?.role==='student'){const s=liveSessions.find(x=>x.id===activeRoom.sessionId);if(s)reportJitsiLeave(s);}}}/>}
   </div>;
 };
