@@ -1157,6 +1157,20 @@ try {
         ];
         if (!isset($extensions[$mime])) api_error('UNSUPPORTED_AUDIO_FORMAT', 415, ['mimeType' => $mime]);
 
+        $purpose = (string) ($_POST['purpose'] ?? 'recitation');
+        $sessionId = isset($_POST['sessionId']) ? (int) $_POST['sessionId'] : 0;
+        if (!in_array($purpose, ['recitation', 'class_recording'], true)) api_error('INVALID_AUDIO_PURPOSE', 422);
+        if ($purpose === 'class_recording') {
+            api_require_role($user, ['ustad', 'principal']);
+            if ($sessionId <= 0) api_error('LIVE_SESSION_REQUIRED', 422);
+            $sessionCheck = $db->prepare('SELECT * FROM live_sessions WHERE id = ? AND academy_id = ?');
+            $sessionCheck->execute([$sessionId, (int) $user['academy_id']]);
+            $liveSession = $sessionCheck->fetch();
+            if (!$liveSession) api_error('LIVE_SESSION_NOT_FOUND', 404);
+            if ($user['role'] === 'ustad' && $liveSession['ustad_user_id'] !== null && (int) $liveSession['ustad_user_id'] !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        } else {
+            $sessionId = 0;
+        }
         $id = bin2hex(random_bytes(16));
         $relative = 'audio/' . (int) $user['academy_id'] . '/' . $id . '.' . $extensions[$mime];
         $target = api_safe_audio_path($relative);
@@ -1170,9 +1184,9 @@ try {
         $now = api_now();
         $expires = gmdate('Y-m-d\TH:i:s\Z', time() + 48 * 3600);
         $db->prepare(
-            'INSERT INTO audio_files(id,academy_id,uploaded_by,relative_path,mime_type,size_bytes,created_at,expires_at,backup_status)
-             VALUES(?,?,?,?,?,?,?,?,?)'
-        )->execute([$id, (int) $user['academy_id'], (int) $user['id'], $relative, $mime, (int) $file['size'], $now, $expires, 'not_requested']);
+            'INSERT INTO audio_files(id,academy_id,uploaded_by,relative_path,mime_type,size_bytes,created_at,expires_at,backup_status,purpose,session_id)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+        )->execute([$id, (int) $user['academy_id'], (int) $user['id'], $relative, $mime, (int) $file['size'], $now, $expires, 'not_requested', $purpose, $sessionId > 0 ? $sessionId : null]);
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'audio.uploaded', 'audio', $id, [
             'mimeType' => $mime,
             'sizeBytes' => (int) $file['size'],
@@ -1187,12 +1201,24 @@ try {
         $stmt->execute([$segments[1], (int) $user['academy_id']]);
         $audio = $stmt->fetch();
         if (!$audio) api_error('AUDIO_NOT_FOUND', 404);
-        if ($user['role'] === 'student' && (int) $audio['uploaded_by'] !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        if ($user['role'] === 'student') {
+            if ($audio['purpose'] === 'class_recording') {
+                $allowed = $db->prepare("SELECT COUNT(*) FROM live_attendance WHERE session_id = ? AND student_user_id = ? AND status = 'verified'");
+                $allowed->execute([(int) $audio['session_id'], (int) $user['id']]);
+                if ((int) $allowed->fetchColumn() !== 1) api_error('FORBIDDEN', 403);
+            } elseif ((int) $audio['uploaded_by'] !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        }
         if ($user['role'] === 'ustad') {
-            $assigned = $db->prepare('SELECT COUNT(*) FROM student_profiles WHERE user_id = ? AND ustad_user_id = ?');
-            $ownerId = $audio['student_user_id'] !== null ? (int) $audio['student_user_id'] : (int) $audio['uploaded_by'];
-            $assigned->execute([$ownerId, (int) $user['id']]);
-            if ((int) $assigned->fetchColumn() !== 1) api_error('FORBIDDEN', 403);
+            if ($audio['purpose'] === 'class_recording') {
+                $sessionOwner = $db->prepare('SELECT ustad_user_id FROM live_sessions WHERE id = ? AND academy_id = ?');
+                $sessionOwner->execute([(int) $audio['session_id'], (int) $user['academy_id']]);
+                if ((int) $sessionOwner->fetchColumn() !== (int) $user['id'] && (int) $audio['uploaded_by'] !== (int) $user['id']) api_error('FORBIDDEN', 403);
+            } else {
+                $assigned = $db->prepare('SELECT COUNT(*) FROM student_profiles WHERE user_id = ? AND ustad_user_id = ?');
+                $ownerId = $audio['student_user_id'] !== null ? (int) $audio['student_user_id'] : (int) $audio['uploaded_by'];
+                $assigned->execute([$ownerId, (int) $user['id']]);
+                if ((int) $assigned->fetchColumn() !== 1) api_error('FORBIDDEN', 403);
+            }
         }
         $filePath = api_safe_audio_path((string) $audio['relative_path']);
         if (!is_file($filePath)) api_error('AUDIO_NOT_FOUND', 404);
