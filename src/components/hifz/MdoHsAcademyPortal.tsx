@@ -181,6 +181,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [to,setTo] = useState('7');
   const [due,setDue] = useState('');
   const [notes,setNotes] = useState('');
+  const [livePassScore,setLivePassScore] = useState('85');
+  const [livePassNote,setLivePassNote] = useState('');
+  const [nextPassSurah,setNextPassSurah] = useState('1');
+  const [nextPassFrom,setNextPassFrom] = useState('1');
+  const [nextPassTo,setNextPassTo] = useState('5');
   const [selectedLesson,setSelectedLesson] = useState('');
   const [score,setScore] = useState('85');
   const [reviewNote,setReviewNote] = useState('');
@@ -365,6 +370,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     finally { setBusy(false); }
   };
 
+  const completeLivePass=async(e:React.FormEvent)=>{
+    e.preventDefault();if(!studentId)return;
+    setBusy(true);setError('');setNotice('');
+    try{await request('/hifz/live-pass','POST',{studentUserId:Number(studentId),score:Number(livePassScore),note:livePassNote,nextSurahId:Number(nextPassSurah),nextFromAyah:Number(nextPassFrom),nextToAyah:Number(nextPassTo)},csrf);setLivePassNote('');setNotice('লাইভ পাস সম্পন্ন হয়েছে; মূল্যায়ন সংরক্ষণ ও পরবর্তী সবক নির্ধারণ করা হয়েছে।');await refresh(user!.role);}
+    catch(err){setError(err instanceof Error?err.message:'লাইভ পাস সম্পন্ন হয়নি');}
+    finally{setBusy(false);}
+  };
+
   const submitRecitation = async (e: React.FormEvent) => {
     e.preventDefault(); if (!selectedLesson) return;
     setBusy(true); setError(''); setNotice('');
@@ -490,6 +503,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <label className="block text-sm">নির্দেশনা<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
           <button className={buttonClass} disabled={busy||!studentId}>পাঠ সংরক্ষণ</button>
         </form>}
+        {(user.role==='principal'||user.role==='ustad')&&<form onSubmit={completeLivePass} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">Live Pass Completion · লাইভ পাস সম্পন্ন করুন</h2><p className="text-xs text-slate-500">লাইভ ক্লাসে শিক্ষার্থীর পড়া শেষ হলে বর্তমান সক্রিয় পাঠ সম্পন্ন হিসেবে চিহ্নিত হবে, মূল্যায়ন সংরক্ষিত হবে এবং পরবর্তী নতুন সবক তৈরি হবে।</p><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2"><label className="text-xs">শিক্ষার্থী<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">নির্বাচন করুন</option>{students.map(s=><option key={s.user_id??s.id} value={s.user_id??s.id}>{s.display_name}{s.roll?' · '+s.roll:''}</option>)}</select></label><label className="text-xs">Score<input className={inputClass+' mt-1'} type="number" min="0" max="100" required value={livePassScore} onChange={e=>setLivePassScore(e.target.value)}/></label><label className="text-xs">পরবর্তী সূরা<select className={inputClass+' mt-1'} value={nextPassSurah} onChange={e=>setNextPassSurah(e.target.value)}>{SURAH_NAMES.map((n,i)=><option key={i+1} value={i+1}>{i+1} — {n}</option>)}</select></label><label className="text-xs">পরবর্তী আয়াত<input className={inputClass+' mt-1'} type="number" min="1" value={nextPassFrom} onChange={e=>{setNextPassFrom(e.target.value);if(Number(nextPassTo)<Number(e.target.value))setNextPassTo(e.target.value);}}/></label><label className="text-xs">শেষ আয়াত<input className={inputClass+' mt-1'} type="number" min={nextPassFrom} value={nextPassTo} onChange={e=>setNextPassTo(e.target.value)}/></label></div><textarea className={inputClass} rows={2} maxLength={1000} placeholder="Ustad-এর মূল্যায়ন মন্তব্য" value={livePassNote} onChange={e=>setLivePassNote(e.target.value)}/><button className={buttonClass} disabled={busy||!studentId}>লাইভ পাস সম্পন্ন ও পরবর্তী পাঠ নির্ধারণ</button></form>}
         {user.role==='student' && <form onSubmit={submitRecitation} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">নির্ধারিত পাঠ জমা দিন</h2><select className={inputClass} value={selectedLesson} onChange={e=>setSelectedLesson(e.target.value)} required><option value="">সক্রিয় পাঠ নির্বাচন করুন</option>{lessons.filter(l=>l.status==='active').map(l=><option key={l.id} value={l.id}>{label(l.lesson_type)} · সূরা {l.surah_id}, আয়াত {l.from_ayah}–{l.to_ayah}</option>)}</select>
           <label className="block text-sm">তিলাওয়াতের অডিও (ঐচ্ছিক, সর্বোচ্চ ৩০ MB)<input className={inputClass+' mt-1'} type="file" accept="audio/*" onChange={e=>setRecitationFile(e.target.files?.[0] || null)}/></label><label className="block text-sm">জমার নোট<textarea className={inputClass+' mt-1'} value={notes} onChange={e=>setNotes(e.target.value)}/></label><button className={buttonClass} disabled={busy||!selectedLesson}>পাঠ জমা দিন</button><p className="text-xs text-slate-500">অডিও ঐচ্ছিক। আপলোড করা অডিও সার্ভারে ৪৮ ঘণ্টা পর্যন্ত রাখা হয়; ব্যাকআপ কনফিগার না থাকলে মেয়াদ শেষে স্বয়ংক্রিয় মুছে ফেলার নীতি প্রযোজ্য।</p>
