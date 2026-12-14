@@ -516,11 +516,22 @@ try {
             api_error('ACADEMY_NOT_APPROVED', 403);
         }
         if ($user['role'] === 'student') {
-            $assignmentCheck = $db->prepare('SELECT ustad_user_id FROM student_profiles WHERE user_id = ? AND status = \'active\'');
-            $assignmentCheck->execute([(int) $user['id']]);
-            if (!(int) $assignmentCheck->fetchColumn()) {
+            $assignmentCheck = $db->prepare(
+                'SELECT sp.ustad_user_id, assigned.status AS ustad_account_status, up.status AS ustad_profile_status
+                 FROM student_profiles sp
+                 LEFT JOIN users assigned ON assigned.id = sp.ustad_user_id AND assigned.academy_id = ?
+                 LEFT JOIN ustad_profiles up ON up.user_id = assigned.id
+                 WHERE sp.user_id = ? AND sp.status = \'active\''
+            );
+            $assignmentCheck->execute([(int) $user['academy_id'], (int) $user['id']]);
+            $assignment = $assignmentCheck->fetch(PDO::FETCH_ASSOC);
+            if (!$assignment || !(int) ($assignment['ustad_user_id'] ?? 0)) {
                 api_record_login_result($db, $rateIdentifier, false);
                 api_error('STUDENT_USTAD_UNASSIGNED', 403);
+            }
+            if ($assignment['ustad_account_status'] !== 'approved' || $assignment['ustad_profile_status'] !== 'active') {
+                api_record_login_result($db, $rateIdentifier, false);
+                api_error('STUDENT_USTAD_UNAVAILABLE', 403);
             }
         }
         api_record_login_result($db, $rateIdentifier, true);
