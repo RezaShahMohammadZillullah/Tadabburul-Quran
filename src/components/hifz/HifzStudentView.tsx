@@ -49,6 +49,7 @@ import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 interface HifzStudentViewProps {
   ustads?: HifzUstad[];
   allowSampleAudio?: boolean;
+  allowDemoFallback?: boolean;
   availableLessonTypes?: HifzLessonType[];
   students: HifzStudent[];
   submissions: HifzSubmission[];
@@ -85,6 +86,7 @@ interface HifzStudentViewProps {
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   ustads,
   allowSampleAudio = true,
+  allowDemoFallback = true,
   availableLessonTypes,
   students,
   submissions,
@@ -98,7 +100,8 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   onSubmitRecitation,
   onSetStudentMicState,
 }) => {
-  const ustadDirectory = ustads?.length ? ustads : DEMO_USTADS;
+  const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const recorderCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -108,7 +111,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   );
 
   const currentUstad = useMemo(
-    () => ustadDirectory.find((u) => u.id === currentStudent.ustadId) ?? ustadDirectory[0] ?? DEMO_USTADS[0],
+    () => ustadDirectory.find((u) => u.id === currentStudent.ustadId) ?? defaultUstad,
     [currentStudent.ustadId, ustadDirectory]
   );
 
