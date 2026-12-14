@@ -40,3 +40,22 @@ Do not mark ZIPs as passed until run #2 succeeds and artifacts are inspected.
 
 ## Release gate
 No production release or cPanel upload until all relevant tests pass and generated artifacts are inspected. Never call a batch-launcher ZIP a native Windows installer.
+
+
+## 2026-12-14 — Academy CI and staging package verification
+
+- Academy CI run: `49293418525` — SUCCESS on `c8a00fbb77507d810c0e1841a6f3dd8ef0254003`.
+- Academy development verification run: `49293418557` — SUCCESS on the same commit.
+- Passed steps: dependency installation; voice parser regression tests; TypeScript check; Standard and Enterprise production builds; PHP syntax checks; PHP API smoke tests; Academy staging cPanel ZIP build and integrity check; upload of staging artifact.
+- Verification workflow additionally passed: Standard/Enterprise/MDOHS distribution ZIP builds and edition separation; staging PWA/API path checks; API authorization/persistence smoke tests; 48-hour audio retention and permanent-audio safety tests.
+- PHP smoke result: `PASS: PHP API auth, approvals, contact-change requests, Guardian identity, Student/Ustad contact activation, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests`.
+- PHP syntax checks passed for `public/api/diagnose-index.php`, `public/api/lib.php`, `public/api/drive.php`, `public/api/router.php`, `public/api/index.php`, `scripts/cleanup_academy_audio.php` and `scripts/generate_live_classes.php`.
+- Staging artifact: `academy-enterprise-cpanel-staging`, artifact ID `16754725328`, expires 2026-12-28.
+- Inner ZIP: `academy-update-staging-cpanel-latest.zip`; SHA-256 `a260d8e5ab6bd88873cf61b0fd0c81bd11f532b8997dffbe2706d2a48dedd3d8`; ZIP integrity test passed; built JS verified to contain live Hifz workspace, tenant branding route and empty-assignment message.
+- Build emits non-fatal large JavaScript chunk-size warnings and GitHub runner Node.js 20 deprecation warnings. Builds and tests pass.
+
+## Not yet verified on real hosting
+- cPanel staging upload/deployment and browser-based end-to-end testing.
+- Real Google Drive OAuth and remote archive verification; 48-hour cleanup on the actual host.
+- Actual MDOHS roster and user assignment confirmation.
+- Invisible Jitsi observer (deferred by design).
