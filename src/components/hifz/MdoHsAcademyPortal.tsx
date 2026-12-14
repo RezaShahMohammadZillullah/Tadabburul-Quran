@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { HifzAcademyLiveWorkspace } from './HifzAcademyLiveWorkspace';
 
 type ApiUser = { id: number; role: 'principal' | 'ustad' | 'student' | 'vartex_admin'; display_name: string; academy_id: number; csrfToken?: string };
 type Lesson = { id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
@@ -220,22 +221,33 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       return;
     }
     try { const contactQueue = await request('/contact-change-requests'); setContactRequests(contactQueue.items || []); } catch { setContactRequests([]); }
-    const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings'),request('/notifications'),role==='student'?Promise.resolve({items:[]}):request('/hifz/overview')];
-    if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
+    const tasks: Promise<any>[] = [
+      request('/hifz/lessons'), request('/hifz/recitations'), request('/students'),
+      request('/live/sessions'), request('/live/attendance'), request('/live/settings'),
+      request('/notifications'), request('/ustads'),
+      role === 'student' ? Promise.resolve({ items: [] }) : request('/hifz/overview'),
+    ];
+    if (role === 'principal') tasks.push(request('/approvals'));
     const values = await Promise.all(tasks);
     setLessons(values[0].items || []);
     setRecitations(values[1].items || []);
+    const roster = values[2].items || [];
+    setStudents(roster);
     setLiveSessions(values[3]?.items || []);
     setAttendance(values[4]?.items || []);
     setLiveSettings(values[5]?.settings || liveSettings);
     setNotifications(values[6]?.items || []);
-    setOverview(values[7]?.items || []);
-    if(role==='principal'){try{const [drive,storage]=await Promise.all([request('/drive/status'),request('/storage/summary')]);setDriveStatus(drive);setStorageSummary(storage.storage||null);}catch{/* storage widgets remain available on next refresh */}}
-    const roster = values[2].items || [];
-    setStudents(roster);
+    setUstads(values[7]?.items || []);
+    setOverview(values[8]?.items || []);
+    if (role === 'principal') {
+      setApprovals(values[9]?.items || []);
+      try {
+        const [drive, storage] = await Promise.all([request('/drive/status'), request('/storage/summary')]);
+        setDriveStatus(drive); setStorageSummary(storage.storage || null);
+      } catch { /* storage widgets remain available on next refresh */ }
+    }
     if (role !== 'student') {
       if (!studentId && roster[0]) setStudentId(String(roster[0].user_id ?? roster[0].id));
-      if (role === 'principal') { setUstads(values[8]?.items || []); setApprovals(values[9]?.items || []); }
     } else {
       try { setProgress(await request('/hifz/progress')); } catch { setProgress(null); }
     }
@@ -497,6 +509,16 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       </header>
       {error && <div role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</div>}
       {notice && <div role="status" className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm">{notice}</div>}
+      {user && user.role !== 'vartex_admin' && (
+        <HifzAcademyLiveWorkspace
+          user={user} students={students} ustads={ustads} lessons={lessons}
+          recitations={recitations} notifications={notifications}
+          storageSummary={storageSummary} driveStatus={driveStatus} csrf={csrf}
+          apiUrl={apiUrl} request={request}
+          refresh={async () => { if (user) await refresh(user.role); }}
+          onConnectStorage={connectGoogleDrive}
+        />
+      )}
       {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
           <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2>
