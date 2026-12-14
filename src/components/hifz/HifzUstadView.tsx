@@ -457,7 +457,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   );
 
   const currentUstadObj =
-    ustadDirectory.find((u) => u.id === (activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? DEMO_USTADS[0].id) : activeUstadId)) ??
+    ustadDirectory.find((u) => u.id === (activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? defaultUstad.id) : activeUstadId)) ??
     defaultUstad;
   const currentUstadName = currentUstadObj.nameBn;
   const batchStudents = useMemo(
