@@ -343,17 +343,19 @@ CREATE TABLE IF NOT EXISTS live_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
   session_date TEXT NOT NULL,
-  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib')),
+  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib','adhoc')),
+  title TEXT,
+  created_by INTEGER REFERENCES users(id),
   starts_at TEXT NOT NULL,
   ends_at TEXT NOT NULL,
   ustad_user_id INTEGER REFERENCES users(id),
   status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','live','completed','cancelled')),
   room_name TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  UNIQUE(academy_id, session_date, session_type)
+  updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_live_sessions_academy_date ON live_sessions(academy_id, session_date, starts_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id, session_date, session_type) WHERE session_type IN ('fajr','maghrib');
 CREATE TABLE IF NOT EXISTS hifz_live_rooms (
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
   ustad_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -465,6 +467,54 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
   created_at TEXT NOT NULL
 );
 SQL);
+
+    // Expand live_sessions for multiple on-demand classes while preserving IDs and child references.
+    $liveSchemaStmt = $pdo->prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='live_sessions'");
+    $liveSchemaStmt->execute();
+    $liveSchema = (string) $liveSchemaStmt->fetchColumn();
+    if ($liveSchema !== '' && !str_contains($liveSchema, "'adhoc'")) {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        try {
+            $pdo->beginTransaction();
+            $pdo->exec(<<<'SQL'
+CREATE TABLE live_sessions_expanded (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  session_date TEXT NOT NULL,
+  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib','adhoc')),
+  title TEXT,
+  created_by INTEGER REFERENCES users(id),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  ustad_user_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','live','completed','cancelled')),
+  room_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)
+SQL);
+            $oldLiveColumns = $pdo->query('PRAGMA table_info(live_sessions)')->fetchAll(PDO::FETCH_COLUMN, 1);
+            $titleExpr = in_array('title', $oldLiveColumns, true) ? 'title' : 'NULL';
+            $createdByExpr = in_array('created_by', $oldLiveColumns, true) ? 'created_by' : 'NULL';
+            $pdo->exec('INSERT INTO live_sessions_expanded(id,academy_id,session_date,session_type,title,created_by,starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at)
+                SELECT id,academy_id,session_date,session_type,' . $titleExpr . ',' . $createdByExpr . ',starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at FROM live_sessions');
+            $pdo->exec('DROP TABLE live_sessions');
+            $pdo->exec('ALTER TABLE live_sessions_expanded RENAME TO live_sessions');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS idx_live_sessions_academy_date ON live_sessions(academy_id,session_date,starts_at)');
+            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id,session_date,session_type) WHERE session_type IN ('fajr','maghrib')");
+            $pdo->commit();
+        } catch (Throwable $liveMigrationError) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            throw $liveMigrationError;
+        }
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    } else {
+        $liveColumns = $pdo->query('PRAGMA table_info(live_sessions)')->fetchAll(PDO::FETCH_COLUMN, 1);
+        if (!in_array('title', $liveColumns, true)) $pdo->exec('ALTER TABLE live_sessions ADD COLUMN title TEXT');
+        if (!in_array('created_by', $liveColumns, true)) $pdo->exec('ALTER TABLE live_sessions ADD COLUMN created_by INTEGER REFERENCES users(id)');
+        $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id,session_date,session_type) WHERE session_type IN ('fajr','maghrib')");
+    }
 
     // Safe, idempotent migration: add persistent Ustad audio-listened timestamp without replacing data.
     $recitationColumns = $pdo->query('PRAGMA table_info(hifz_recitations)')->fetchAll();
