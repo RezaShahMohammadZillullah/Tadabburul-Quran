@@ -44,7 +44,8 @@ interface HifzPrincipalViewProps {
   liveRooms: Record<string, HifzLiveRoom>;
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onUpdateStorageConfig: (patch: Partial<HifzStorageConfig>) => void;
-  onOpenSubmissionInUstad: (subId: string) => void;
+  onOpenSubmissionInUstad: (subId: string) => void | Promise<void>;
+  openSubmissionActionLabel?: string;
   onSendNotification: (payload: {
     targetType: 'student' | 'ustad';
     targetId: string;
@@ -74,6 +75,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   fullQuranMap,
   onUpdateStorageConfig,
   onOpenSubmissionInUstad,
+  openSubmissionActionLabel = 'ওস্তাদের প্যানেলে খুলুন',
   onSendNotification,
   onSetStudentMicState,
 }) => {
@@ -96,6 +98,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [notifStudentTarget, setNotifStudentTarget] = useState<string>('');
   const [notifMessage, setNotifMessage] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
+  const [reviewRequestStatus, setReviewRequestStatus] = useState('');
 
   const latestByStudent = useMemo(() => {
     const map = new Map<string, HifzSubmission>();
@@ -232,6 +235,17 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       storageMode: 'server',
       gdriveConnected: false,
     });
+  };
+
+  const handleOpenSubmissionInUstad = async () => {
+    if (!inspectedData) return;
+    setReviewRequestStatus('কাজটি সম্পন্ন করা হচ্ছে…');
+    try {
+      await onOpenSubmissionInUstad(inspectedData.sub.id);
+      setReviewRequestStatus('সম্পন্ন হয়েছে।');
+    } catch (error) {
+      setReviewRequestStatus(error instanceof Error ? error.message : 'কাজটি সম্পন্ন করা যায়নি।');
+    }
   };
 
   const handleSendDirective = async (e: React.FormEvent) => {
@@ -709,12 +723,13 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => onOpenSubmissionInUstad(inspectedData.sub.id)}
+                onClick={() => { void handleOpenSubmissionInUstad(); }}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
               >
                 <BookMarked className="w-3.5 h-3.5" />
-                <span>ওস্তাদের প্যানেলে খুলুন</span>
+                <span>{openSubmissionActionLabel}</span>
               </button>
+              {reviewRequestStatus && <span role="status" className="text-xs text-slate-500">{reviewRequestStatus}</span>}
               <button
                 type="button"
                 onClick={() => {
