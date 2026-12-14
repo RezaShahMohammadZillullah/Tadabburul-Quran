@@ -152,4 +152,4 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Principal may optionally assign an active Ustad; Ustad-created sessions are assigned to the creator. Session title and duration (15–180 minutes) are stored; the portal offers 30/45/60/90/120/180-minute choices.
 - Newly created sessions are immediately `live`, use a unique room name, appear in the Academy's live-session list for Students, and reuse existing attendance/recording pipeline.
 - SQLite migration rebuilds `live_sessions` transactionally, preserves existing IDs/rows and child references from attendance/audio. Multiple on-demand sessions per date are allowed; Fajr/Maghrib uniqueness remains enforced.
-- API smoke coverage added for Principal/Ustad creation, creator assignment, Student denial, and Student attendance + Ustad verification. Real class-time audio/provider test remains with user.
+- API smoke coverage PASS: Principal/Ustad creation, creator assignment, Student denial, Student attendance + Ustad verification. Academy CI and development verification both passed. Real class-time audio/provider test remains with user.
