@@ -32,3 +32,10 @@
 - Invisible Jitsi observer remains deferred. Principal's visible Hifz observer joins muted by default; actual Hifz modal mute-all/per-student Jitsi moderation remains a known unimplemented integration.
 - CI and Academy verification passed on `d77a4f5bbb0ac7e577725673d5322714f2c06da8` (runs `49333119391` and `49333119396`).
 - PR #17 remains open. No cPanel deployment or live database modification performed.
+
+## 2026-12-15 — Persist completed Ustad audio listening
+- Added an idempotent `listened_at` SQLite column migration for Hifz recitations; existing rows and database files are preserved.
+- Added an Academy- and assigned-Ustad-scoped endpoint to record completion after audio playback.
+- Ustad audio completion is accepted only when at least 90% of the audio's played ranges were heard; seeking directly to the end does not count.
+- Ustad queue distinguishes `শোনার বাকি` from `শোনা হয়েছে · মূল্যায়ন বাকি`; reviewed/retry decisions remain unchanged.
+- Added API smoke-test coverage for Ustad-only authorization, persistence and idempotency. CI/build/browser verification is still pending.
