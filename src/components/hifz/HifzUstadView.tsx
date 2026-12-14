@@ -57,6 +57,7 @@ interface HifzUstadViewProps {
   ustads?: HifzUstad[];
   allowDemoFallback?: boolean;
   canAddStudent?: boolean;
+  canEditStudentProfile?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -109,6 +110,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   ustads,
   allowDemoFallback = true,
   canAddStudent = true,
+  canEditStudentProfile = true,
   students,
   submissions,
   notifications,
@@ -701,6 +703,11 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </p>
                 </div>
               </div>
+              {!canEditStudentProfile && !isAddingStudent && (
+                <p className="rounded-lg bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                  নাম, রোল, অভিভাবকের যোগাযোগ ও Ustad assignment Principal-এর মাধ্যমে পরিবর্তন করতে হবে। এখানে শুধু পাঠ/সবকের সীমা পরিবর্তন করা যাবে।
+                </p>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -711,6 +718,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     type="text"
                     required
                     value={editName}
+                    disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="ছাত্রের পূর্ণ নাম"
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
@@ -725,6 +733,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                       type="number"
                       min={1}
                       value={editRoll}
+                      disabled={!canEditStudentProfile && !isAddingStudent}
                       onChange={(e) => setEditRoll(Math.max(1, Number(e.target.value) || 1))}
                       className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white tabular-nums"
                     />
@@ -736,6 +745,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     <input
                       type="text"
                       value={editPara}
+                      disabled={!canEditStudentProfile && !isAddingStudent}
                       onChange={(e) => setEditPara(e.target.value)}
                       className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                     />
@@ -748,6 +758,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </label>
                   <select
                     value={editUstadId}
+                    disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditUstadId(e.target.value)}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                   >
@@ -766,6 +777,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   <input
                     type="text"
                     value={editPhone}
+                    disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditPhone(e.target.value)}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white tabular-nums"
                   />
