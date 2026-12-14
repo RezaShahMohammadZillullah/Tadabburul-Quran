@@ -427,7 +427,7 @@ CREATE TABLE users_email_optional (
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
   last_login TEXT,
-  CHECK(role = 'vartex_admin' OR email IS NOT NULL OR phone IS NOT NULL)
+  CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 )
 SQL);
             $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login)
