@@ -314,7 +314,10 @@ try {
             }
         }
 
-        $duplicate = $db->prepare('SELECT id FROM users WHERE (? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND phone = ?) LIMIT 1');
+        $duplicate = $db->prepare("SELECT id FROM users
+            WHERE (? IS NOT NULL AND email = ?)
+               OR (? IS NOT NULL AND role <> 'student' AND phone = ?)
+            LIMIT 1");
         $duplicate->execute([$email, $email, $phone, $phone]);
         if ($duplicate->fetchColumn()) {
             $db->rollBack();
@@ -379,6 +382,7 @@ try {
         api_require_csrf();
         $body = api_request_json();
         $identifier = trim((string) ($body['identifier'] ?? $body['email'] ?? ''));
+        $studentId = trim((string) ($body['studentId'] ?? ''));
         $password = (string) ($body['password'] ?? '');
         if ($identifier === '' || $password === '') {
             api_error('INVALID_CREDENTIALS', 422);
@@ -386,22 +390,36 @@ try {
         $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
         if ($isEmail) {
             $identifier = strtolower($identifier);
-            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
-                          FROM users u LEFT JOIN academies a ON a.id = u.academy_id WHERE lower(u.email) = ?';
         } else {
             $phoneIdentifier = api_normalize_phone($identifier);
             if ($phoneIdentifier === null) api_error('INVALID_CREDENTIALS', 422);
             $identifier = $phoneIdentifier;
-            $lookupSql = "SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
-                          FROM users u LEFT JOIN academies a ON a.id = u.academy_id
-                          WHERE u.phone = ? AND u.role <> 'vartex_admin'";
         }
-        api_rate_limit($db, $identifier);
+
+        if ($studentId !== '') {
+            // Student accounts must always be identified by their academy-assigned Student ID (Roll No)
+            // plus their own registered email or shared guardian mobile number.
+            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+                          FROM student_profiles sp
+                          JOIN users u ON u.id = sp.user_id
+                          LEFT JOIN academies a ON a.id = u.academy_id
+                          WHERE sp.roll = ? AND u.role = ? AND ' . ($isEmail ? 'lower(u.email) = ?' : 'u.phone = ?');
+            $lookupParams = [$studentId, 'student', $identifier];
+            $rateIdentifier = 'student:' . $studentId . ':' . $identifier;
+        } else {
+            // Staff and Vartex Admin retain their existing contact-only login.
+            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+                          FROM users u LEFT JOIN academies a ON a.id = u.academy_id
+                          WHERE ' . ($isEmail ? 'lower(u.email) = ? AND u.role IN (\'principal\',\'ustad\',\'vartex_admin\')' : 'u.phone = ? AND u.role IN (\'principal\',\'ustad\')');
+            $lookupParams = [$identifier];
+            $rateIdentifier = $identifier;
+        }
+        api_rate_limit($db, $rateIdentifier);
         $stmt = $db->prepare($lookupSql);
-        $stmt->execute([$identifier]);
+        $stmt->execute($lookupParams);
         $user = $stmt->fetch();
         if (!$user || !password_verify($password, (string) $user['password_hash'])) {
-            api_record_login_result($db, $identifier, false);
+            api_record_login_result($db, $rateIdentifier, false);
             api_error('INVALID_CREDENTIALS', 401);
         }
         if ($user['role'] !== 'vartex_admin') {
@@ -409,19 +427,19 @@ try {
             $accountAcademyCode = strtoupper((string) ($user['academy_code'] ?? ''));
             if ($requestedAcademyCode === '' || $accountAcademyCode === '' ||
                 !hash_equals($accountAcademyCode, $requestedAcademyCode)) {
-                api_record_login_result($db, $identifier, false);
+                api_record_login_result($db, $rateIdentifier, false);
                 api_error('ACADEMY_CONTEXT_MISMATCH', 403);
             }
         }
         if ($user['status'] !== 'approved') {
-            api_record_login_result($db, $identifier, false);
+            api_record_login_result($db, $rateIdentifier, false);
             api_error('ACCOUNT_NOT_APPROVED', 403, ['status' => $user['status']]);
         }
         if ($user['role'] !== 'vartex_admin' && $user['academy_status'] !== 'approved') {
-            api_record_login_result($db, $identifier, false);
+            api_record_login_result($db, $rateIdentifier, false);
             api_error('ACADEMY_NOT_APPROVED', 403);
         }
-        api_record_login_result($db, $identifier, true);
+        api_record_login_result($db, $rateIdentifier, true);
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
