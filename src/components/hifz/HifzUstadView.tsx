@@ -55,6 +55,7 @@ const PRESET_USTAD_NOTES = [
 
 interface HifzUstadViewProps {
   ustads?: HifzUstad[];
+  canAddStudent?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -105,6 +106,7 @@ interface HifzUstadViewProps {
 
 export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   ustads,
+  canAddStudent = true,
   students,
   submissions,
   notifications,
@@ -610,7 +612,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   <Users className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                   ছাত্রের তালিকা ({toBnDigits(rosterStudents.length)})
                 </span>
-                <button
+                {canAddStudent && <button
                   type="button"
                   onClick={() => {
                     setIsAddingStudent(true);
@@ -629,7 +631,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>নতুন ছাত্র</span>
-                </button>
+                </button>}
               </div>
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
