@@ -55,6 +55,7 @@ const PRESET_USTAD_NOTES = [
 
 interface HifzUstadViewProps {
   ustads?: HifzUstad[];
+  allowDemoFallback?: boolean;
   canAddStudent?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
@@ -106,6 +107,7 @@ interface HifzUstadViewProps {
 
 export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   ustads,
+  allowDemoFallback = true,
   canAddStudent = true,
   students,
   submissions,
@@ -127,7 +129,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   onSetStudentMicState,
   onCompleteLivePass,
 }) => {
-  const ustadDirectory = ustads?.length ? ustads : DEMO_USTADS;
+  const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [subTab, setSubTab] = useState<'review' | 'assign'>('review');
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'reviewed' | 'retry' | 'missing'>(
@@ -145,7 +148,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editName, setEditName] = useState('');
   const [editRoll, setEditRoll] = useState(1);
   const [editPara, setEditPara] = useState('পারা ২৯');
-  const [editUstadId, setEditUstadId] = useState(ustadDirectory[0]?.id ?? DEMO_USTADS[0].id);
+  const [editUstadId, setEditUstadId] = useState(ustadDirectory[0]?.id ?? defaultUstad.id);
   const [editSurahId, setEditSurahId] = useState(67);
   const [editFromAyah, setEditFromAyah] = useState(1);
   const [editToAyah, setEditToAyah] = useState(5);
@@ -455,7 +458,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
 
   const currentUstadObj =
     ustadDirectory.find((u) => u.id === (activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? DEMO_USTADS[0].id) : activeUstadId)) ??
-    (ustadDirectory[0] ?? DEMO_USTADS[0]);
+    defaultUstad;
   const currentUstadName = currentUstadObj.nameBn;
   const batchStudents = useMemo(
     () => students.filter((s) => s.ustadId === currentUstadObj.id),
