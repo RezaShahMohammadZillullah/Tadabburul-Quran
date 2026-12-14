@@ -732,10 +732,14 @@ function api_current_user(PDO $db): array {
         api_error('ACADEMY_NOT_APPROVED', 403);
     }
     if ($user['role'] === 'student') {
-        $profile = $db->prepare('SELECT status FROM student_profiles WHERE user_id = ?');
+        $profile = $db->prepare('SELECT status, ustad_user_id FROM student_profiles WHERE user_id = ?');
         $profile->execute([$userId]);
-        if ($profile->fetchColumn() !== 'active') {
+        $studentProfile = $profile->fetch(PDO::FETCH_ASSOC);
+        if (!$studentProfile || $studentProfile['status'] !== 'active') {
             api_error('STUDENT_ACCESS_INACTIVE', 403);
+        }
+        if (empty($studentProfile['ustad_user_id'])) {
+            api_error('STUDENT_USTAD_UNASSIGNED', 403);
         }
     }
     if ($user['role'] === 'ustad') {
