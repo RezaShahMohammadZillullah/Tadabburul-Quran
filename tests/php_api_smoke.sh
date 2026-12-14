@@ -274,8 +274,9 @@ PRINCIPAL_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
 # A stale Ustad heartbeat must mark the batch room offline.
 php -r '
   $db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");
-  $stmt=$db->prepare("UPDATE hifz_live_rooms SET last_heartbeat=? WHERE academy_id=1 AND ustad_user_id=?");
+  $stmt=$db->prepare("UPDATE hifz_live_rooms SET last_heartbeat=? WHERE ustad_user_id=?");
   $stmt->execute([gmdate("Y-m-d\\TH:i:s\\Z",time()-181),(int)$argv[1]]);
+  if ($stmt->rowCount() !== 1) { fwrite(STDERR, "Could not age the Hifz room heartbeat\\n"); exit(1); }
 ' "$USTAD_ID"
 api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
 expect_status 200 "Principal refreshes stale Hifz live-room status"
