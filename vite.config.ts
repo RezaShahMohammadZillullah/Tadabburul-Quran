@@ -12,7 +12,7 @@ const ACTIVE_SRC_IMAGES = new Set([
 
 export default defineConfig(() => {
   const rootDir = import.meta.dirname;
-  const basePath = (process.env.VITE_BASE_PATH || '/').replace(/\\?$/, '/');
+  const basePath = (process.env.VITE_BASE_PATH || '/').replace(/\/?$/, '/');
   return {
     base: basePath,
     plugins: [
