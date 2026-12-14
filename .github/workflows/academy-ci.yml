@@ -77,8 +77,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
-          zips = list(Path('public/downloads').glob('tadabburul-quran-enterprise-cpanel.zip'))
-          assert len(zips) == 1, 'Expected exactly one Enterprise cPanel ZIP'
+          zips = list(Path('public/downloads').glob('academy-update-staging-cpanel.zip'))
+          assert len(zips) == 1, 'Expected exactly one Academy staging cPanel ZIP'
           with ZipFile(zips[0]) as archive:
               assert archive.testzip() is None, 'ZIP integrity check failed'
               names = set(archive.namelist())
@@ -95,6 +95,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: academy-enterprise-cpanel-staging
-          path: public/downloads/tadabburul-quran-enterprise-cpanel.zip
+          path: public/downloads/academy-update-staging-cpanel.zip
           if-no-files-found: error
           retention-days: 14
