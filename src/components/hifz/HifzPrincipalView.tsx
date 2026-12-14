@@ -41,6 +41,8 @@ interface HifzPrincipalViewProps {
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
   storageSummary?: { active_files?: number; active_mb?: number; retention_hours?: number; drive_connected?: boolean; drive_email?: string | null } | null;
+  liveSessions?: Array<{ id: number; ustad_user_id?: number | null; status: string }>;
+  onOpenLiveSession?: (sessionId: number) => void;
   liveRooms: Record<string, HifzLiveRoom>;
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onUpdateStorageConfig: (patch: Partial<HifzStorageConfig>) => void;
@@ -70,6 +72,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   submissions,
   storageConfig,
   storageSummary,
+  liveSessions = [],
+  onOpenLiveSession,
   liveRooms,
   fullQuranMap,
   onUpdateStorageConfig,
@@ -305,6 +309,9 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   };
 
   const isGdriveActive = storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected;
+  const activeLiveUstadCount = ustadDirectory.filter(ustad =>
+    liveSessions.some(session => Number(session.ustad_user_id) === Number(ustad.id) && session.status === 'live') || liveRooms[ustad.id]?.isLive
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -365,11 +372,11 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               <span>চলমান লাইভ অডিও ক্লাস (প্রিন্সিপাল নীরব পর্যবেক্ষণ)</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              যেকোনো ব্যাচে ওস্তাদ বা ছাত্রের অনুমতি ছাড়াই চুপচাপ ঢুকে ক্লাস শুনতে ও বেরিয়ে আসতে পারবেন—ওস্তাদ আপনার উপস্থিতি টের পাবেন না
+              প্রিন্সিপাল মাইক বন্ধ রেখে নির্ধারিত লাইভ Jitsi ক্লাসে পর্যবেক্ষক হিসেবে যোগ দিতে পারবেন; অংশগ্রহণকারীরা তাঁকে দেখতে পাবেন।
             </p>
           </div>
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
-            সক্রিয় রুম: {toBnDigits(ustadDirectory.filter((u) => liveRooms[u.id]?.isLive).length)} /{' '}
+            সক্রিয় রুম: {toBnDigits(activeLiveUstadCount)} /{' '}
             {toBnDigits(ustadDirectory.length)}
           </span>
         </div>
@@ -377,7 +384,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {ustadDirectory.map((ustad) => {
             const room = liveRooms[ustad.id];
-            const isLive = !!room?.isLive;
+            const liveSession = liveSessions.find(session => Number(session.ustad_user_id) === Number(ustad.id) && session.status === 'live');
+            const isLive = Boolean(liveSession) || !!room?.isLive;
             const batch = students.filter((s) => s.ustadId === ustad.id);
             const activeReciter =
               isLive && room?.activeReciterStudentId
@@ -406,7 +414,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                     {isLive
                       ? `${toBnDigits(batch.length)} ছাত্র · ${
-                          activeReciter ? `পড়ছেন: ${activeReciter.nameBn}` : room?.startedAtLabel ?? 'চলছে'
+                          activeReciter ? `পড়ছেন: ${activeReciter.nameBn}` : liveSession ? 'নির্ধারিত লাইভ সেশন' : room?.startedAtLabel ?? 'চলছে'
                         }`
                       : `${toBnDigits(batch.length)} এনলিস্টেড · ${ustad.batchScheduleBn}`}
                   </div>
@@ -414,7 +422,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setObserverBatchId(ustad.id)}
+                  onClick={() => { if (liveSession && onOpenLiveSession) onOpenLiveSession(liveSession.id); else setObserverBatchId(ustad.id); }}
                   className={`w-full min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     isLive
                       ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
@@ -422,7 +430,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isLive ? 'নীরবে শুনুন' : 'এনলিস্টেড তালিকা দেখুন'}</span>
+                  <span>{isLive ? 'মাইক বন্ধ রেখে শুনুন' : 'এনলিস্টেড তালিকা দেখুন'}</span>
                 </button>
               </div>
             );
