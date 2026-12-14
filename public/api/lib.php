@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS academies (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
-  email TEXT NOT NULL UNIQUE,
+  email TEXT UNIQUE,
   phone TEXT UNIQUE,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
@@ -400,6 +400,48 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
   created_at TEXT NOT NULL
 );
 SQL);
+
+    // Safe, idempotent migration: make email optional while preserving every user ID and FK.
+    // SQLite cannot drop NOT NULL in-place, so rebuild only the users table with FK checks
+    // temporarily disabled. Child tables continue to reference the canonical "users" name.
+    $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll();
+    $emailColumn = null;
+    foreach ($userColumns as $column) {
+        if (($column['name'] ?? '') === 'email') { $emailColumn = $column; break; }
+    }
+    if ($emailColumn && (int) $emailColumn['notnull'] === 1) {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        try {
+            $pdo->beginTransaction();
+            $pdo->exec(<<<'SQL'
+CREATE TABLE users_email_optional (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
+  email TEXT UNIQUE,
+  phone TEXT UNIQUE,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('student','ustad','principal','vartex_admin')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')),
+  created_at TEXT NOT NULL,
+  approved_at TEXT,
+  approved_by INTEGER REFERENCES users(id),
+  last_login TEXT,
+  CHECK(role = 'vartex_admin' OR email IS NOT NULL OR phone IS NOT NULL)
+)
+SQL);
+            $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login)
+                SELECT id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login FROM users');
+            $pdo->exec('DROP TABLE users');
+            $pdo->exec('ALTER TABLE users_email_optional RENAME TO users');
+            $pdo->commit();
+        } catch (Throwable $migrationError) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            throw $migrationError;
+        }
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    }
 
     // Additive migrations for existing cPanel SQLite databases.
     $audioColumns = $pdo->query('PRAGMA table_info(audio_files)')->fetchAll(PDO::FETCH_COLUMN, 1);
