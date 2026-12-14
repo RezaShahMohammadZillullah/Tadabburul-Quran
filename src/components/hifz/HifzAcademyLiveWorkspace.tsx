@@ -162,7 +162,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       audioUrl: item.audio_id ? apiUrl('/audio/' + item.audio_id) : '',
       audioSourceType: item.audio_source_type === 'sample' ? 'sample' : 'recorded',
       status: statusFromApi(item.status),
-      score: item.score === null || item.score === undefined ? null : Number(item.score),
+      score: item.score === null || item.score === undefined ? null : Number(item.score) / 10,
       wordMarks: marks,
       ustadNote: item.review_note || '',
       nextSabaqBn: '',
@@ -272,7 +272,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     }).filter(mark => Number.isFinite(mark.ayahNumber) && Number.isFinite(mark.wordPosition));
     await request('/hifz/recitations/' + recitation.id, 'PATCH', {
       status: review.status === 'retry' ? 'needs_revision' : 'reviewed',
-      score: review.score, reviewNote: review.ustadNote, marks,
+      score: Math.round(review.score * 10), reviewNote: review.ustadNote, marks,
     }, csrf);
     if (review.status === 'reviewed' && review.nextRange) {
       await request('/hifz/lessons/' + recitation.lesson_id, 'PATCH', { status: 'completed' }, csrf);
@@ -358,7 +358,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     nextRange: { surahId: number; fromAyah: number; toAyah: number };
   }) => {
     await request('/hifz/live-pass', 'POST', {
-      studentUserId: Number(payload.student.id), score: payload.score, note: payload.note,
+      studentUserId: Number(payload.student.id), score: Math.round(payload.score * 10), note: payload.note,
       nextSurahId: payload.nextRange.surahId, nextFromAyah: payload.nextRange.fromAyah,
       nextToAyah: payload.nextRange.toAyah,
     }, csrf);
