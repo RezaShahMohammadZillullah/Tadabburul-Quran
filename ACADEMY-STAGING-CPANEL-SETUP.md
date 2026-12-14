@@ -27,7 +27,7 @@ The staging API must never use the Live database path. Do not copy the V2 migrat
 
 ## Upload steps
 1. In cPanel File Manager, keep the existing Live directory unchanged.
-2. Extract this ZIP into the existing `/public_html/academy-update/` folder. Allow replacement only within `academy-update`; never select the parent Live `academy` folder.
+2. Extract this ZIP into the existing `/public_html/academy/academy-update/` folder (the staging subfolder under the configured `academy.vartexengg.com` document root). Allow replacement only within `academy-update`; never select or overwrite the parent `/public_html/academy/` Live application folder.
 3. In the private directory above, create the `academy-update` subfolder and copy the existing private `config.php` into it.
 4. Ensure the copied config retains `TADABBUR_ENTERPRISE_ENABLED` set to `1`. The API overrides the staging data/audio paths itself. Keep all credentials private.
 5. Set private directory permissions so the PHP account can read the config and create the `data` and `audio` directories. Do not make the private directory web-accessible.

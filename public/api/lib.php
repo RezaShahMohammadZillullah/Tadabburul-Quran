@@ -11,9 +11,9 @@ declare(strict_types=1);
     // Staging uses its own config below the same private parent directory.
     $projectRoot = dirname(__DIR__);
     $isStaging = basename($projectRoot) === 'academy-update';
-    // Live app is one directory below public_html; nested staging is two.
-    // Resolve both to the cPanel account home, outside public_html.
-    $accountHome = dirname($projectRoot, $isStaging ? 3 : 2);
+    // Both Live and staging roots are exactly two levels below the cPanel account home:
+    // /home/<account>/public_html/academy[/academy-update].
+    $accountHome = dirname($projectRoot, 2);
     $privateRoot = $accountHome
         . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
     $privateConfig = $privateRoot
@@ -158,7 +158,7 @@ function api_data_dir(): string {
 
     $projectRoot = dirname(__DIR__);
     $isStaging = basename($projectRoot) === 'academy-update';
-    $accountHome = dirname($projectRoot, $isStaging ? 3 : 2);
+    $accountHome = dirname($projectRoot, 2);
     $privateRoot = $accountHome . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
     $outsideDocRoot = $privateRoot
         . ($isStaging ? DIRECTORY_SEPARATOR . 'academy-update' : '')
