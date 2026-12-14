@@ -402,33 +402,6 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
 );
 SQL);
 
-    // Student ID (Roll No) must be unique within each academy, not across all tenants.
-    $pdo->exec(<<<'SQL'
-CREATE TRIGGER IF NOT EXISTS trg_student_roll_unique_insert
-BEFORE INSERT ON student_profiles
-WHEN NEW.roll IS NOT NULL AND EXISTS (
-    SELECT 1 FROM student_profiles sp
-    JOIN users existing_user ON existing_user.id = sp.user_id
-    JOIN users new_user ON new_user.id = NEW.user_id
-    WHERE existing_user.academy_id = new_user.academy_id AND sp.roll = NEW.roll
-)
-BEGIN
-    SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
-END;
-CREATE TRIGGER IF NOT EXISTS trg_student_roll_unique_update
-BEFORE UPDATE OF roll ON student_profiles
-WHEN NEW.roll IS NOT NULL AND EXISTS (
-    SELECT 1 FROM student_profiles sp
-    JOIN users existing_user ON existing_user.id = sp.user_id
-    JOIN users new_user ON new_user.id = NEW.user_id
-    WHERE existing_user.academy_id = new_user.academy_id
-      AND sp.roll = NEW.roll AND sp.user_id <> NEW.user_id
-)
-BEGIN
-    SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
-END;
-SQL);
-
     // Safe, idempotent migration: make email optional while preserving every user ID and FK.
     // SQLite cannot drop NOT NULL in-place, so rebuild only the users table with FK checks
     // temporarily disabled. Child tables continue to reference the canonical "users" name.
@@ -481,6 +454,34 @@ SQL);
     // Only staff contact numbers must be unique. Student accounts may share a parent's phone.
     $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_phone_unique
         ON users(phone) WHERE role <> 'student' AND phone IS NOT NULL");
+
+    // Create roll uniqueness triggers only after the users-table rebuild is complete.
+    // Otherwise SQLite rejects the temporary period when the old users table is dropped.
+    $pdo->exec(<<<'SQL'
+CREATE TRIGGER IF NOT EXISTS trg_student_roll_unique_insert
+BEFORE INSERT ON student_profiles
+WHEN NEW.roll IS NOT NULL AND EXISTS (
+    SELECT 1 FROM student_profiles sp
+    JOIN users existing_user ON existing_user.id = sp.user_id
+    JOIN users new_user ON new_user.id = NEW.user_id
+    WHERE existing_user.academy_id = new_user.academy_id AND sp.roll = NEW.roll
+)
+BEGIN
+    SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_student_roll_unique_update
+BEFORE UPDATE OF roll ON student_profiles
+WHEN NEW.roll IS NOT NULL AND EXISTS (
+    SELECT 1 FROM student_profiles sp
+    JOIN users existing_user ON existing_user.id = sp.user_id
+    JOIN users new_user ON new_user.id = NEW.user_id
+    WHERE existing_user.academy_id = new_user.academy_id
+      AND sp.roll = NEW.roll AND sp.user_id <> NEW.user_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
+END;
+SQL);
 
     // Additive migrations for existing cPanel SQLite databases.
     $audioColumns = $pdo->query('PRAGMA table_info(audio_files)')->fetchAll(PDO::FETCH_COLUMN, 1);
