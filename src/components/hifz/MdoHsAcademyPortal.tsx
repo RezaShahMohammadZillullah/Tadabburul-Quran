@@ -356,7 +356,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const decideApproval = async (id:number, decision:'approve'|'reject') => {
     setBusy(true); setError('');
-    try { await request('/approvals/'+id+'/decision','POST',{decision,note:'Academy account review'},csrf); await refresh('vartex_admin'); setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।'); }
+    try { await request('/approvals/'+id+'/decision','POST',{decision,note:'Academy account review'},csrf); await refresh(user?.role === 'vartex_admin' ? 'vartex_admin' : 'principal'); setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।'); }
     catch(e) { setError(e instanceof Error ? e.message : 'অনুমোদন ব্যর্থ'); }
     finally { setBusy(false); }
   };
