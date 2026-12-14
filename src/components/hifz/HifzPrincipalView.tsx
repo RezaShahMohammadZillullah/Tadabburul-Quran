@@ -331,7 +331,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">ভার্টেক্স সার্ভারে বর্তমান অডিও</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            `${toBnDigits(stats.activeServerMb)} MB`
+            {`${toBnDigits(stats.activeServerMb)} MB`}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {storageSummary
