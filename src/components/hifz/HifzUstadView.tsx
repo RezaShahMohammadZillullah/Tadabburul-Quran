@@ -88,7 +88,7 @@ interface HifzUstadViewProps {
     senderNameBn: string;
     messageBn: string;
     cascadeScope?: 'cascade' | 'ustad-only';
-  }) => void;
+  }) => void | Promise<void>;
   onDismissNotification: (id: string) => void;
   onToggleRoomLive: (ustadId: string, isLive: boolean) => void;
   onMuteAllStudents: (ustadId: string) => void;
@@ -158,6 +158,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editPhone, setEditPhone] = useState('+88017');
   const [assignSavedMsg, setAssignSavedMsg] = useState<string | null>(null);
   const [remindedStudents, setRemindedStudents] = useState<Record<string, boolean>>({});
+  const [reminderErrors, setReminderErrors] = useState<Record<string, string>>({});
 
   const editingStudent = useMemo(() => {
     const pool =
@@ -995,19 +996,27 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => {
-                              onSendNotification({
-                                targetType: 'student',
-                                targetId: stu.id,
-                                senderRole: 'ustad',
-                                senderNameBn: currentUstadName,
-                                messageBn: `আজকের নির্ধারিত সবক (${formatSurahRangeBn(
-                                  stu.assignedSurahId,
-                                  stu.assignedFromAyah,
-                                  stu.assignedToAyah
-                                )}) এখনো জমা হয়নি। দ্রুত রেকর্ড করে পাঠিয়ে দিন।`,
-                              });
-                              setRemindedStudents((prev) => ({ ...prev, [stu.id]: true }));
+                            onClick={async () => {
+                              try {
+                                await onSendNotification({
+                                  targetType: 'student',
+                                  targetId: stu.id,
+                                  senderRole: 'ustad',
+                                  senderNameBn: currentUstadName,
+                                  messageBn: `আজকের নির্ধারিত সবক (${formatSurahRangeBn(
+                                    stu.assignedSurahId,
+                                    stu.assignedFromAyah,
+                                    stu.assignedToAyah
+                                  )}) এখনো জমা হয়নি। দ্রুত রেকর্ড করে পাঠিয়ে দিন।`,
+                                });
+                                setRemindedStudents((prev) => ({ ...prev, [stu.id]: true }));
+                                setReminderErrors((prev) => ({ ...prev, [stu.id]: '' }));
+                              } catch (error) {
+                                setReminderErrors((prev) => ({
+                                  ...prev,
+                                  [stu.id]: error instanceof Error ? error.message : 'তাগাদা পাঠানো যায়নি',
+                                }));
+                              }
                             }}
                             className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                           >
@@ -1016,6 +1025,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                               {reminded ? 'তাগাদা পাঠানো হয়েছে ✓' : 'অ্যাপে তাগাদা পাঠান'}
                             </span>
                           </button>
+                          {reminderErrors[stu.id] && <p className="w-full text-xs text-red-600">{reminderErrors[stu.id]}</p>}
                           <a
                             href={`https://wa.me/${stu.guardianPhone.replace(/[^0-9]/g, '')}`}
                             target="_blank"
