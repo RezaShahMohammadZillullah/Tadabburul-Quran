@@ -102,7 +102,8 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   const roomUrl = buildLiveAudioRoomUrl(
     storageConfig?.academyCode || 'DARUL-2026',
     ustad.id,
-    vpsDomain
+    vpsDomain,
+    role === 'principal'
   );
 
   const [hiddenExamMode, setHiddenExamMode] = useState(true);
