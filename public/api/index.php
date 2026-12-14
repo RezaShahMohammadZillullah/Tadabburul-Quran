@@ -515,6 +515,14 @@ try {
             api_record_login_result($db, $rateIdentifier, false);
             api_error('ACADEMY_NOT_APPROVED', 403);
         }
+        if ($user['role'] === 'student') {
+            $assignmentCheck = $db->prepare('SELECT ustad_user_id FROM student_profiles WHERE user_id = ? AND status = \'active\'');
+            $assignmentCheck->execute([(int) $user['id']]);
+            if (!(int) $assignmentCheck->fetchColumn()) {
+                api_record_login_result($db, $rateIdentifier, false);
+                api_error('STUDENT_USTAD_UNASSIGNED', 403);
+            }
+        }
         api_record_login_result($db, $rateIdentifier, true);
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
