@@ -280,8 +280,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
           senderNameBn: 'প্রিন্সিপাল',
           messageBn: notifMessage.trim(),
         });
-        const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
-        setNotifStatus(`${stu.nameBn} ও তাঁর ওস্তাদ (${uName})—উভয়ের কাছেই তাগাদা পাঠানো হয়েছে`);
+        setNotifStatus(`${stu.nameBn}—শুধু তাঁর ব্যক্তিগত Academy Inbox-এ নির্দেশনা পাঠানো হয়েছে`);
       }
       setNotifMessage('');
     } catch (error) {
