@@ -48,6 +48,7 @@ import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzStudentViewProps {
   ustads?: HifzUstad[];
+  allowSampleAudio?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -82,6 +83,7 @@ interface HifzStudentViewProps {
 
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   ustads,
+  allowSampleAudio = true,
   students,
   submissions,
   notifications,
@@ -1101,7 +1103,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                   )}
                 </div>
 
-                {!isRecording && (
+                {allowSampleAudio && !isRecording && (
                   <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-emerald-950/60">
                     <button
                       type="button"
