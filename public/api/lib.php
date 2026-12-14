@@ -31,6 +31,11 @@ declare(strict_types=1);
     $settings = require $privateConfig;
     if (!is_array($settings)) {
         error_log('Tadabbur API: private config.php must return an array.');
+        if ($isStaging) {
+            putenv('TADABBUR_ENTERPRISE_ENABLED=0');
+            $_ENV['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+            $_SERVER['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+        }
         return;
     }
 
