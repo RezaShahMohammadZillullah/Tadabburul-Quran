@@ -21,3 +21,14 @@
 - Follow-up empty-assignment UI commit: `c8a00fbb77507d810c0e1841a6f3dd8ef0254003`.
 - CI and Academy verification passed on commit `c8a00fbb77507d810c0e1841a6f3dd8ef0254003`.
 - Generated and integrity-checked staging package; SHA-256 `a260d8e5ab6bd88873cf61b0fd0c81bd11f532b8997dffbe2706d2a48dedd3d8`. No cPanel deployment performed.
+
+
+## 2026-12-14 — Demo Madrasa parity restoration and Principal controls (PR #17)
+- Restored the Principal live Hifz monitoring panel and connected Ustad batch-room status to an Academy-scoped SQLite table/API with Ustad ownership, assigned-Student visibility, Principal oversight and a 180-second heartbeat expiry.
+- Reconnected Academy identity and Principal audio-storage summary to authenticated tenant/API data, including file count, server MB and 48-hour retention.
+- Added Principal Student Register CSV export; restored visible Attendance Register and Live Class Settings while collapsing only the seven-day schedule.
+- Restored delivery feedback for Principal instructions and Ustad reminders; preserved Demo notification recipient scope for a selected Student and their Primary Ustad; added Ustad-only review requests for inspected submissions.
+- Kept the same Demo Hifz Student/Ustad/Principal view components; live-only role restrictions preserve the Principal approval workflow.
+- Invisible Jitsi observer remains deferred. Principal's visible Hifz observer joins muted by default; actual Hifz modal mute-all/per-student Jitsi moderation remains a known unimplemented integration.
+- CI and Academy verification passed on `d77a4f5bbb0ac7e577725673d5322714f2c06da8` (runs `49333119391` and `49333119396`).
+- PR #17 remains open. No cPanel deployment or live database modification performed.
