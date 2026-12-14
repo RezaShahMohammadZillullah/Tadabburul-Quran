@@ -1,7 +1,7 @@
 # Task Status — Tadabburul Quran
 
-Updated: 2026-12-12  
-Active branch: `Academy`  
+Updated: 2026-12-14  
+Active branch: `fix/principal-demo-parity-and-roster-csv` (PR #17; base `Academy`)  
 Production branch: `main` (must remain untouched)  
 MDOHS roster configuration: committed; current Academy HEAD checked 2026-12-12
 
@@ -13,9 +13,9 @@ Status definitions: PASS = verified by actual executed output; FAIL = executed a
 | main isolation | PASS | Work is confined to Academy; main not modified. |
 | MDOHS roster data | PASS | Principal Mr Aminur Rashid; 3 named Ustads; 6 named students with supplied WhatsApp numbers and Primary/Mid/Pro levels. |
 | MDOHS authenticated provisioning | BLOCKED | Registration is self-service with approval; config JSON is not imported. Need a one-time, authenticated provisioning flow that creates the named Principal/Ustads/students without embedding passwords or exposing public self-registration. |
-| Hifz UI/API integration | BLOCKED | Confirmed current HifzAcademyDemo still reads/writes localStorage and hard-coded demo users. PHP API currently exposes auth, roster, approvals, room, audit and audio upload routes, but no Sabaq/Sabqi/Amukhta lesson or recitation-submission/review endpoints. Implement API contract + endpoints before switching UI. |
-| Student/Ustad assignment | PARTIAL | Principal PATCH /students/{id} supports Ustad assignment and level; no MDOHS front-end workflow or initial roster provisioning. |
-| New Sabaq/Sabqi/Amukhta | BLOCKED | Current API has no lesson-range persistence endpoints/tables. Add tenant-scoped lesson records with per-student New Sabaq, Sabqi and Amukhta ranges, assignment history and validation. |
+| Hifz UI/API integration | IN PROGRESS | PR #12 restored the shared Demo Student/Ustad/Principal views on tenant API data. PR #17 restores Principal parity panels, server-backed Hifz batch-room status, CSV roster export, notification delivery feedback and authenticated Academy storage metrics. CI passes; manual browser acceptance remains. |
+| Student/Ustad assignment | PASS (API/CI) | Principal approval requires an approved/active Primary Ustad; assignment history is retained; live Ustad profile edits are read-only outside Principal approval. |
+| New Sabaq/Sabqi/Amukhta | PASS (API/CI) | Active lesson ranges, Student audio submissions, Ustad review, Pass/Retry and Sabaq progression are integrated through tenant-scoped API routes. |
 | Voice parser implementation | PASS | Parser and regression tests present. |
 | Voice regression tests | PASS | CI run #18 passed. |
 | npm dependency installation | PASS | CI run #18 passed npm ci. |
@@ -98,3 +98,29 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 5. Verify real Google Drive OAuth/remote archive and 48-hour cleanup on the actual hosting account.
 6. Confirm MDOHS roster and assignments from owner-approved records; do not invent names, phone numbers or data.
 7. Native Windows MSI/EXE installers remain out of scope/unverified; current packages are web/PWA/cPanel distributions.
+
+
+## 2026-12-14 — PR #17 Demo baseline parity audit
+
+- PR: https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/pull/17
+- Branch: `fix/principal-demo-parity-and-roster-csv`; base: `Academy`; head at audit: `d77a4f5bbb0ac7e577725673d5322714f2c06da8`.
+- Product rule: Demo Madrasa remains the UI and Feature Baseline. Academy is its tenant-isolated implementation, not a redesign.
+- Reused the same `HifzStudentView`, `HifzUstadView`, and `HifzPrincipalView` components. Live-only restrictions are explicit: Ustad cannot create accounts or edit Student identity/contact/assignment fields; Principal approval remains the authority.
+- Restored Principal monitoring panel and connected it to Academy-scoped `hifz_live_rooms` state. Ustad can start/stop only their own room; Principal sees active Ustads in the same Academy; Student sees only their assigned Primary Ustad's room. Ustad heartbeat expires after 180 seconds.
+- Principal dashboard uses authenticated Academy name/code and `/storage/summary` for actual active audio file count, server MB and 48-hour retention. Missing API data is not replaced with an estimate in live Academy.
+- Restored Principal Ustad supervision/instruction panel, targeted Ustad review request, Demo-compatible Student+Primary-Ustad notification scope, and API success/error feedback. Ustad reminders also report delivery failures.
+- Added UTF-8 CSV export for Principal Student Register (Roll, Student, Level, Primary Ustad, Account Status).
+- Only the seven-day Fajr/Maghrib schedule is collapsed by default. Attendance Register and Academy Live Class Settings remain visible.
+- Principal's Hifz batch-room observation is visible, not invisible: the room is the same per-Ustad Hifz room; Principal starts muted and participants can see the Principal. Invisible observer remains deferred.
+- Known limitation, not claimed as complete: Hifz modal's per-student mic-state and mute-all controls still update the Demo-style local UI state; they are not yet wired to Jitsi participant mute commands. The scheduled Jitsi room's controls are separate. A true Jitsi moderation integration needs a separate verified implementation.
+- Hifz batch-room status table is created idempotently by the API; no manual SQLite migration or database replacement is required.
+- No merge, cPanel upload or deployment has been performed.
+
+## PR #17 automated verification
+
+- Academy CI run `49333119391` — SUCCESS on `d77a4f5bbb0ac7e577725673d5322714f2c06da8`.
+- Academy development verification run `49333119396` — SUCCESS on the same commit.
+- Passed: voice regression tests; TypeScript; Standard and Enterprise builds; cPanel distribution ZIP generation and integrity/edition checks; staging PWA/API path checks; PHP syntax; API authorization/persistence smoke tests; 180-second Hifz room heartbeat expiry; 48-hour audio retention and permanent-audio safety tests.
+- Staging artifact: `academy-enterprise-cpanel-staging`, artifact ID `16779381641`, expires 2026-12-28.
+- Verified distribution artifact: `tadabbur-academy-distribution-packs`, artifact ID `16778832062`, expires 2026-12-28.
+- These artifacts are build outputs only; no hosting deployment has occurred.
