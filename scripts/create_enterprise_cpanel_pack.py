@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ENTERPRISE_DIST_DIR = ROOT / "dist-enterprise"
 PUBLIC_DOWNLOADS = ROOT / "public" / "downloads"
-PACK_NAME = "tadabburul-quran-enterprise-cpanel.zip"
+PACK_NAME = os.environ.get("TADABBUR_PACK_NAME", "tadabburul-quran-enterprise-cpanel.zip")
 
 
 def build_enterprise_bundle() -> Path:
