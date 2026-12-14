@@ -39,16 +39,34 @@ A second workflow run #2 is currently queued to generate and verify the Standard
 - Initial demonstration institution: MDOHS Madrasa.
 - Isolate Standard and Enterprise data.
 
-## Immediate remaining work
-1. Inspect result of CI run #2 and download/inspect generated ZIP artifacts.
-2. Complete API-backed frontend authentication and CRUD; current Hifz demo still has localStorage persistence and demo-role panels.
-3. Review every backend endpoint and approval transition for tenant isolation and role enforcement.
-4. Verify actual MDOHS roster and contacts from the user's supplied handover; never invent phone numbers or assignments. Preserve original demo data.
-5. Verify student admission/release, Ustad reassignment and level grading end to end.
-6. Verify Jitsi private-room authorization and WhatsApp contact integration.
-7. Test Drive backup against a real configured account and prove remote size/metadata before 48-hour cleanup; permanent Quran/Dua/Azkar audio must never be touched.
-8. Produce genuine Windows installers if required. Current Enterprise ZIP contains BAT launchers and creates desktop shortcuts; it is not a native MSI/EXE installer. Standard pack is a PWA/cPanel ZIP, not a native Windows installer.
-9. Add browser-level tests and update this handover with exact commit IDs and logs.
+## 2026-12-14 — Full Hifz role workspace restoration and tenant controls
+
+- PR #12 merged into `Academy`: https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/pull/12
+- Merge commit: `e8577bc51d5043dc8f0bacecbace48ef35870997`.
+- Follow-up Student empty-assignment message committed directly to `Academy`: `c8a00fbb77507d810c0e1841a6f3dd8ef0254003`.
+- Restored `HifzStudentView`, `HifzUstadView` and `HifzPrincipalView` in the live tenant portal using tenant-scoped API data. Live views explicitly disable Demo fixture fallback. Demo root and its original 35 students remain untouched.
+- Student practice now carries actual audio Blob upload, validates submitted range/type against the active assigned lesson, and persists Peek Count, hidden-Mushaf usage, masking percentage, duration, file size and audio source.
+- All three Hifz lesson categories (New Sabaq, Sabqi, Amukhta) are mapped from active API lessons. Review score is converted between the Demo 10-point scale and API percentage scale. Passed review advances Sabaq.
+- Student approval now requires an approved/active Primary Ustad; initial assignment history is created at approval. Null/inactive Ustad assignment is rejected, and Student login/API access is blocked when the assigned Ustad is unavailable. Reassignment history remains preserved.
+- Principal can configure tenant name, HTTPS logo URL and accent colour. Vartex identity/logo and “Powered by Vartex Engineering” footer are present. The live Principal dashboard hides the ordinary Jitsi observer grid; genuinely invisible observer remains deferred.
+- Existing approvals, contact-change workflow, Fajr/Maghrib schedule, attendance and Google Drive storage controls are retained.
+
+## Release package
+- Latest Academy CI run: `49293418525` — PASS.
+- Latest Academy verification run: `49293418557` — PASS.
+- Staging artifact ID: `16754725328`, name `academy-enterprise-cpanel-staging`, expires 2026-12-28.
+- Inner cPanel package: `academy-update-staging-cpanel-latest.zip`.
+- SHA-256: `a260d8e5ab6bd88873cf61b0fd0c81bd11f532b8997dffbe2706d2a48dedd3d8`.
+- Package is for `https://academy.vartexengg.com/academy-update/` only. No cPanel upload or deployment has been performed.
+
+## Remaining release gates
+1. Owner manually uploads the package into the existing staging folder only, following `ACADEMY-STAGING-CPANEL-SETUP.md`; keep the live application and private live database untouched.
+2. Verify staging health endpoint and isolated private database/audio paths.
+3. Run browser tests with test accounts for Student/Ustad/Principal: assignment, masking, 4-second peek, audio submission, review, Pass/Retry, notifications, lesson progression and tenant separation.
+4. Verify Jitsi class sessions and attendance on staging.
+5. Verify real Google Drive OAuth/remote archive and 48-hour cleanup on the actual hosting account.
+6. Confirm MDOHS roster and assignments from owner-approved records; do not invent names, phone numbers or data.
+7. Native Windows MSI/EXE installers remain out of scope/unverified; current packages are web/PWA/cPanel distributions.
 
 ## Safety and release gates
 - Do not deploy to cPanel or modify `main`.
