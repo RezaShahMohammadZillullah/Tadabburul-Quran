@@ -8,7 +8,7 @@ import { toLocalizedDigits } from '../utils/astronomy';
 import { getCachedVerses } from './offlineDb';
 
 const APP_BASE_PATH = import.meta.env.BASE_URL;
-const appAssetUrl = (path: string) => `${APP_BASE_PATH}${path.replace(/^\\/+/, '')}`;
+const appAssetUrl = (path: string) => `${APP_BASE_PATH}${path.startsWith('/') ? path.slice(1) : path}`;
 
 export type NotificationPermState =
   | 'granted'
