@@ -932,6 +932,19 @@ try {
             api_error('FORBIDDEN', 403);
         }
 
+        $assignedUstadId = null;
+        if ($decision === 'approve' && $request['requested_role'] === 'student') {
+            $assignedUstadId = (int) ($body['ustadUserId'] ?? 0);
+            if ($assignedUstadId <= 0) api_error('STUDENT_USTAD_REQUIRED', 422);
+            $ustadCheck = $db->prepare(
+                "SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id = u.id
+                 WHERE u.id = ? AND u.academy_id = ? AND u.role = 'ustad'
+                   AND u.status = 'approved' AND p.status = 'active'"
+            );
+            $ustadCheck->execute([$assignedUstadId, (int) $user['academy_id']]);
+            if ((int) $ustadCheck->fetchColumn() !== 1) api_error('USTAD_NOT_AVAILABLE', 422);
+        }
+
         $db->beginTransaction();
         $newStatus = $decision === 'approve' ? 'approved' : 'rejected';
         $now = api_now();
@@ -947,8 +960,22 @@ try {
             $db->prepare('UPDATE academies SET status = ?, principal_user_id = ? WHERE id = ?')
                 ->execute([$academyStatus, $principalId, (int) $request['academy_id']]);
         } elseif ($request['requested_role'] === 'student') {
-            $db->prepare('UPDATE student_profiles SET status = ?, admitted_at = ? WHERE user_id = ?')
-                ->execute([$decision === 'approve' ? 'active' : 'pending', $decision === 'approve' ? $now : null, (int) $request['user_id']]);
+            $db->prepare('UPDATE student_profiles SET status = ?, admitted_at = ?, ustad_user_id = ? WHERE user_id = ?')
+                ->execute([
+                    $decision === 'approve' ? 'active' : 'pending',
+                    $decision === 'approve' ? $now : null,
+                    $decision === 'approve' ? $assignedUstadId : null,
+                    (int) $request['user_id'],
+                ]);
+            if ($decision === 'approve') {
+                $db->prepare(
+                    'INSERT INTO student_assignments(academy_id,student_user_id,ustad_user_id,level,assigned_by,started_at)
+                     VALUES(?,?,?,?,?,?)'
+                )->execute([
+                    (int) $request['academy_id'], (int) $request['user_id'], $assignedUstadId,
+                    null, (int) $user['id'], $now,
+                ]);
+            }
         } elseif ($request['requested_role'] === 'ustad') {
             $db->prepare('UPDATE ustad_profiles SET status = ? WHERE user_id = ?')
                 ->execute([$decision === 'approve' ? 'active' : 'pending', (int) $request['user_id']]);
@@ -961,7 +988,7 @@ try {
             'registration.' . $newStatus,
             'user',
             (string) $request['user_id'],
-            ['role' => $request['requested_role'], 'approvalId' => (int) $request['id']]
+            ['role' => $request['requested_role'], 'approvalId' => (int) $request['id'], 'ustadUserId' => $assignedUstadId]
         );
         $db->commit();
         api_json_response(['ok' => true, 'approvalId' => (int) $request['id'], 'status' => $newStatus]);
@@ -1051,6 +1078,7 @@ try {
             ? ($body['ustadUserId'] === null || $body['ustadUserId'] === '' ? null : (int) $body['ustadUserId'])
             : ($student['ustad_user_id'] !== null ? (int) $student['ustad_user_id'] : null);
 
+        if ($ustadId === null) api_error('STUDENT_USTAD_REQUIRED', 422);
         if ($ustadId !== null) {
             $check = $db->prepare(
                 "SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id = u.id
