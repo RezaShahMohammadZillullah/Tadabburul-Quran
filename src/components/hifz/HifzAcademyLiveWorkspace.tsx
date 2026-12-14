@@ -410,7 +410,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       </div>
       {user.role === 'student' && (
         <HifzStudentView
-          allowSampleAudio={false} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
+          allowSampleAudio={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
           selectedStudentId={selectedStudentId} onSelectStudentId={setSelectedStudentId}
           onDismissNotification={id => { void dismissNotification(id); }}
