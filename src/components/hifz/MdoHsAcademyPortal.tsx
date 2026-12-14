@@ -131,8 +131,11 @@ const SURAH_NAMES = [
   "আন-নাস"
 ] as const;
 const ACADEMY_CODE = (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
+// The login form may select an Academy Code different from the URL's initial query.
+// Keep authenticated API requests aligned with the server-authenticated tenant.
+let ACTIVE_ACADEMY_CODE = ACADEMY_CODE;
 const API = `${import.meta.env.BASE_URL}api/router.php?route=`;
-const apiUrl = (path: string) => { const [route, query] = path.split('?'); return API + route + (query ? '&' + query : '') + '&academyCode=' + encodeURIComponent(ACADEMY_CODE); };
+const apiUrl = (path: string) => { const [route, query] = path.split('?'); return API + route + (query ? '&' + query : '') + '&academyCode=' + encodeURIComponent(ACTIVE_ACADEMY_CODE); };
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
   const response = await fetch(apiUrl(path), {
@@ -437,6 +440,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       },csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
+      // Use the Academy Code returned from the authenticated account, not a possibly stale URL query.
+      ACTIVE_ACADEMY_CODE = current.role === 'vartex_admin' ? '' : String(current.academy_code || academyCode).trim().toUpperCase();
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
     } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
     finally { setBusy(false); }
@@ -532,11 +537,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const label = (v:string) => ({new_sabaq:'নতুন সবক',sabqi:'সবকী',amukhta:'আমুখতা'} as Record<string,string>)[v] || v;
   const assignableUstads = ustads.filter(u => u.status === 'active' && u.account_status === 'approved' && Number(u.user_id ?? u.id) > 0);
   const inputClass='w-full rounded-xl border border-slate-300 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 py-2 text-sm';
-  const buttonClass='rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
-  return <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100">
+  const brandColor = user?.academy_brand_color || '#065F46';
+  const vartexLogo = `${import.meta.env.BASE_URL}vartex-icon.png`;
+  const buttonClass='rounded-xl bg-[var(--academy-brand-color)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
+  return <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100" style={{'--academy-brand-color':brandColor} as React.CSSProperties}>
     <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-emerald-900 pb-4">
-        <div className="flex items-center gap-3 min-w-0"><img src={user?.academy_logo_url || '/vartex-icon.png'} alt={user?.academy_name || 'Vartex Engineering'} className="h-12 w-12 rounded-xl object-contain bg-white p-1 border" style={{borderColor:user?.academy_brand_color || '#065F46'}}/><div className="min-w-0"><div className="text-xs font-bold tracking-wide" style={{color:user?.academy_brand_color || '#065F46'}}>TADABBURUL QURAN ACADEMY</div><h1 className="text-xl sm:text-2xl font-bold">Academy Management Portal</h1><p className="text-sm text-slate-500">{user?.academy_name || 'Institution Portal'} · {user?.academy_code || ACADEMY_CODE} · Vartex Engineering</p></div></div>
+      <header className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-emerald-100 bg-white px-4 py-4 shadow-sm dark:border-emerald-900 dark:bg-slate-900">
+        <div className="absolute inset-y-0 left-0 w-1.5 bg-[var(--academy-brand-color)]" />
+        <div className="flex items-center gap-3 min-w-0"><img src={user?.academy_logo_url || vartexLogo} alt={user?.academy_name || 'Vartex Engineering'} className="h-14 w-14 rounded-xl object-contain bg-white p-1.5 border shadow-sm" style={{borderColor:brandColor}}/><div className="min-w-0"><div className="text-xs font-extrabold tracking-[0.16em]" style={{color:brandColor}}>VARTEX ENGINEERING</div><h1 className="text-xl sm:text-2xl font-bold">Tadabburul Quran Academy</h1><p className="text-sm text-slate-500">{user?.academy_name || 'Institution Portal'} · {user?.academy_code || ACADEMY_CODE}</p></div></div>
         <div className="flex gap-2">{user && <button className="rounded-lg border px-3 py-2 text-sm" onClick={logout}>লগআউট</button>}{onClose && <button className="rounded-lg border px-3 py-2 text-sm" onClick={onClose}>মূল অ্যাপ</button>}</div>
       </header>
       {error && <div role="alert" className="rounded-xl bg-red-50 text-red-800 p-3 text-sm">{error}</div>}
@@ -551,7 +559,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           onConnectStorage={connectGoogleDrive}
         />
       )}
-      {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
+      {!user ? <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-lg dark:border-emerald-900 dark:bg-slate-900">
+        <div className="flex flex-col items-center gap-2 bg-emerald-50 px-6 py-6 text-center dark:bg-emerald-950/40">
+          <img src={vartexLogo} alt="Vartex Engineering" className="h-20 w-20 rounded-2xl border border-emerald-100 bg-white p-2 object-contain shadow-sm" />
+          <div className="text-xs font-extrabold tracking-[0.2em]" style={{color:brandColor}}>VARTEX ENGINEERING</div>
+          <h2 className="text-xl font-bold">Tadabburul Quran Academy</h2>
+          <p className="text-xs text-slate-500">Education Technology · Powered by Vartex Engineering</p>
+        </div>
+        <div className="p-6">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
           <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2>
           <label className="block text-sm">ব্যবহারকারীর ভূমিকা<select className={inputClass+' mt-1'} value={loginRole} onChange={e=>{setLoginRole(e.target.value as 'principal'|'ustad'|'student'|'vartex_admin');setLoginStudentId('');setError('');}}><option value="student">Student</option><option value="ustad">Ustad</option><option value="principal">Principal</option><option value="vartex_admin">Vartex Admin (শুধু Login)</option></select></label>
@@ -577,6 +592,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'জমা হচ্ছে…':'আবেদন জমা দিন'}</button>
           <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
         </form>}
+        </div>
       </div> : <>
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}{user.role==='student' && students[0]?.roll ? <span className="ml-2 text-sm font-medium text-slate-500">· Roll No: {students[0].roll}</span> : null}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
         {user.role==='vartex_admin'&&adminOverview&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">Vartex Global Overview</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">{[['Academies',adminOverview.academies],['Approved',adminOverview.approved_academies],['Users',adminOverview.users],['Stored Audio',adminOverview.audio_mb+' MB']].map(([k,v])=><div key={String(k)} className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><div className="text-xs text-slate-500">{k}</div><div className="text-xl font-bold">{v}</div></div>)}</div><div className="text-xs text-slate-500">Global counts only. Tenant records remain isolated; no student recitation content is exposed in this summary.</div></section>}
@@ -655,7 +671,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
         {user.role==='principal'&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">Student Register & Ustad Assignment</h2>{students.length===0?<p className="text-sm text-slate-500">কোনো শিক্ষার্থী নেই।</p>:students.map(s=><form key={s.user_id??s.id} onSubmit={e=>saveStudentRoster(e,s)} className="grid sm:grid-cols-[1fr_110px_130px_150px_auto] gap-2 items-center border-b last:border-0 pb-2"><div className="text-sm font-medium">{s.display_name}</div><input className={inputClass} name="roll" aria-label="Student Roll" defaultValue={s.roll||''} placeholder="Roll No"/><select className={inputClass} name="level" defaultValue={s.level||''}><option value="">Level</option><option value="primary">Primary</option><option value="mid">Mid</option><option value="pro">Advanced</option></select><select className={inputClass} name="ustadUserId" required defaultValue={s.ustad_user_id||''}><option value="">Ustad নির্বাচন</option>{assignableUstads.map(u=><option key={u.user_id??u.id} value={u.user_id??u.id}>{u.display_name}</option>)}</select><button className={buttonClass} disabled={busy}>Save</button></form>)}</section>}
         {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4"><h2 className="font-bold mb-2">একাডেমির Ustad তালিকা</h2>{ustads.map(u=><div key={u.user_id ?? u.id} className="py-1 text-sm">{u.display_name}</div>)}</section>}
       </>}
-      <footer className="border-t border-slate-200 dark:border-emerald-900 pt-3 text-center text-xs text-slate-500">Powered by <strong className="text-emerald-700 dark:text-emerald-400">Vartex Engineering</strong></footer>
+      <footer className="border-t border-slate-200 dark:border-emerald-900 pt-3 text-center text-xs text-slate-500"><span className="font-extrabold tracking-wider" style={{color:brandColor}}>VARTEX ENGINEERING</span><span className="mx-2">·</span>Powered by Vartex Engineering</footer>
     </div>
     {activeRoom&&<LiveJitsiRoom roomUrl={activeRoom.roomUrl} role={user?.role||'student'} onClose={()=>setActiveRoom(null)} onJoined={()=>{if(user?.role==='student'){const s=liveSessions.find(x=>x.id===activeRoom.sessionId);if(s)reportAttendance(s,'jitsi-checkin');}}} onLeft={()=>{if(user?.role==='student'){const s=liveSessions.find(x=>x.id===activeRoom.sessionId);if(s)reportJitsiLeave(s);}}}/>}
   </div>;
