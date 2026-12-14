@@ -102,3 +102,13 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - `HifzUstadView` calls it after natural audio end only if cumulative played ranges cover at least 90% of duration; partial playback or seeking to the end is not enough.
 - Ustad list shows `শোনা হয়েছে · মূল্যায়ন বাকি`; pending listen count excludes already-listened submissions. Review outcomes remain `reviewed` / `needs_revision`.
 - Smoke tests were extended. CI was not triggered/available for the latest commits; do not claim tests passed. Next: verify CI/PHP syntax/TypeScript/API smoke, then user manually updates staging and confirms real audio end-to-end. Never deploy or merge without explicit approval.
+
+
+## 2026-12-15 — Central Student Credentials Management
+- PR #17 branch now includes `src/components/hifz/StudentCredentialsManager.tsx`, imported by `MdoHsAcademyPortal.tsx`.
+- Vartex Admin sees a cross-Academy Student credentials list; Principal sees only their own Academy.
+- CSV contains Academy, Student ID/Roll, Student Name, login email/mobile, statuses, level and last login. Passwords and hashes are deliberately excluded.
+- Authorized staff can individually reset a Student password. API returns a random 12-character temporary password once; audit logs only the actor, Student, Academy and reset policy, never the plaintext.
+- Student must use temporary password then change it before normal API access. Admin min length 8; other roles min length 6.
+- Existing passwords are not altered until an authorized reset. No bulk reset/export of temporary passwords.
+- Automated CI/API smoke results are pending; staging browser tests still required. No PR merge or cPanel deployment authorized.
