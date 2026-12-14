@@ -110,3 +110,12 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Ustad queue labels pending submissions as `শোনার বাকি` or `শোনা হয়েছে · মূল্যায়ন বাকি`; review outcomes remain unchanged.
 - PHP smoke test now checks Student denial, assigned Ustad success, timestamp persistence and idempotency.
 - No GitHub Actions run was available for the new head at the time of this report. PHP syntax, TypeScript build, smoke test execution and real staging playback remain NOT VERIFIED. No cPanel changes or deployment performed.
+
+
+## 2026-12-15 — Student Credentials Management (PR #17)
+- Implemented Principal-only-own-Academy and Vartex Admin cross-Academy Student Credentials APIs.
+- Implemented a credentials table and CSV export with formula-injection protection; password hashes are excluded from query fields.
+- Implemented audited per-Student temporary-password reset and forced change on next login.
+- Added additive SQLite migration for `users.must_change_password`.
+- API smoke tests added for directory authorization, Principal and Vartex Admin reset, temporary login, blocked normal API access before password change, and restored access after password change.
+- Results are pending GitHub Actions; do not mark tests passed until workflows finish.
