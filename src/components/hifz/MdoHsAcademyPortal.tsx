@@ -131,8 +131,11 @@ const SURAH_NAMES = [
   "আন-নাস"
 ] as const;
 const ACADEMY_CODE = (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
+// The login form may select an Academy Code different from the URL's initial query.
+// Keep authenticated API requests aligned with the server-authenticated tenant.
+let ACTIVE_ACADEMY_CODE = ACADEMY_CODE;
 const API = `${import.meta.env.BASE_URL}api/router.php?route=`;
-const apiUrl = (path: string) => { const [route, query] = path.split('?'); return API + route + (query ? '&' + query : '') + '&academyCode=' + encodeURIComponent(ACADEMY_CODE); };
+const apiUrl = (path: string) => { const [route, query] = path.split('?'); return API + route + (query ? '&' + query : '') + '&academyCode=' + encodeURIComponent(ACTIVE_ACADEMY_CODE); };
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
   const response = await fetch(apiUrl(path), {
@@ -437,6 +440,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       },csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
+      // Use the Academy Code returned from the authenticated account, not a possibly stale URL query.
+      ACTIVE_ACADEMY_CODE = current.role === 'vartex_admin' ? '' : String(current.academy_code || academyCode).trim().toUpperCase();
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
     } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
     finally { setBusy(false); }
