@@ -219,6 +219,22 @@ CREATE TABLE IF NOT EXISTS approval_requests (
   decision_note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_approval_pending ON approval_requests(academy_id, status, requested_at);
+CREATE TABLE IF NOT EXISTS contact_change_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  submitted_by INTEGER NOT NULL REFERENCES users(id),
+  applicant_type TEXT NOT NULL CHECK(applicant_type IN ('student','guardian','ustad')),
+  applicant_name TEXT,
+  requested_email TEXT,
+  requested_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  requested_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by INTEGER REFERENCES users(id),
+  decision_note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_contact_change_pending ON contact_change_requests(academy_id,status,requested_at);
 CREATE TABLE IF NOT EXISTS student_assignments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
