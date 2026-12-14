@@ -461,7 +461,8 @@ try {
             }
             // Student accounts must always be identified by their academy-assigned Student ID (Roll No)
             // plus their own registered email or shared guardian mobile number.
-            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status,
+                                  a.brand_color AS academy_brand_color, a.logo_url AS academy_logo_url
                           FROM student_profiles sp
                           JOIN users u ON u.id = sp.user_id
                           LEFT JOIN academies a ON a.id = u.academy_id
