@@ -469,6 +469,23 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     }));
   };
 
+  const openSubmissionInUstad = async (submissionId: string) => {
+    const submission = hifzSubmissions.find(item => item.id === submissionId);
+    if (!submission) throw new Error('জমাটি আর পাওয়া যাচ্ছে না; তালিকা Refresh করুন।');
+    const student = hifzStudents.find(item => item.id === submission.studentId);
+    if (!student?.ustadId) throw new Error('এই শিক্ষার্থীর সক্রিয় Primary Ustad নির্ধারিত নেই।');
+    const ustad = ustadDirectory.find(item => item.id === student.ustadId);
+    if (!ustad) throw new Error('দায়িত্বপ্রাপ্ত Ustad-এর account পাওয়া যায়নি।');
+    await sendNotification({
+      targetType: 'ustad',
+      targetId: ustad.id,
+      senderRole: 'principal',
+      senderNameBn: 'প্রিন্সিপাল',
+      messageBn: `প্রিন্সিপাল এই জমাটি পর্যালোচনার অনুরোধ পাঠিয়েছেন: ${student.nameBn} — ${formatSurahRangeBn(submission.surahId, submission.fromAyah, submission.toAyah)}। জমার ID: ${submission.id}`,
+      cascadeScope: 'ustad-only',
+    });
+  };
+
   const completeLivePass = async (payload: {
     student: HifzStudent; score: number; note: string;
     nextRange: { surahId: number; fromAyah: number; toAyah: number };
@@ -525,7 +542,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
           storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap} storageSummary={storageSummary}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
-          onOpenSubmissionInUstad={setSelectedSubmissionId}
+          onOpenSubmissionInUstad={openSubmissionInUstad} openSubmissionActionLabel="ওস্তাদকে রিভিউ অনুরোধ পাঠান"
           onSendNotification={sendNotification}
           onSetStudentMicState={setStudentMicState}
         />
