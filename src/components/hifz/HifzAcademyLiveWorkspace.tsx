@@ -312,8 +312,9 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     let audioId = '';
     if (payload.audioBlob && payload.audioSourceType === 'recorded') {
       const form = new FormData();
-      const extension = payload.audioBlob.type.includes('ogg') ? 'ogg' :
-        payload.audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
+      const recordedMime = payload.audioBlob.type.toLowerCase();
+      const extension = recordedMime.includes('ogg') ? 'ogg' :
+        recordedMime.includes('mp4') ? 'm4a' : 'webm';
       form.append('audio', payload.audioBlob, 'hifz-recitation.' + extension);
       const response = await fetch(apiUrl('/audio'), {
         method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf }, body: form,
