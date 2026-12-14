@@ -80,3 +80,14 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Jitsi room audio join/leave and visible Principal muted observation with real test accounts.
 - Hifz modal mute-all/per-student controls are still Demo-style local UI state; real Jitsi participant moderation is not verified or claimed.
 - Real Google Drive OAuth/remote archive and 48-hour cleanup on the actual hosting account.
+
+
+## Independently inspected staging ZIP
+
+- Downloaded CI artifact `16779381641` and extracted inner file `academy-update-staging-cpanel.zip`.
+- Copied and verified as `academy-update-staging-cpanel-pr17.zip`.
+- SHA-256: `26962879ec0c8c0cdd28f91d4417b81569c6df2b7ede4a07d0561d34c9b83094`.
+- ZIP integrity test: PASS; 1,185 entries; 19,025,073 bytes.
+- Confirmed root paths, `/academy-update/` asset/API base paths, `hifz_live_rooms` schema and routes, and Vartex icon.
+- Confirmed no `academy.sqlite`, `config.php`, private directory or audio-storage directory is included.
+- The ZIP is a staging package only. Existing private config/database/storage must be preserved if the owner deploys it manually.
