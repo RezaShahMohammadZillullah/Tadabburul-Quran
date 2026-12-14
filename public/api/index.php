@@ -730,8 +730,11 @@ try {
         $user = api_current_user($db);
         api_require_role($user, ['student', 'ustad']);
         $body = api_request_json();
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
-        $phone = api_normalize_phone(isset($body['phone']) ? (string) $body['phone'] : null);
+        $requestedEmail = strtolower(trim((string) ($body['email'] ?? '')));
+        $requestedPhone = api_normalize_phone(isset($body['phone']) ? (string) $body['phone'] : null);
+        // Empty inputs retain the existing contact; removal is not allowed through this workflow.
+        $email = $requestedEmail !== '' ? $requestedEmail : ($user['email'] ?: null);
+        $phone = $requestedPhone !== null ? $requestedPhone : ($user['phone'] ?: null);
         $applicantType = (string) ($body['applicantType'] ?? ($user['role'] === 'student' ? 'student' : 'ustad'));
         $applicantName = trim((string) ($body['applicantName'] ?? ''));
         if (!in_array($applicantType, ['student','guardian','ustad'], true) ||
@@ -741,11 +744,9 @@ try {
         }
         if ($applicantType === 'guardian' && $applicantName === '') api_error('GUARDIAN_NAME_REQUIRED', 422);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
-        if ($email === '') $email = null;
-        if ($phone === '') $phone = null;
+        if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
         if ($email === null && $phone === null) api_error('CONTACT_REQUIRED', 422);
-        if ($email === null && empty($user['phone']) && $phone === null) api_error('AT_LEAST_ONE_CONTACT_REQUIRED', 422);
-        if ($phone === null && empty($user['email']) && $email === null) api_error('AT_LEAST_ONE_CONTACT_REQUIRED', 422);
+        if ($email === ($user['email'] ?: null) && $phone === ($user['phone'] ?: null)) api_error('CONTACT_UNCHANGED', 422);
         if ($email !== null) {
             $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
             $check->execute([$email, (int) $user['id']]);
