@@ -412,7 +412,9 @@ SQL);
     }
     $phoneHasUniqueConstraint = false;
     foreach ($pdo->query('PRAGMA index_list(users)')->fetchAll() as $index) {
-        if ((int) ($index['unique'] ?? 0) !== 1) continue;
+        // Ignore partial unique indexes such as the new non-student phone index.
+        // Only a legacy table-level UNIQUE(phone) constraint requires a table rebuild.
+        if ((int) ($index['unique'] ?? 0) !== 1 || (int) ($index['partial'] ?? 0) === 1) continue;
         $indexName = str_replace('"', '""', (string) $index['name']);
         $indexedColumns = $pdo->query('PRAGMA index_info("' . $indexName . '")')->fetchAll(PDO::FETCH_COLUMN, 2);
         if ($indexedColumns === ['phone']) { $phoneHasUniqueConstraint = true; break; }
