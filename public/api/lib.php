@@ -553,6 +553,23 @@ SQL);
         $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_live_event_provider_id ON live_attendance_events(provider_event_id)');
     }
 
+    // Hifz practice telemetry: additively preserve masking and peek behaviour per recitation.
+    // Existing recitations remain valid and receive safe defaults.
+    $recitationColumns = $pdo->query('PRAGMA table_info(hifz_recitations)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    $recitationAdditions = [
+        'peek_count' => 'INTEGER NOT NULL DEFAULT 0',
+        'hidden_mushaf_used' => 'INTEGER NOT NULL DEFAULT 0',
+        'hide_percent_used' => 'INTEGER NOT NULL DEFAULT 0',
+        'duration_sec' => 'INTEGER NOT NULL DEFAULT 0',
+        'file_size_kb' => 'INTEGER NOT NULL DEFAULT 0',
+        'audio_source_type' => "TEXT NOT NULL DEFAULT 'recorded'",
+    ];
+    foreach ($recitationAdditions as $column => $definition) {
+        if (!in_array($column, $recitationColumns, true)) {
+            $pdo->exec('ALTER TABLE hifz_recitations ADD COLUMN ' . $column . ' ' . $definition);
+        }
+    }
+
     $seed = $pdo->prepare(
         'INSERT OR IGNORE INTO academies(name, code, status, room_slug, created_at) VALUES(?,?,?,?,?)'
     );
