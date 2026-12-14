@@ -68,6 +68,7 @@ interface HifzUstadViewProps {
   onChangeActiveUstadId: (id: string) => void;
   selectedSubmissionId: string;
   onSelectSubmissionId: (id: string) => void;
+  onMarkListened?: (subId: string) => void | Promise<void>;
   onSaveReview: (
     subId: string,
     review: {
@@ -122,6 +123,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   selectedSubmissionId,
   onSelectSubmissionId,
   onSaveReview,
+  onMarkListened,
   onUpdateStudent,
   onAddStudent,
   onSendNotification,
@@ -280,6 +282,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const listenedSubmissionIdRef = useRef('');
 
   useEffect(() => {
     if (!activeSub) return;
@@ -358,7 +361,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const pendingCount = useMemo(
     () =>
       submissions.filter((sub) => {
-        if (sub.status !== 'pending') return false;
+        if (sub.status !== 'pending' || sub.listenedAt) return false;
         if (activeUstadId === 'all') return true;
         return students.find((s) => s.id === sub.studentId)?.ustadId === activeUstadId;
       }).length,
@@ -1069,12 +1072,15 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                               : sub.studentId}
                           </span>
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap shrink-0">
-                            {sub.status === 'pending' ? (
+                            {sub.status === 'pending' && sub.listenedAt ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
+                                <span className="text-sky-700 dark:text-sky-300">শোনা হয়েছে · মূল্যায়ন বাকি</span>
+                              </>
+                            ) : sub.status === 'pending' ? (
                               <>
                                 <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                <span className="text-amber-700 dark:text-amber-300">
-                                  শোনার বাকি
-                                </span>
+                                <span className="text-amber-700 dark:text-amber-300">শোনার বাকি</span>
                               </>
                             ) : sub.status === 'retry' ? (
                               <>
@@ -1211,7 +1217,13 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   <audio
                     ref={audioRef}
                     src={activeSub.audioUrl}
-                    onEnded={() => setIsPlaying(false)}
+                    onEnded={() => {
+                      setIsPlaying(false);
+                      if (activeSub && !activeSub.listenedAt && listenedSubmissionIdRef.current !== activeSub.id) {
+                        listenedSubmissionIdRef.current = activeSub.id;
+                        void onMarkListened?.(activeSub.id);
+                      }
+                    }}
                     onPause={() => setIsPlaying(false)}
                     onPlay={() => setIsPlaying(true)}
                   />
