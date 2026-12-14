@@ -19,6 +19,12 @@ declare(strict_types=1);
         . DIRECTORY_SEPARATOR . 'config.php';
 
     if (!is_file($privateConfig) || !is_readable($privateConfig)) {
+        if ($isStaging) {
+            // Fail closed: never inherit the Live API enable flag or database path.
+            putenv('TADABBUR_ENTERPRISE_ENABLED=0');
+            $_ENV['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+            $_SERVER['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+        }
         return;
     }
 
@@ -26,6 +32,12 @@ declare(strict_types=1);
     if (!is_array($settings)) {
         error_log('Tadabbur API: private config.php must return an array.');
         return;
+    }
+
+    if ($isStaging) {
+        // Staging always gets isolated storage, even if the host defines Live env vars.
+        $settings['TADABBUR_DATA_DIR'] = $privateRoot . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'data';
+        $settings['TADABBUR_AUDIO_DIR'] = $privateRoot . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'audio';
     }
 
     $allowed = [
@@ -51,7 +63,7 @@ declare(strict_types=1);
         if (!array_key_exists($name, $settings) || !is_string($settings[$name])) {
             continue;
         }
-        if (getenv($name) === false) {
+        if ($isStaging || getenv($name) === false) {
             putenv($name . '=' . $settings[$name]);
             $_ENV[$name] = $settings[$name];
             $_SERVER[$name] = $settings[$name];
