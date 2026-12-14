@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
   email TEXT UNIQUE,
-  phone TEXT UNIQUE,
+  phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('student','ustad','principal','vartex_admin')),
@@ -410,7 +410,14 @@ SQL);
     foreach ($userColumns as $column) {
         if (($column['name'] ?? '') === 'email') { $emailColumn = $column; break; }
     }
-    if ($emailColumn && (int) $emailColumn['notnull'] === 1) {
+    $phoneHasUniqueConstraint = false;
+    foreach ($pdo->query('PRAGMA index_list(users)')->fetchAll() as $index) {
+        if ((int) ($index['unique'] ?? 0) !== 1) continue;
+        $indexName = str_replace('"', '""', (string) $index['name']);
+        $indexedColumns = $pdo->query('PRAGMA index_info("' . $indexName . '")')->fetchAll(PDO::FETCH_COLUMN, 2);
+        if ($indexedColumns === ['phone']) { $phoneHasUniqueConstraint = true; break; }
+    }
+    if (($emailColumn && (int) $emailColumn['notnull'] === 1) || $phoneHasUniqueConstraint) {
         $pdo->exec('PRAGMA foreign_keys = OFF');
         try {
             $pdo->beginTransaction();
@@ -419,7 +426,7 @@ CREATE TABLE users_email_optional (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
   email TEXT UNIQUE,
-  phone TEXT UNIQUE,
+  phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('student','ustad','principal','vartex_admin')),
@@ -443,6 +450,10 @@ SQL);
         }
         $pdo->exec('PRAGMA foreign_keys = ON');
     }
+
+    // Only staff contact numbers must be unique. Student accounts may share a parent's phone.
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_phone_unique
+        ON users(phone) WHERE role <> 'student' AND phone IS NOT NULL");
 
     // Additive migrations for existing cPanel SQLite databases.
     $audioColumns = $pdo->query('PRAGMA table_info(audio_files)')->fetchAll(PDO::FETCH_COLUMN, 1);
