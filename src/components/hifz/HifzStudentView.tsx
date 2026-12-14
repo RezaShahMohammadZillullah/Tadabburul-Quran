@@ -70,7 +70,8 @@ interface HifzStudentViewProps {
     hidePercentUsed: HifzHidePercent;
     audioUrl: string;
     audioSourceType: 'recorded' | 'sample';
-  }) => void;
+    audioBlob?: Blob;
+  }) => void | Promise<void>;
   onSetStudentMicState: (
     ustadId: string,
     studentId: string,
@@ -162,6 +163,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   const [recordingSec, setRecordingSec] = useState(0);
   const [micLevel, setMicLevel] = useState(12);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
   const [audioSourceType, setAudioSourceType] = useState<'recorded' | 'sample'>('recorded');
   const [recordedDurationSec, setRecordedDurationSec] = useState(0);
   const [micMessage, setMicMessage] = useState<string | null>(null);
@@ -298,6 +300,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         const blob = new Blob(chunksRef.current, { type: mimeType || 'audio/webm' });
         const url = URL.createObjectURL(blob);
         setRecordedAudioUrl(url);
+        setRecordedAudioBlob(blob);
         setAudioSourceType('recorded');
         setRecordedDurationSec(elapsed);
         cleanupRecorderResources();
@@ -385,6 +388,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     if (!file) return;
     const url = URL.createObjectURL(file);
     setRecordedAudioUrl(url);
+    setRecordedAudioBlob(file);
     setAudioSourceType('recorded');
     setRecordedDurationSec(65);
     setIframeMicBlocked(false);
@@ -400,6 +404,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     if (hidePercent === 0) setHidePercent(100);
     setPeekTimer(0);
     setRecordedAudioUrl(getSampleAyahAudioUrl(surahId, fromAyah));
+    setRecordedAudioBlob(null);
     setAudioSourceType('sample');
     setRecordedDurationSec(78);
     setMicMessage(
@@ -412,29 +417,36 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     [recordedDurationSec]
   );
 
-  const handleSubmitToUstad = () => {
+  const handleSubmitToUstad = async () => {
     if (!recordedAudioUrl) return;
-    onSubmitRecitation({
-      studentId: currentStudent.id,
-      surahId,
-      fromAyah,
-      toAyah,
-      lessonType,
-      durationSec: recordedDurationSec || 60,
-      fileSizeKb: estimatedSizeKb,
-      peekCount,
-      hiddenMushafUsed: hiddenMode || peekCount > 0,
-      hidePercentUsed: hidePercent,
-      audioUrl: recordedAudioUrl,
-      audioSourceType,
-    });
-    setSubmittedNoticeKey(`${currentStudent.id}-${Date.now()}`);
-    setRecordedAudioUrl(null);
-    setRecordedDurationSec(0);
-    setRecordingSec(0);
-    setPeekCount(0);
-    setRevealedWordKeys({});
     setMicMessage(null);
+    try {
+      await onSubmitRecitation({
+        studentId: currentStudent.id,
+        surahId,
+        fromAyah,
+        toAyah,
+        lessonType,
+        durationSec: recordedDurationSec || 60,
+        fileSizeKb: recordedAudioBlob ? Math.max(1, Math.round(recordedAudioBlob.size / 1024)) : estimatedSizeKb,
+        peekCount,
+        hiddenMushafUsed: hiddenMode || peekCount > 0,
+        hidePercentUsed: hidePercent,
+        audioUrl: recordedAudioUrl,
+        audioSourceType,
+        audioBlob: recordedAudioBlob ?? undefined,
+      });
+      setSubmittedNoticeKey(`${currentStudent.id}-${Date.now()}`);
+      setRecordedAudioUrl(null);
+      setRecordedAudioBlob(null);
+      setRecordedDurationSec(0);
+      setRecordingSec(0);
+      setPeekCount(0);
+      setRevealedWordKeys({});
+      setMicMessage(null);
+    } catch (error) {
+      setMicMessage(error instanceof Error ? error.message : 'পাঠ জমা দেওয়া যায়নি। আবার চেষ্টা করুন।');
+    }
   };
 
   const studentSubmissions = useMemo(
