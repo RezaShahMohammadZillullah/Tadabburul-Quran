@@ -1,6 +1,14 @@
 /* Service Worker extension for Daily Ayah Notifications (PWA & Desktop) */
 
 const SW_CACHE_NAME = 'noor-daily-ayah-cfg-v1';
+const APP_SCOPE_URL = new URL(self.registration.scope);
+const APP_BASE_PATH = APP_SCOPE_URL.pathname.endsWith('/') ? APP_SCOPE_URL.pathname : `${APP_SCOPE_URL.pathname}/`;
+const appScopedUrl = (path) => {
+  const value = String(path);
+  if (value.startsWith('http://') || value.startsWith('https://')) return value;
+  const relativePath = value.startsWith('/') ? value.slice(1) : value;
+  return new URL(`${APP_BASE_PATH}${relativePath}`, APP_SCOPE_URL.origin).href;
+};
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -10,8 +18,8 @@ self.addEventListener('notificationclick', (event) => {
   const targetUrl =
     data.url ||
     (openTab === 'hifz'
-      ? '/?openTab=hifz'
-      : `/?dailyAyah=${encodeURIComponent(verseKey)}&openTafsir=1`);
+      ? appScopedUrl('?openTab=hifz')
+      : appScopedUrl(`?dailyAyah=${encodeURIComponent(verseKey)}&openTafsir=1`));
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
@@ -46,7 +54,7 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       caches.open(SW_CACHE_NAME).then((cache) =>
         cache.put(
-          '/daily-ayah-snapshot.json',
+          appScopedUrl('daily-ayah-snapshot.json'),
           new Response(JSON.stringify(msg.payload), {
             headers: { 'Content-Type': 'application/json' },
           })
@@ -62,7 +70,7 @@ self.addEventListener('periodicsync', (event) => {
     (async () => {
       try {
         const cache = await caches.open(SW_CACHE_NAME);
-        const res = await cache.match('/daily-ayah-snapshot.json');
+        const res = await cache.match(appScopedUrl('daily-ayah-snapshot.json'));
         if (!res) return;
         const snapshot = await res.json();
         if (!snapshot || !snapshot.enabled || !Array.isArray(snapshot.ayahs) || snapshot.ayahs.length === 0) {
@@ -92,8 +100,8 @@ self.addEventListener('periodicsync', (event) => {
 
         await self.registration.showNotification(title, {
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          icon: appScopedUrl('pwa-192x192.png'),
+          badge: appScopedUrl('pwa-192x192.png'),
           tag: 'noor-daily-ayah',
           renotify: true,
           data: {
@@ -101,14 +109,14 @@ self.addEventListener('periodicsync', (event) => {
             verseNumber: ayah.verseNumber,
             verseKey: ayah.verseKey,
             openTafsir: true,
-            url: `/?dailyAyah=${encodeURIComponent(ayah.verseKey)}&openTafsir=1`,
+            url: appScopedUrl(`?dailyAyah=${encodeURIComponent(ayah.verseKey)}&openTafsir=1`),
           },
         });
 
         snapshot.lastSentDate = todayStamp;
         snapshot.lastSentVerseKey = ayah.verseKey;
         await cache.put(
-          '/daily-ayah-snapshot.json',
+          appScopedUrl('daily-ayah-snapshot.json'),
           new Response(JSON.stringify(snapshot), {
             headers: { 'Content-Type': 'application/json' },
           })
@@ -132,12 +140,12 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'Tadabburul Quran Academy';
   const options = {
     body: payload.body || 'আপনার জন্য নতুন একাডেমি নোটিশ এসেছে।',
-    icon: '/pwa-192x192.png',
-    badge: '/pwa-192x192.png',
+    icon: appScopedUrl('pwa-192x192.png'),
+    badge: appScopedUrl('pwa-192x192.png'),
     tag: payload.notificationId ? 'academy-notice-' + payload.notificationId : 'academy-notice',
     renotify: true,
     data: {
-      url: payload.url || '/?openTab=hifz',
+      url: appScopedUrl(payload.url || '?openTab=hifz'),
       openTab: 'hifz',
       notificationId: payload.notificationId || null,
     },
