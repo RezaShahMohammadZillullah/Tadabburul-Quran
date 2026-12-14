@@ -447,7 +447,7 @@ let quranMapPromise: Promise<Record<string, QuranVerseEntry>> | null = null;
 export async function loadFullQuranMap(): Promise<Record<string, QuranVerseEntry>> {
   if (cachedQuranMap) return cachedQuranMap;
   if (!quranMapPromise) {
-    quranMapPromise = fetch('/data/quran-search-index.json')
+    quranMapPromise = fetch(`${import.meta.env.BASE_URL}data/quran-search-index.json`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
