@@ -1697,7 +1697,7 @@ try {
         $user = api_current_user($db);
         api_require_role($user, ['principal', 'ustad', 'student']);
         $academyId = (int) $user['academy_id'];
-        $staleBefore = gmdate('Y-m-d\\TH:i:s\\Z', time() - 90);
+        $staleBefore = gmdate('Y-m-d\\TH:i:s\\Z', time() - 180);
         $db->prepare(
             'UPDATE hifz_live_rooms SET is_live=0, updated_at=?
              WHERE academy_id=? AND is_live=1 AND (last_heartbeat IS NULL OR last_heartbeat < ?)'
@@ -1744,6 +1744,13 @@ try {
         api_require_role($user, ['ustad']);
         $ustadId = (int) $segments[2];
         if ($ustadId !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        $activeUstad = $db->prepare(
+            "SELECT COUNT(*) FROM users u JOIN ustad_profiles up ON up.user_id=u.id
+             WHERE u.id=? AND u.academy_id=? AND u.role='ustad'
+               AND u.status='approved' AND up.status='active'"
+        );
+        $activeUstad->execute([$ustadId,(int) $user['academy_id']]);
+        if ((int) $activeUstad->fetchColumn() !== 1) api_error('USTAD_NOT_ACTIVE', 403);
         $now = api_now();
         $stmt = $db->prepare(
             'UPDATE hifz_live_rooms SET last_heartbeat=?, updated_at=?
@@ -1760,6 +1767,13 @@ try {
         api_require_role($user, ['ustad']);
         $ustadId = (int) $segments[2];
         if ($ustadId !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        $activeUstad = $db->prepare(
+            "SELECT COUNT(*) FROM users u JOIN ustad_profiles up ON up.user_id=u.id
+             WHERE u.id=? AND u.academy_id=? AND u.role='ustad'
+               AND u.status='approved' AND up.status='active'"
+        );
+        $activeUstad->execute([$ustadId,(int) $user['academy_id']]);
+        if ((int) $activeUstad->fetchColumn() !== 1) api_error('USTAD_NOT_ACTIVE', 403);
         $body = api_request_json();
         if (!array_key_exists('isLive', $body) || !is_bool($body['isLive'])) {
             api_error('INVALID_LIVE_ROOM_STATE', 422);
