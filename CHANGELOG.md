@@ -47,3 +47,10 @@
 - Added individual, auditable password reset for Vartex Admin and Principal. The random temporary password is shown once; the Student must change it on next login.
 - Added additive SQLite migration; existing student records and password hashes are preserved unless explicitly reset.
 - Added API smoke coverage for both administrative roles, one-time temporary login, forced password change and restored access.
+
+
+## 2026-12-15 — On-demand Live Audio Classes
+- Principal and Ustad can start additional live audio classes at any time, without changing preset Fajr/Maghrib timetable.
+- Principal may assign an active Ustad; Ustad-created classes are automatically assigned to their creator.
+- Students see new sessions immediately and use the existing join and attendance workflow.
+- Added additive SQLite migration preserving existing scheduled classes, attendance and linked recordings while allowing multiple ad-hoc sessions.
