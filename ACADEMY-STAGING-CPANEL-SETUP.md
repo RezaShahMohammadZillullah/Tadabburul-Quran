@@ -1,7 +1,7 @@
 # Tadabburul Quran Academy — Nested Staging Deployment
 
 This package is built specifically for the staging application at:
-`https://academy.vartexengg.com/academy-update/`
+`https://academy.vartexengg.com/academy/academy-update/`
 
 It is not the Live application package. Do not extract it into `/public_html/academy/` or overwrite Live files.
 
@@ -33,8 +33,8 @@ The staging API must never use the Live database path. Do not copy the V2 migrat
 5. Set private directory permissions so the PHP account can read the config and create the `data` and `audio` directories. Do not make the private directory web-accessible.
 
 ## Verification before use
-1. Open `https://academy.vartexengg.com/academy-update/` and confirm the page loads.
-2. Open `https://academy.vartexengg.com/academy-update/api/router.php?route=health` and verify the Enterprise API responds.
+1. Open `https://academy.vartexengg.com/academy/academy-update/` and confirm the page loads.
+2. Open `https://academy.vartexengg.com/academy/academy-update/api/router.php?route=health` and verify the Enterprise API responds.
 3. Confirm the staging database appears only at `tadabbur-enterprise-private/academy-update/data/academy.sqlite`.
 4. Confirm the Live database timestamp and size remain unchanged.
 5. Test login, student/guardian application, Principal approval, contact changes, and tenant isolation using test accounts only.
