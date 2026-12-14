@@ -373,6 +373,18 @@ RECITATION_TELEMETRY="$(printf '%s' "$LAST_BODY" | php -r '
   echo implode("|",[(int)($r["peek_count"]??-1),(int)($r["hidden_mushaf_used"]??-1),(int)($r["hide_percent_used"]??-1),(int)($r["duration_sec"]??-1),(int)($r["file_size_kb"]??-1),($r["audio_source_type"]??"")]);
 ')"
 [[ "$RECITATION_TELEMETRY" == "3|1|50|74|164|recorded" ]] || fail "Masking and peek telemetry was not persisted: $RECITATION_TELEMETRY"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations/$RECITATION_ID/listened" "$student_csrf" '{}'
+expect_status 403 "Student cannot mark Ustad listening status"
+api_request "$USTAD_COOKIE" POST "/api/hifz/recitations/$RECITATION_ID/listened" "$ustad_csrf" '{}'
+expect_status 200 "Assigned Ustad marks completed audio listening"
+LISTENED_AT="$(printf '%s' "$LAST_BODY" | json_value listenedAt)"
+[[ -n "$LISTENED_AT" ]] || fail "Ustad listened timestamp was not returned"
+api_request "$USTAD_COOKIE" POST "/api/hifz/recitations/$RECITATION_ID/listened" "$ustad_csrf" '{}'
+expect_status 200 "Repeated listening completion is idempotent"
+api_request "$USTAD_COOKIE" GET "/api/hifz/recitations" "" ""
+expect_status 200 "Ustad reads listened timestamp"
+PERSISTED_LISTENED_AT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["listened_at"] ?? "";')"
+[[ -n "$PERSISTED_LISTENED_AT" ]] || fail "Ustad listened timestamp was not persisted"
 api_request "$USTAD_COOKIE" PATCH "/api/hifz/recitations/$RECITATION_ID" "$ustad_csrf" \
   '{"status":"needs_revision","score":85,"reviewNote":"Correct the marked word","marks":[{"category":"tajwid","ayahNumber":2,"wordPosition":3,"note":"Review madd length"}]}'
 expect_status 200 "Ustad reviews recitation with word mark"
