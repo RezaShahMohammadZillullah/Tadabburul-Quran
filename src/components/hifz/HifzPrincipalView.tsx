@@ -87,8 +87,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [tableNotice, setTableNotice] = useState<string | null>(null);
 
   const [notifMode, setNotifMode] = useState<'ustad' | 'student'>('ustad');
-  const [notifUstadTarget, setNotifUstadTarget] = useState<string>(ustadDirectory[0]?.id ?? DEMO_USTADS[0].id);
-  const [notifStudentTarget, setNotifStudentTarget] = useState<string>(students[0]?.id ?? 'stu-1');
+  const [notifUstadTarget, setNotifUstadTarget] = useState<string>('all');
+  const [notifStudentTarget, setNotifStudentTarget] = useState<string>('');
   const [notifMessage, setNotifMessage] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
 
@@ -626,7 +626,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               </select>
             ) : (
               <select
-                value={notifStudentTarget}
+                value={notifStudentTarget || students[0]?.id || ''}
                 onChange={(e) => setNotifStudentTarget(e.target.value)}
                 className="min-h-[40px] sm:w-72 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
               >
