@@ -82,13 +82,16 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Principal can configure tenant name, HTTPS logo URL and accent colour. Vartex identity/logo and “Powered by Vartex Engineering” footer are present. The live Principal dashboard hides the ordinary Jitsi observer grid; genuinely invisible observer remains deferred.
 - Existing approvals, contact-change workflow, Fajr/Maghrib schedule, attendance and Google Drive storage controls are retained.
 
-## Release package
-- Latest Academy CI run: `49293418525` — PASS.
-- Latest Academy verification run: `49293418557` — PASS.
-- Staging artifact ID: `16754725328`, name `academy-enterprise-cpanel-staging`, expires 2026-12-28.
-- Inner cPanel package: `academy-update-staging-cpanel-latest.zip`.
-- SHA-256: `a260d8e5ab6bd88873cf61b0fd0c81bd11f532b8997dffbe2706d2a48dedd3d8`.
-- Package is for `https://academy.vartexengg.com/academy-update/` only. No cPanel upload or deployment has been performed.
+## Release package — PR #17 staging build
+- Latest verified code commit: `d77a4f5bbb0ac7e577725673d5322714f2c06da8` (later commits update project documentation only).
+- Academy CI run: `49333119391` — PASS.
+- Academy development verification run: `49333119396` — PASS.
+- Staging workflow artifact: `academy-enterprise-cpanel-staging`, ID `16779381641`, expires 2026-12-28.
+- Independently extracted inner package: `academy-update-staging-cpanel-pr17.zip`; SHA-256 `26962879ec0c8c0cdd28f91d4417b81569c6df2b7ede4a07d0561d34c9b83094`.
+- Inner ZIP integrity: PASS; 1,185 files; 19,025,073 bytes. PWA and API paths use `/academy-update/`.
+- Verified package contains the new `hifz_live_rooms` table/routes and frontend bundle; no `academy.sqlite`, `config.php`, private directory or audio-storage directory is included.
+- Package target: `https://academy.vartexengg.com/academy-update/` only. Preserve existing cPanel private config, database and storage during any manual staging update.
+- No PR merge, cPanel upload or deployment has been performed.
 
 ## Remaining release gates
 1. Owner manually uploads the package into the existing staging folder only, following `ACADEMY-STAGING-CPANEL-SETUP.md`; keep the live application and private live database untouched.
