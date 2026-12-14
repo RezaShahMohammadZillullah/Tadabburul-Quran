@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS users (
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
   last_login TEXT,
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1)),
   CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 );
 CREATE TABLE IF NOT EXISTS principal_profiles (
@@ -590,6 +591,12 @@ SQL);
         }
     }
 
+    // Preserve all existing accounts while adding the forced password-change flag.
+    $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('must_change_password', $userColumns, true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
+    }
+
     $seed = $pdo->prepare(
         'INSERT OR IGNORE INTO academies(name, code, status, room_slug, created_at) VALUES(?,?,?,?,?)'
     );
@@ -722,7 +729,7 @@ function api_public_user(array $user): array {
     return $user;
 }
 
-function api_current_user(PDO $db): array {
+function api_current_user(PDO $db, bool $allowPasswordChangeFlow = false): array {
     $userId = (int) ($_SESSION['user_id'] ?? 0);
     if ($userId <= 0) {
         api_error('AUTHENTICATION_REQUIRED', 401);
@@ -739,6 +746,9 @@ function api_current_user(PDO $db): array {
         $_SESSION = [];
         session_destroy();
         api_error('ACCOUNT_NOT_APPROVED', 403);
+    }
+    if (!empty($user['must_change_password']) && !$allowPasswordChangeFlow) {
+        api_error('PASSWORD_CHANGE_REQUIRED', 403);
     }
     if ($user['role'] !== 'vartex_admin') {
         $requestedAcademyCode = strtoupper(trim((string) ($_GET['academyCode'] ?? '')));
