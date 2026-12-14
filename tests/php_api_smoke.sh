@@ -196,14 +196,17 @@ api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/
   '{"decision":"approve"}'
 expect_status 200 "Principal approves phone-only Student"
 
-api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
-  '{"identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
-expect_status 200 "Phone-only Student login"
-
-# Principal assigns the Student to the approved Ustad and selects a level.
+# Principal assigns Student IDs (Roll Nos); student login requires ID + registered contact.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
   "{\"roll\":\"M001\",\"level\":\"primary\",\"ustadUserId\":$USTAD_ID}"
 expect_status 200 "Principal edits and assigns Student"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$PHONE_STUDENT_ID" "$principal_csrf" \
+  '{"roll":"M002","level":"primary"}'
+expect_status 200 "Principal assigns phone-only Student ID"
+
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
+  '{"studentId":"M002","identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Student ID plus shared mobile login"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Principal roster access"
@@ -222,7 +225,7 @@ api_request "$USTAD_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Ustad assigned roster access"
 
 api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
-  '{"email":"student@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
+  '{"studentId":"M001","identifier":"student@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
@@ -388,12 +391,26 @@ expect_status 200 "Principal releases Student"
 api_request "$STUDENT_COOKIE" GET "/api/auth/me" "" ""
 expect_status 403 "Released Student account is blocked"
 
-# Duplicate mobile registration must also be rejected.
+# Siblings may share a guardian phone; each account remains isolated by its own Student ID.
 DUPLICATE_PHONE_COOKIE="$TMP/duplicate-phone.cookie"
 duplicate_phone_csrf="$(get_csrf "$DUPLICATE_PHONE_COOKIE")"
 api_request "$DUPLICATE_PHONE_COOKIE" POST "/api/auth/register" "$duplicate_phone_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate Phone","phone":"+8801712345678","password":"Duplicate1"}'
-expect_status 409 "Duplicate phone registration"
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling Student","phone":"+8801712345678","password":"Sibling1"}'
+expect_status 202 "Sibling registration with shared guardian phone"
+SIBLING_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+SIBLING_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student" && ($item["user_id"] ?? 0) == (int)$argv[1]) { echo $item["id"]; break; }
+' "$SIBLING_ID")"
+[[ -n "$SIBLING_APPROVAL_ID" ]] || fail "Sibling approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$SIBLING_APPROVAL_ID/decision" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves sibling Student"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$SIBLING_ID" "$principal_csrf" '{"roll":"M003","level":"primary"}'
+expect_status 200 "Principal assigns sibling Student ID"
+api_request "$DUPLICATE_PHONE_COOKIE" POST "/api/auth/login" "$duplicate_phone_csrf" \
+  '{"studentId":"M003","identifier":"+8801712345678","password":"Sibling1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Sibling logs in with own Student ID and shared mobile"
 
 # Duplicate account registration must be rejected by the database unique constraint.
 DUPLICATE_COOKIE="$TMP/duplicate.cookie"
