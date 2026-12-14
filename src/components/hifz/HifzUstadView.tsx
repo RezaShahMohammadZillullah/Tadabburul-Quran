@@ -135,6 +135,11 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   );
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? 'stu-1');
+  useEffect(() => {
+    if (students.length && !students.some(student => student.id === selectedStudentId)) {
+      setSelectedStudentId(students[0].id);
+    }
+  }, [students, selectedStudentId]);
   const [isAddingStudent, setIsAddingStudent] = useState(false);
 
   const [editName, setEditName] = useState('');
