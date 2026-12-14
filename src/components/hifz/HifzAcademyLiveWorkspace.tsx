@@ -410,7 +410,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       </div>
       {user.role === 'student' && (
         <HifzStudentView
-          allowSampleAudio={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
+          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
           selectedStudentId={selectedStudentId} onSelectStudentId={setSelectedStudentId}
           onDismissNotification={id => { void dismissNotification(id); }}
@@ -421,7 +421,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         <HifzUstadView
           ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
-          canAddStudent={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
+          allowDemoFallback={false} canAddStudent={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
           onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
           onAddStudent={() => ''} onSendNotification={payload => { void sendNotification(payload); }}
@@ -432,7 +432,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       )}
       {user.role === 'principal' && (
         <HifzPrincipalView
-          ustads={ustadDirectory} showStorageControls={false} enableObserverRooms={false} students={hifzStudents} submissions={hifzSubmissions}
+          ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={false} students={hifzStudents} submissions={hifzSubmissions}
           storageConfig={storageConfig} liveRooms={liveRooms}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={setSelectedSubmissionId}
