@@ -357,12 +357,12 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>
                   {room.isLive
-                    ? 'নীরব পর্যবেক্ষণ মোড · কোনো অনুমতি বা নক ছাড়াই যুক্ত হয়েছেন · ওস্তাদ বা ছাত্র আপনার উপস্থিতি দেখতে পাবেন না'
+                    ? 'নীরব পর্যবেক্ষণ মোড · প্রিন্সিপাল মাইক বন্ধ রেখে একই Hifz রুমে যোগ দেবেন; ওস্তাদ ও ছাত্ররা উপস্থিতি দেখতে পাবেন'
                     : `এই ব্যাচের সেশন এখন বন্ধ (${ustad.batchScheduleBn}) · কেবল এনলিস্টেড ছাত্র তালিকা দেখা যাচ্ছে`}
                 </span>
               </div>
               <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">
-                {room.isLive ? 'মাইক স্থায়ীভাবে মিউট (শুধু শোনা যাচ্ছে)' : 'অফলাইন / প্রাক-সেশন তালিকা'}
+                {room.isLive ? 'মাইক শুরুতে মিউট থাকবে' : 'অফলাইন / প্রাক-সেশন তালিকা'}
               </span>
             </div>
 
