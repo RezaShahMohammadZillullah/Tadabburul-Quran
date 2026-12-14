@@ -7,6 +7,9 @@ import {
 import { toLocalizedDigits } from '../utils/astronomy';
 import { getCachedVerses } from './offlineDb';
 
+const APP_BASE_PATH = import.meta.env.BASE_URL;
+const appAssetUrl = (path: string) => `${APP_BASE_PATH}${path.replace(/^\\/+/, '')}`;
+
 export type NotificationPermState =
   | 'granted'
   | 'denied'
@@ -97,7 +100,7 @@ export async function sendDailyAyahNotification(
       : '\n(Tap to read full Tafsir & explanation)';
 
   const body = `${meaning}${tapHint}`;
-  const targetUrl = `/?dailyAyah=${encodeURIComponent(ayah.verseKey)}&openTafsir=1`;
+  const targetUrl = `${APP_BASE_PATH}?dailyAyah=${encodeURIComponent(ayah.verseKey)}&openTafsir=1`;
 
   const payloadData = {
     chapterId: ayah.chapterId,
@@ -116,8 +119,8 @@ export async function sendDailyAyahNotification(
       if (reg && 'showNotification' in reg) {
         await reg.showNotification(title, {
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          icon: appAssetUrl('pwa-192x192.png'),
+          badge: appAssetUrl('pwa-192x192.png'),
           tag: 'noor-daily-ayah',
           data: payloadData,
         });
@@ -128,7 +131,7 @@ export async function sendDailyAyahNotification(
     // Desktop / non-SW fallback
     const notif = new Notification(title, {
       body,
-      icon: '/pwa-192x192.png',
+      icon: appAssetUrl('pwa-192x192.png'),
       tag: 'noor-daily-ayah',
     });
     notif.onclick = () => {
@@ -203,7 +206,7 @@ export async function sendHifzReminderNotification(
 
   const payloadData = {
     openTab: 'hifz',
-    url: '/?openTab=hifz',
+    url: `${APP_BASE_PATH}?openTab=hifz`,
   };
 
   try {
@@ -215,8 +218,8 @@ export async function sendHifzReminderNotification(
       if (reg && 'showNotification' in reg) {
         await reg.showNotification(title, {
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          icon: appAssetUrl('pwa-192x192.png'),
+          badge: appAssetUrl('pwa-192x192.png'),
           tag: 'noor-hifz-reminder',
           data: payloadData,
         });
@@ -226,7 +229,7 @@ export async function sendHifzReminderNotification(
 
     const notif = new Notification(title, {
       body,
-      icon: '/pwa-192x192.png',
+      icon: appAssetUrl('pwa-192x192.png'),
       tag: 'noor-hifz-reminder',
     });
     notif.onclick = () => {
@@ -269,7 +272,7 @@ export async function sendPrayerAlertNotification(
       : `${locationName} — Prepare for worship · Tadabburul Quran`;
 
   const payloadData = {
-    url: '/',
+    url: APP_BASE_PATH,
   };
 
   try {
@@ -281,8 +284,8 @@ export async function sendPrayerAlertNotification(
       if (reg && 'showNotification' in reg) {
         await reg.showNotification(title, {
           body,
-          icon: '/pwa-192x192.png',
-          badge: '/pwa-192x192.png',
+          icon: appAssetUrl('pwa-192x192.png'),
+          badge: appAssetUrl('pwa-192x192.png'),
           tag: `noor-prayer-${milestoneId}`,
           data: payloadData,
         });
@@ -292,7 +295,7 @@ export async function sendPrayerAlertNotification(
 
     const notif = new Notification(title, {
       body,
-      icon: '/pwa-192x192.png',
+      icon: appAssetUrl('pwa-192x192.png'),
       tag: `noor-prayer-${milestoneId}`,
     });
     notif.onclick = () => {
