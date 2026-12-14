@@ -1,7 +1,7 @@
 # Test Report — Tadabburul Quran
 
-Updated: 2026-12-12
-Branch: `Academy`
+Updated: 2026-12-14
+Branch: `fix/principal-demo-parity-and-roster-csv` (PR #17; base `Academy`)
 Source merge: `f4c59c68b6a40df5a3c4ebf628af88326aa7c503`
 
 ## CI run #1 — PASS
@@ -59,3 +59,24 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Real Google Drive OAuth and remote archive verification; 48-hour cleanup on the actual host.
 - Actual MDOHS roster and user assignment confirmation.
 - Invisible Jitsi observer (deferred by design).
+
+
+## 2026-12-14 — PR #17 Demo parity and live-room verification
+
+- Tested head: `d77a4f5bbb0ac7e577725673d5322714f2c06da8`.
+- Academy CI run `49333119391`: SUCCESS.
+- Academy development verification run `49333119396`: SUCCESS.
+- Passed: voice command regression tests; TypeScript check; Standard production build; Enterprise production build; Standard/Enterprise/MDOHS distribution ZIP builds; ZIP integrity and edition separation; staging PWA/API path verification; PHP syntax checks; PHP API authorization/persistence smoke tests; 180-second Hifz live-room heartbeat expiry; 48-hour audio retention and permanent-audio safety tests.
+- New Hifz live-room smoke coverage: Ustad starts/stops only own room; Principal sees active rooms in same Academy; Student sees only assigned Primary Ustad room; Student cannot control room; stale heartbeat expires.
+- Principal roster CSV export and instruction-delivery handling are compile/build verified; browser download and multi-account visual acceptance remain to be run on staging.
+- Staging artifact: `academy-enterprise-cpanel-staging`, ID `16779381641`, created 2026-12-14, expires 2026-12-28.
+- Verified distribution artifact: `tadabbur-academy-distribution-packs`, ID `16778832062`, created 2026-12-14, expires 2026-12-28.
+- No cPanel deployment or live database modification was performed.
+
+## Still requiring real-browser/hosting acceptance
+
+- Principal, Ustad and Student visual parity against Demo Madrasa in staging.
+- CSV download opened in Excel/LibreOffice and verified for Bangla UTF-8.
+- Jitsi room audio join/leave and visible Principal muted observation with real test accounts.
+- Hifz modal mute-all/per-student controls are still Demo-style local UI state; real Jitsi participant moderation is not verified or claimed.
+- Real Google Drive OAuth/remote archive and 48-hour cleanup on the actual hosting account.
