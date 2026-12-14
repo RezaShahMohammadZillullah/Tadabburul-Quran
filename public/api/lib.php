@@ -10,10 +10,12 @@ declare(strict_types=1);
     // Deployed layout: <account-home>/public_html/<app-root>/api/lib.php.
     // Staging uses its own config below the same private parent directory.
     $projectRoot = dirname(__DIR__);
-    $accountHome = dirname($projectRoot, 2);
+    $isStaging = basename($projectRoot) === 'academy-update';
+    // Live app is one directory below public_html; nested staging is two.
+    // Resolve both to the cPanel account home, outside public_html.
+    $accountHome = dirname($projectRoot, $isStaging ? 3 : 2);
     $privateRoot = $accountHome
         . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
-    $isStaging = basename($projectRoot) === 'academy-update';
     $privateConfig = $privateRoot
         . ($isStaging ? DIRECTORY_SEPARATOR . 'academy-update' : '')
         . DIRECTORY_SEPARATOR . 'config.php';
@@ -155,10 +157,11 @@ function api_data_dir(): string {
     }
 
     $projectRoot = dirname(__DIR__);
-    $accountHome = dirname($projectRoot, 2);
+    $isStaging = basename($projectRoot) === 'academy-update';
+    $accountHome = dirname($projectRoot, $isStaging ? 3 : 2);
     $privateRoot = $accountHome . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
     $outsideDocRoot = $privateRoot
-        . (basename($projectRoot) === 'academy-update' ? DIRECTORY_SEPARATOR . 'academy-update' : '')
+        . ($isStaging ? DIRECTORY_SEPARATOR . 'academy-update' : '')
         . DIRECTORY_SEPARATOR . 'data';
     if (is_dir($outsideDocRoot) || @mkdir($outsideDocRoot, 0700, true)) {
         return $outsideDocRoot;
