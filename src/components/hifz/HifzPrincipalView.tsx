@@ -40,6 +40,7 @@ interface HifzPrincipalViewProps {
   students: HifzStudent[];
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
+  storageSummary?: { active_files?: number; active_mb?: number; retention_hours?: number; drive_connected?: boolean; drive_email?: string | null } | null;
   liveRooms: Record<string, HifzLiveRoom>;
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onUpdateStorageConfig: (patch: Partial<HifzStorageConfig>) => void;
@@ -68,6 +69,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   students,
   submissions,
   storageConfig,
+  storageSummary,
   liveRooms,
   fullQuranMap,
   onUpdateStorageConfig,
@@ -124,9 +126,11 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     }
 
     const activeServerMb =
-      storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected
-        ? 0
-        : Number(((totalKb * (storageConfig.retentionHours / 24)) / 1024).toFixed(1));
+      storageSummary && Number.isFinite(Number(storageSummary.active_mb))
+        ? Number(storageSummary.active_mb)
+        : storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected
+          ? 0
+          : Number(((totalKb * (storageConfig.retentionHours / 24)) / 1024).toFixed(1));
 
     return {
       submittedCount,
@@ -136,7 +140,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       retryCount,
       activeServerMb,
     };
-  }, [latestByStudent, students, storageConfig]);
+  }, [latestByStudent, students, storageConfig, storageSummary]);
 
   const ustadStats = useMemo(() => {
     return ustadDirectory.map((ustad) => {
@@ -325,14 +329,16 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         </div>
 
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">ভার্টেক্স সার্ভারে বর্তমান অডিও</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">{isGdriveActive ? 'Google Drive-এ বর্তমান অডিও' : 'ভার্টেক্স সার্ভারে বর্তমান অডিও'}</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
             {isGdriveActive ? '০.০ MB' : `${toBnDigits(stats.activeServerMb)} MB`}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {isGdriveActive
-              ? 'Google Drive সক্রিয়'
-              : `${toBnDigits(storageConfig.retentionHours)} ঘণ্টা রোলিং`}
+            {storageSummary
+              ? `${toBnDigits(storageSummary.active_files ?? 0)} ফাইল · ${toBnDigits(storageSummary.retention_hours ?? 48)} ঘণ্টা রোলিং`
+              : isGdriveActive
+                ? 'Google Drive সক্রিয়'
+                : `${toBnDigits(storageConfig.retentionHours)} ঘণ্টা রোলিং`}
           </div>
         </div>
 
