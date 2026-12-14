@@ -150,6 +150,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [email,setEmail] = useState('');
   const [loginIdentifier,setLoginIdentifier] = useState('');
   const [loginStudentId,setLoginStudentId] = useState('');
+  const [loginRole,setLoginRole] = useState<'principal'|'ustad'|'student'|'vartex_admin'>('student');
+  const [academyCodeInput,setAcademyCodeInput] = useState(ACADEMY_CODE);
   const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -325,8 +327,16 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email:email.trim(),phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
-    catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
+    const academyCode = academyCodeInput.trim().toUpperCase();
+    if (!academyCode) { setError('একাডেমি কোড লিখুন।'); setBusy(false); return; }
+    try {
+      const result = await request('/auth/register','POST',{
+        role:registerRole, academyCode, displayName:registerName,
+        email:email.trim(), phone:registerPhone, password
+      },csrf);
+      setNotice('নিবন্ধনের আবেদন জমা হয়েছে। একাডেমি কোড: '+(result.academyCode || academyCode)+'। অনুমোদনের পর লগইন করতে পারবেন।');
+      setRegisterMode(false); setPassword('');
+    } catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
     finally { setBusy(false); }
   };
 
@@ -378,8 +388,22 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const login = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
+    const academyCode = academyCodeInput.trim().toUpperCase();
+    if (loginRole !== 'vartex_admin' && !academyCode) {
+      setError('একাডেমি কোড লিখুন।'); setBusy(false); return;
+    }
+    if (loginRole === 'student' && !loginStudentId.trim()) {
+      setError('Student ID / Roll No লিখুন।'); setBusy(false); return;
+    }
+    if (loginRole !== 'student' && loginStudentId.trim()) {
+      setError('Principal, Ustad ও Vartex Admin-এর জন্য Student ID প্রয়োজন নেই।'); setBusy(false); return;
+    }
     try {
-      const result = await request('/auth/login','POST',{identifier:loginIdentifier.trim(),studentId:loginStudentId.trim(),password,academyCode:ACADEMY_CODE},csrf);
+      const result = await request('/auth/login','POST',{
+        role:loginRole, identifier:loginIdentifier.trim(),
+        studentId:loginRole==='student'?loginStudentId.trim():'',
+        password, academyCode
+      },csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
@@ -474,10 +498,12 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       {notice && <div role="status" className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm">{notice}</div>}
       {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
-          <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Vartex Admin, Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
-          <label className="block text-sm">Student ID / Roll No (শুধু শিক্ষার্থীদের জন্য)<input className={inputClass+' mt-1'} type="text" autoComplete="username" value={loginStudentId} onChange={e=>setLoginStudentId(e.target.value)} placeholder="শিক্ষার্থীর নির্ধারিত Student ID"/></label>
-          <label className="block text-sm">নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর<input className={inputClass+' mt-1'} type="text" inputMode="text" autoComplete="username" required value={loginIdentifier} onChange={e=>setLoginIdentifier(e.target.value)}/></label>
-          <p className="text-xs text-slate-500">শিক্ষার্থী: Student ID + নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর। Principal/Ustad: Student ID ছাড়াই ইমেইল অথবা মোবাইল নম্বর। Vartex Admin: শুধু ইমেইল।</p>
+          <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2>
+          <label className="block text-sm">ব্যবহারকারীর ভূমিকা<select className={inputClass+' mt-1'} value={loginRole} onChange={e=>{setLoginRole(e.target.value as 'principal'|'ustad'|'student'|'vartex_admin');setLoginStudentId('');setError('');}}><option value="student">Student</option><option value="ustad">Ustad</option><option value="principal">Principal</option><option value="vartex_admin">Vartex Admin (শুধু Login)</option></select></label>
+          {loginRole !== 'vartex_admin' && <label className="block text-sm">Academy Code<input className={inputClass+' mt-1'} type="text" autoComplete="off" required value={academyCodeInput} onChange={e=>setAcademyCodeInput(e.target.value.toUpperCase())} placeholder="MDOHS-2026"/></label>}
+          {loginRole === 'student' && <label className="block text-sm">Student ID / Roll No<input className={inputClass+' mt-1'} type="text" autoComplete="username" required value={loginStudentId} onChange={e=>setLoginStudentId(e.target.value)} placeholder="শিক্ষার্থীর নির্ধারিত Student ID"/></label>}
+          <label className="block text-sm">{loginRole==='vartex_admin'?'Admin Email':'নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর'}<input className={inputClass+' mt-1'} type="text" inputMode="text" autoComplete="username" required value={loginIdentifier} onChange={e=>setLoginIdentifier(e.target.value)}/></label>
+          <p className="text-xs text-slate-500">{loginRole==='student'?'Student: Student ID + নিবন্ধিত Email অথবা Mobile।':loginRole==='vartex_admin'?'Vartex Admin: Email দিয়ে Login করুন।':'Principal/Ustad: নিবন্ধিত Email অথবা Mobile দিয়ে Login করুন।'}</p>
           <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
@@ -486,6 +512,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <h2 className="text-lg font-bold">একাডেমি অ্যাকাউন্টের আবেদন</h2>
           <p className="text-xs text-slate-500">Principal-এর আবেদন Vartex Admin অনুমোদন করবেন। Ustad ও Student-এর আবেদন Principal অনুমোদন করবেন।</p>
           <label className="block text-sm">ভূমিকা<select className={inputClass+' mt-1'} value={registerRole} onChange={e=>setRegisterRole(e.target.value as 'principal'|'ustad'|'student')}><option value="principal">Principal</option><option value="ustad">Ustad</option><option value="student">Student</option></select></label>
+          <label className="block text-sm">Academy Code<input className={inputClass+' mt-1'} type="text" autoComplete="off" required value={academyCodeInput} onChange={e=>setAcademyCodeInput(e.target.value.toUpperCase())} placeholder="MDOHS-2026"/></label>
+          <p className="text-xs text-slate-500">এই account নির্দিষ্ট Academy Code-এর অধীনে তৈরি হবে। অন্য Academy-এর code ব্যবহার করবেন না।</p>
           <label className="block text-sm">পূর্ণ নাম<input className={inputClass+' mt-1'} required value={registerName} onChange={e=>setRegisterName(e.target.value)}/></label>
           <label className="block text-sm">ইমেইল (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
           <label className="block text-sm">মোবাইল নম্বর (ইমেইল না দিলে আবশ্যক)<input className={inputClass+' mt-1'} type="tel" autoComplete="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>

@@ -387,7 +387,17 @@ try {
         $body = api_request_json();
         $identifier = trim((string) ($body['identifier'] ?? $body['email'] ?? ''));
         $studentId = trim((string) ($body['studentId'] ?? ''));
+        $requestedRole = trim((string) ($body['role'] ?? ''));
         $password = (string) ($body['password'] ?? '');
+        if ($requestedRole !== '' && !in_array($requestedRole, ['student', 'principal', 'ustad', 'vartex_admin'], true)) {
+            api_error('INVALID_LOGIN_ROLE', 422);
+        }
+        if ($requestedRole === 'student' && $studentId === '') {
+            api_error('STUDENT_ID_REQUIRED', 422);
+        }
+        if (in_array($requestedRole, ['principal', 'ustad', 'vartex_admin'], true) && $studentId !== '') {
+            api_error('STUDENT_ID_NOT_ALLOWED_FOR_ROLE', 422);
+        }
         if ($identifier === '' || $password === '') {
             api_error('INVALID_CREDENTIALS', 422);
         }
@@ -401,6 +411,9 @@ try {
         }
 
         if ($studentId !== '') {
+            if ($requestedRole !== '' && $requestedRole !== 'student') {
+                api_error('LOGIN_ROLE_MISMATCH', 422);
+            }
             // Student accounts must always be identified by their academy-assigned Student ID (Roll No)
             // plus their own registered email or shared guardian mobile number.
             $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
@@ -411,11 +424,25 @@ try {
             $lookupParams = [$studentId, 'student', $identifier, strtoupper(trim((string) ($body['academyCode'] ?? '')))];
             $rateIdentifier = 'student:' . $studentId . ':' . $identifier;
         } else {
-            // Staff and Vartex Admin retain their existing contact-only login.
+            if ($requestedRole === 'student') {
+                api_error('STUDENT_ID_REQUIRED', 422);
+            }
+            // Staff and Vartex Admin use contact-only login, restricted to the selected role when supplied.
             $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
                           FROM users u LEFT JOIN academies a ON a.id = u.academy_id
-                          WHERE ' . ($isEmail ? 'lower(u.email) = ? AND u.role IN (\'principal\',\'ustad\',\'vartex_admin\')' : 'u.phone = ? AND u.role IN (\'principal\',\'ustad\')');
+                          WHERE ' . ($isEmail ? 'lower(u.email) = ?' : 'u.phone = ?');
             $lookupParams = [$identifier];
+            if ($requestedRole !== '') {
+                if ($requestedRole === 'vartex_admin' && !$isEmail) {
+                    api_error('ADMIN_EMAIL_REQUIRED', 422);
+                }
+                $lookupSql .= ' AND u.role = ?';
+                $lookupParams[] = $requestedRole;
+            } else {
+                $lookupSql .= $isEmail
+                    ? ' AND u.role IN (\'principal\',\'ustad\',\'vartex_admin\')'
+                    : ' AND u.role IN (\'principal\',\'ustad\')';
+            }
             $rateIdentifier = $identifier;
         }
         api_rate_limit($db, $rateIdentifier);
