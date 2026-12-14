@@ -12,7 +12,9 @@ const ACTIVE_SRC_IMAGES = new Set([
 
 export default defineConfig(() => {
   const rootDir = import.meta.dirname;
+  const basePath = (process.env.VITE_BASE_PATH || '/').replace(/\\?$/, '/');
   return {
+    base: basePath,
     plugins: [
       react(),
       tailwindcss(),
@@ -32,7 +34,7 @@ export default defineConfig(() => {
           'sw-notifications.js',
         ],
         manifest: {
-          id: '/',
+          id: basePath,
           name: 'Tadabburul Quran · তাদাব্বুরুল কুরআন',
           short_name: 'Tadabburul Quran',
           description:
@@ -43,20 +45,20 @@ export default defineConfig(() => {
           background_color: '#07110E',
           display: 'standalone',
           orientation: 'portrait-primary',
-          start_url: '/',
-          scope: '/',
+          start_url: basePath,
+          scope: basePath,
           categories: ['books', 'education', 'lifestyle'],
           shortcuts: [
             {
               name: 'কোরআন পড়ুন',
               short_name: 'কোরআন',
-              url: '/?openTab=quran',
-              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+              url: `${basePath}?openTab=quran`,
+              icons: [{src: `${basePath}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}],
             },
             {
               name: 'হিফজুল কুরআন',
               short_name: 'হিফজ',
-              url: '/?openTab=hifz',
+              url: `${basePath}?openTab=hifz`,
               icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
             },
           ],
@@ -68,13 +70,13 @@ export default defineConfig(() => {
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${basePath}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${basePath}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -82,7 +84,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          importScripts: ['/sw-notifications.js'],
+          importScripts: [`${basePath}sw-notifications.js`],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
