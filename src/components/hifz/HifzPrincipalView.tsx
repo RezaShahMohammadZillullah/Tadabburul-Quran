@@ -54,7 +54,7 @@ interface HifzPrincipalViewProps {
     senderNameBn: string;
     messageBn: string;
     cascadeScope?: 'cascade' | 'ustad-only';
-  }) => void;
+  }) => void | Promise<void>;
   onSetStudentMicState: (
     ustadId: string,
     studentId: string,
@@ -238,37 +238,45 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     });
   };
 
-  const handleSendDirective = (e: React.FormEvent) => {
+  const handleSendDirective = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!notifMessage.trim()) return;
-    if (notifMode === 'ustad') {
-      onSendNotification({
-        targetType: 'ustad',
-        targetId: notifUstadTarget,
-        senderRole: 'principal',
-        senderNameBn: 'প্রিন্সিপাল',
-        messageBn: notifMessage.trim(),
-      });
-      if (notifUstadTarget === 'all') {
-        setNotifStatus('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে');
+    setNotifStatus('নির্দেশনা পাঠানো হচ্ছে…');
+    try {
+      if (notifMode === 'ustad') {
+        await onSendNotification({
+          targetType: 'ustad',
+          targetId: notifUstadTarget,
+          senderRole: 'principal',
+          senderNameBn: 'প্রিন্সিপাল',
+          messageBn: notifMessage.trim(),
+        });
+        if (notifUstadTarget === 'all') {
+          setNotifStatus('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে');
+        } else {
+          const name = ustadDirectory.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
+          setNotifStatus(`${name} ও তাঁর ব্যাচের সকল ছাত্রের কাছে নির্দেশনা পাঠানো হয়েছে`);
+        }
       } else {
-        const name = ustadDirectory.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
-        setNotifStatus(`${name} ও তাঁর ব্যাচের সকল ছাত্রের কাছে নির্দেশনা পাঠানো হয়েছে`);
+        const stu = students.find((s) => s.id === notifStudentTarget) ?? students[0];
+        if (!stu) {
+          setNotifStatus('নির্দেশনা পাঠানোর জন্য কোনো শিক্ষার্থী নির্বাচন করা হয়নি।');
+          return;
+        }
+        await onSendNotification({
+          targetType: 'student',
+          targetId: stu.id,
+          senderRole: 'principal',
+          senderNameBn: 'প্রিন্সিপাল',
+          messageBn: notifMessage.trim(),
+        });
+        const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
+        setNotifStatus(`${stu.nameBn} ও তাঁর ওস্তাদ (${uName})—উভয়ের কাছেই তাগাদা পাঠানো হয়েছে`);
       }
-    } else {
-      const stu = students.find((s) => s.id === notifStudentTarget) ?? students[0];
-      if (!stu) return;
-      onSendNotification({
-        targetType: 'student',
-        targetId: stu.id,
-        senderRole: 'principal',
-        senderNameBn: 'প্রিন্সিপাল',
-        messageBn: notifMessage.trim(),
-      });
-      const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
-      setNotifStatus(`${stu.nameBn} ও তাঁর ওস্তাদ (${uName})—উভয়ের কাছেই তাগাদা পাঠানো হয়েছে`);
+      setNotifMessage('');
+    } catch (error) {
+      setNotifStatus(error instanceof Error ? `পাঠানো যায়নি: ${error.message}` : 'নির্দেশনা পাঠানো যায়নি। আবার চেষ্টা করুন।');
     }
-    setNotifMessage('');
   };
 
   const handleExportCsv = () => {
