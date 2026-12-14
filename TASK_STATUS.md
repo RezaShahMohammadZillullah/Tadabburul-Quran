@@ -83,12 +83,12 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Existing approvals, contact-change workflow, Fajr/Maghrib schedule, attendance and Google Drive storage controls are retained.
 
 ## Release package — PR #17 staging build
-- Latest PR head: `00be4e120b6e120e2ff45b03cd7b3dffe80f07eb` (documentation-only commits after verified code head `d77a4f5bbb0ac7e577725673d5322714f2c06da8`).
-- Academy CI run: `49333909671` — PASS.
-- Academy development verification run: `49333909684` — PASS.
-- Staging workflow artifact: `academy-enterprise-cpanel-staging`, ID `16779876571`, expires 2026-12-28.
-- Independently extracted inner package: `academy-update-staging-cpanel-pr17-final.zip`; SHA-256 `4d026466a8df0decc3dc0d72bab02f623c21041133bb052a22cfe0112e854ba0`.
-- Inner ZIP integrity: PASS; 1,185 files; 19,025,073 bytes. PWA and API paths use `/academy-update/`.
+- Latest PR head: `e705863a5906b562b02c132d34ec156bd642b190` (documentation-only commits after verified application-code head `d77a4f5bbb0ac7e577725673d5322714f2c06da8`).
+- Academy CI run: `49334442863` — PASS.
+- Academy development verification run: `49334443043` — PASS.
+- Staging workflow artifact: `academy-enterprise-cpanel-staging`, ID `16779382540`, expires 2026-12-28.
+- Independently extracted inner package: `academy-update-staging-cpanel-pr17-final.zip`; SHA-256 `bdd90f5051d0d39b5889ccf33ad29cbea8353126c1a34c2da9153bd9d5532e59`.
+- Inner ZIP integrity: PASS; 1,185 files; 19,025,072 bytes. PWA and API paths use `/academy-update/`.
 - Verified package contains the new `hifz_live_rooms` table/routes and frontend bundle; no `academy.sqlite`, `config.php`, private directory or audio-storage directory is included.
 - Package target: `https://academy.vartexengg.com/academy-update/` only. Preserve existing cPanel private config, database and storage during any manual staging update.
 - No PR merge, cPanel upload or deployment has been performed.
