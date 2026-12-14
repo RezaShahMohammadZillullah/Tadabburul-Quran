@@ -384,6 +384,21 @@ JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_con
 JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["duration_seconds"];' "$JOIN_ATTENDANCE_ID")"
 [[ "$JITSI_STATUS" == "verified" && "$JITSI_DURATION" -ge 1200 ]] || fail "Trusted Jitsi webhook did not verify 20-minute attendance"
 
+# Guardian applies through the Student login. Contact data remains unchanged until Principal approval.
+api_request "$STUDENT_COOKIE" POST "/api/contact-change-requests" "$student_csrf" \
+  '{"applicantType":"guardian","applicantName":"Test Guardian","email":"","phone":"+8801812345678"}'
+expect_status 201 "Guardian submits contact change through Student login"
+CONTACT_REQUEST_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
+api_request "$PRINCIPAL_COOKIE" GET "/api/contact-change-requests" "" ""
+expect_status 200 "Principal sees academy contact-change queue"
+GUARDIAN_REQUEST="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $r) if(($r["id"]??0)===(int)$argv[1]) {echo $r["applicant_type"]."|".$r["applicant_name"]."|".$r["requested_email"];break;}' "$CONTACT_REQUEST_ID")"
+[[ "$GUARDIAN_REQUEST" == "guardian|Test Guardian|student@mdohs.test" ]] || fail "Guardian request did not preserve existing email and identity"
+api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$CONTACT_REQUEST_ID" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves and activates Guardian contact change"
+api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
+  '{"studentId":"M001","identifier":"+8801812345678","password":"Studnt1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Student logs in with Principal-approved new guardian mobile"
+
 # Principal can release a Student; released account loses access.
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/students/$STUDENT_ID/release" "$principal_csrf" ""
