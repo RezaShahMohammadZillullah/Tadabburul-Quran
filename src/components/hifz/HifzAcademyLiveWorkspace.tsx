@@ -429,7 +429,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       {user.role === 'ustad' && (
         <HifzUstadView
           ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
-          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
+          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           allowDemoFallback={false} canAddStudent={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
           onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
