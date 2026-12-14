@@ -116,6 +116,7 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Only the seven-day Fajr/Maghrib schedule is collapsed by default. Attendance Register and Academy Live Class Settings remain visible.
 - Principal's Hifz batch-room observation is visible, not invisible: the room is the same per-Ustad Hifz room; Principal starts muted and participants can see the Principal. Invisible observer remains deferred.
 - Known limitation, not claimed as complete: Hifz modal's per-student mic-state and mute-all controls still update the Demo-style local UI state; they are not yet wired to Jitsi participant mute commands. The scheduled Jitsi room's controls are separate. A true Jitsi moderation integration needs a separate verified implementation.
+- Live status limitation: the `is_live` flag is Ustad-controlled and refreshed by the Academy portal heartbeat; it is not a Jitsi server participant-presence event. If the portal stays open after the Jitsi tab closes, the panel can remain live until the Ustad stops it or heartbeat expires.
 - Hifz batch-room status table is created idempotently by the API; no manual SQLite migration or database replacement is required.
 - No merge, cPanel upload or deployment has been performed.
 
