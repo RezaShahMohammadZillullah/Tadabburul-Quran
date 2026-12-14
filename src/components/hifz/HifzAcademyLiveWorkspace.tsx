@@ -396,7 +396,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       )}
       {user.role === 'principal' && (
         <HifzPrincipalView
-          ustads={ustadDirectory} showStorageControls={false} students={hifzStudents} submissions={hifzSubmissions}
+          ustads={ustadDirectory} showStorageControls={false} enableObserverRooms={false} students={hifzStudents} submissions={hifzSubmissions}
           storageConfig={storageConfig} liveRooms={liveRooms}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={setSelectedSubmissionId}
