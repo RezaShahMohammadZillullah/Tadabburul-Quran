@@ -148,6 +148,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [csrf,setCsrf] = useState('');
   const [user,setUser] = useState<ApiUser|null>(null);
   const [email,setEmail] = useState('');
+  const [loginIdentifier,setLoginIdentifier] = useState('');
   const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -346,7 +347,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const login = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await request('/auth/login','POST',{identifier:email.trim(),password,academyCode:ACADEMY_CODE},csrf);
+      const result = await request('/auth/login','POST',{identifier:loginIdentifier.trim(),password,academyCode:ACADEMY_CODE},csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
@@ -442,7 +443,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
           <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Vartex Admin, Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
-          <label className="block text-sm">ইমেইল অথবা মোবাইল নম্বর<input className={inputClass+' mt-1'} type="text" inputMode="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">ইমেইল অথবা মোবাইল নম্বর<input className={inputClass+' mt-1'} type="text" inputMode="text" autoComplete="username" required value={loginIdentifier} onChange={e=>setLoginIdentifier(e.target.value)}/></label>
           <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
