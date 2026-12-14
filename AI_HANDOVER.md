@@ -94,3 +94,11 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Live status is a Ustad-controlled state plus Academy portal heartbeat, not a Jitsi webhook/participant-presence signal. Do not describe it as confirmed participant presence. If the portal remains open after the Jitsi tab closes, the status may remain live until manually stopped.
 - CI: Academy CI run `49334442863` and Academy development verification run `49334443043` both passed on the latest PR head. Final staging artifact `16779382540`; final inner ZIP SHA-256 `bdd90f5051d0d39b5889ccf33ad29cbea8353126c1a34c2da9153bd9d5532e59`.
 - No merge, cPanel upload or deployment has been performed. Owner must manually deploy the staging package and run browser acceptance tests before release.
+
+## 2026-12-15 — Ustad listened-status implementation
+- Continue on `fix/principal-demo-parity-and-roster-csv`; PR #17 remains open against `Academy` and must not be merged without explicit approval.
+- New Hifz recitation field: `listened_at` (nullable timestamp). `public/api/lib.php` adds it idempotently without replacing `academy.sqlite`.
+- Ustad-only endpoint: `POST /api/hifz/recitations/{id}/listened`; checks same Academy and assigned Primary Ustad, only accepts still-submitted recitations, and is idempotent.
+- `HifzUstadView` calls it after natural audio end only if cumulative played ranges cover at least 90% of duration; partial playback or seeking to the end is not enough.
+- Ustad list shows `শোনা হয়েছে · মূল্যায়ন বাকি`; pending listen count excludes already-listened submissions. Review outcomes remain `reviewed` / `needs_revision`.
+- Smoke tests were extended. CI was not triggered/available for the latest commits; do not claim tests passed. Next: verify CI/PHP syntax/TypeScript/API smoke, then user manually updates staging and confirms real audio end-to-end. Never deploy or merge without explicit approval.
