@@ -1983,6 +1983,29 @@ try {
         api_json_response(['ok' => true, 'recitationId' => $id], 201);
     }
 
+    if ($method === 'POST' && count($segments) === 4 && $segments[0] === 'hifz' && $segments[1] === 'recitations' && ctype_digit($segments[2]) && $segments[3] === 'listened') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['ustad']);
+        $recitationId = (int) $segments[2];
+        $stmt = $db->prepare(
+            "SELECT r.status, r.listened_at FROM hifz_recitations r
+             WHERE r.id = ? AND r.academy_id = ? AND r.audio_id IS NOT NULL
+               AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = r.student_user_id AND sp.ustad_user_id = ?)"
+        );
+        $stmt->execute([$recitationId, (int) $user['academy_id'], (int) $user['id']]);
+        $recitation = $stmt->fetch();
+        if (!$recitation) api_error('RECITATION_NOT_FOUND', 404);
+        if ($recitation['status'] !== 'submitted') api_error('RECITATION_ALREADY_REVIEWED', 409);
+        $listenedAt = $recitation['listened_at'] ?: api_now();
+        if (!$recitation['listened_at']) {
+            $db->prepare('UPDATE hifz_recitations SET listened_at = ? WHERE id = ? AND listened_at IS NULL')
+                ->execute([$listenedAt, $recitationId]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_listened', 'hifz_recitation', (string) $recitationId, ['listenedAt' => $listenedAt]);
+        }
+        api_json_response(['ok' => true, 'recitationId' => $recitationId, 'listenedAt' => $listenedAt]);
+    }
+
     if ($method === 'PATCH' && count($segments) === 3 && $segments[0] === 'hifz' && $segments[1] === 'recitations' && ctype_digit($segments[2])) {
         api_require_csrf();
         $user = api_current_user($db);
