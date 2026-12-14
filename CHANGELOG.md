@@ -39,3 +39,11 @@
 - Ustad audio completion is accepted only when at least 90% of the audio's played ranges were heard; seeking directly to the end does not count.
 - Ustad queue distinguishes `শোনার বাকি` from `শোনা হয়েছে · মূল্যায়ন বাকি`; reviewed/retry decisions remain unchanged.
 - Added API smoke-test coverage for Ustad-only authorization, persistence and idempotency. CI/build/browser verification is still pending.
+
+
+## 2026-12-15 — Central Student Credentials Management (PR #17)
+- Added a cross-Academy Student Credentials directory and CSV export for Vartex Admin; Principal access is strictly limited to their own Academy.
+- Export includes Student ID/Roll, contact login identifiers, Academy, account/profile status and Last Login. Existing passwords/password hashes are never exposed or exported.
+- Added individual, auditable password reset for Vartex Admin and Principal. The random temporary password is shown once; the Student must change it on next login.
+- Added additive SQLite migration; existing student records and password hashes are preserved unless explicitly reset.
+- Added API smoke coverage for both administrative roles, one-time temporary login, forced password change and restored access.
