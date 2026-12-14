@@ -309,7 +309,10 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       recipients = payload.targetId === 'all'
         ? ustadDirectory.map(item => Number(item.id))
         : [Number(payload.targetId)];
-      if (payload.cascadeScope === 'cascade' && payload.targetId !== 'all') {
+      const shouldCascade = payload.senderRole === 'principal' && payload.cascadeScope !== 'ustad-only';
+      if (shouldCascade && payload.targetId === 'all') {
+        recipients.push(...students.map(item => Number(item.user_id ?? item.id)));
+      } else if (shouldCascade && payload.targetId !== 'all') {
         recipients.push(...students.filter(item => Number(item.ustad_user_id) === Number(payload.targetId)).map(item => Number(item.user_id ?? item.id)));
       }
     } else {
