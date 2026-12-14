@@ -143,6 +143,20 @@ expect_status 200 "Principal storage summary"
 api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/overview" "" ""
 expect_status 200 "Principal Hifz overview"
 
+# Phone-only Student registration is supported; neither contact field is rejected.
+PHONE_STUDENT_COOKIE="$TMP/phone-student.cookie"
+phone_student_csrf="$(get_csrf "$PHONE_STUDENT_COOKIE")"
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/register" "$phone_student_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Phone Only Student","phone":"+8801712345678","password":"Phone1"}'
+expect_status 202 "Phone-only Student registration"
+PHONE_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+
+NO_CONTACT_COOKIE="$TMP/no-contact.cookie"
+no_contact_csrf="$(get_csrf "$NO_CONTACT_COOKIE")"
+api_request "$NO_CONTACT_COOKIE" POST "/api/auth/register" "$no_contact_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"No Contact Student","password":"NoCont1"}'
+expect_status 422 "Reject registration without email or mobile"
+
 # Ustad and Student registrations are pending until Principal approval.
 ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
 api_request "$USTAD_COOKIE" POST "/api/auth/register" "$ustad_csrf" \
@@ -164,9 +178,13 @@ USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
 ')"
 STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
   $d=json_decode(stream_get_contents(STDIN),true);
-  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student") { echo $item["id"]; break; }
-')"
-[[ -n "$USTAD_APPROVAL_ID" && -n "$STUDENT_APPROVAL_ID" ]] || fail "Student/Ustad approval requests missing"
+  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student" && ($item["user_id"] ?? 0) == (int)$argv[1]) { echo $item["id"]; break; }
+' "$STUDENT_ID")"
+PHONE_STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student" && ($item["user_id"] ?? 0) == (int)$argv[1]) { echo $item["id"]; break; }
+' "$PHONE_STUDENT_ID")"
+[[ -n "$USTAD_APPROVAL_ID" && -n "$STUDENT_APPROVAL_ID" && -n "$PHONE_STUDENT_APPROVAL_ID" ]] || fail "Student/Ustad approval requests missing"
 
 api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$USTAD_APPROVAL_ID/decision" "$principal_csrf" \
   '{"decision":"approve"}'
@@ -174,6 +192,13 @@ expect_status 200 "Principal approves Ustad"
 api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
   '{"decision":"approve"}'
 expect_status 200 "Principal approves Student"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
+  '{"decision":"approve"}'
+expect_status 200 "Principal approves phone-only Student"
+
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
+  '{"identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Phone-only Student login"
 
 # Principal assigns the Student to the approved Ustad and selects a level.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
@@ -362,6 +387,13 @@ api_request "$PRINCIPAL_COOKIE" POST "/api/students/$STUDENT_ID/release" "$princ
 expect_status 200 "Principal releases Student"
 api_request "$STUDENT_COOKIE" GET "/api/auth/me" "" ""
 expect_status 403 "Released Student account is blocked"
+
+# Duplicate mobile registration must also be rejected.
+DUPLICATE_PHONE_COOKIE="$TMP/duplicate-phone.cookie"
+duplicate_phone_csrf="$(get_csrf "$DUPLICATE_PHONE_COOKIE")"
+api_request "$DUPLICATE_PHONE_COOKIE" POST "/api/auth/register" "$duplicate_phone_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate Phone","phone":"+8801712345678","password":"Duplicate1"}'
+expect_status 409 "Duplicate phone registration"
 
 # Duplicate account registration must be rejected by the database unique constraint.
 DUPLICATE_COOKIE="$TMP/duplicate.cookie"
