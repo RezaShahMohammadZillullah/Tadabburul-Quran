@@ -587,4 +587,44 @@ api_request "$DUPLICATE_COOKIE" POST "/api/auth/register" "$duplicate_csrf" \
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
 expect_status 409 "Duplicate email registration"
 
-echo "PASS: PHP API auth, approvals, contact-change requests, Guardian identity, Student/Ustad contact activation, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
+
+# Student credentials directory is visible to Principal only within their tenant and to Vartex Admin globally.
+api_request "$PRINCIPAL_COOKIE" GET "/api/student-credentials" "" ""
+expect_status 200 "Principal reads own Academy Student credentials"
+PRINCIPAL_CREDENTIAL_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count($d["items"] ?? []);')"
+[[ "$PRINCIPAL_CREDENTIAL_COUNT" -ge 1 ]] || fail "Principal Student credentials directory is empty"
+api_request "$ADMIN_COOKIE" GET "/api/student-credentials" "" ""
+expect_status 200 "Vartex Admin reads cross-Academy Student credentials"
+ADMIN_CREDENTIAL_HAS_ACADEMY="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["academy_code"] ?? "") === "MDOHS-2026") { echo "yes"; exit; }
+  echo "no";
+')"
+[[ "$ADMIN_CREDENTIAL_HAS_ACADEMY" == "yes" ]] || fail "Vartex Admin global credentials list omitted MDOHS"
+
+# Principal resets one Student password. The temporary credential is returned once and forces a change.
+api_request "$PRINCIPAL_COOKIE" POST "/api/student-credentials/$SIBLING_ID/reset-password" "$principal_csrf" '{}'
+expect_status 200 "Principal resets Student password"
+TEMP_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value temporaryPassword)"
+[[ ${#TEMP_PASSWORD} -eq 12 ]] || fail "Temporary password was not generated with the expected length"
+RESET_STUDENT_COOKIE="$TMP/reset-student.cookie"
+reset_student_csrf="$(get_csrf "$RESET_STUDENT_COOKIE")"
+api_request "$RESET_STUDENT_COOKIE" POST "/api/auth/login" "$reset_student_csrf" \
+  "{\\"studentId\\":\\"M003\\",\\"identifier\\":\\"+8801712345678\\",\\"password\\":\\"$TEMP_PASSWORD\\",\\"academyCode\\":\\"MDOHS-2026\\"}"
+expect_status 200 "Student logs in with one-time temporary password"
+reset_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+MUST_CHANGE="$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)"
+[[ "$MUST_CHANGE" == "1" ]] || fail "Temporary-password login did not require a password change"
+api_request "$RESET_STUDENT_COOKIE" GET "/api/students" "" ""
+expect_status 403 "Temporary-password session cannot access normal API routes"
+api_request "$RESET_STUDENT_COOKIE" POST "/api/auth/change-password" "$reset_student_csrf" \
+  "{\\"currentPassword\\":\\"$TEMP_PASSWORD\\",\\"newPassword\\":\\"SiblingNew1\\"}"
+expect_status 200 "Student completes forced password change"
+api_request "$RESET_STUDENT_COOKIE" GET "/api/students" "" ""
+expect_status 200 "Student normal access resumes after password change"
+
+# Vartex Admin can also reset a Student password.
+api_request "$ADMIN_COOKIE" POST "/api/student-credentials/$SIBLING_ID/reset-password" "$admin_csrf" '{}'
+expect_status 200 "Vartex Admin resets Student password"
+
+echo "PASS: PHP API auth, credential export and password reset, approvals, contact-change requests, Guardian identity, Student/Ustad contact activation, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
