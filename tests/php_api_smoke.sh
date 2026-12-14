@@ -140,6 +140,19 @@ principal_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/storage/summary" "" ""
 expect_status 200 "Principal storage summary"
+api_request "$PRINCIPAL_COOKIE" GET "/api/academy/branding" "" ""
+expect_status 200 "Principal reads Academy branding"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/academy/branding" "$principal_csrf" \
+  '{"name":"MDOHS Test Academy","brandColor":"#0F766E","logoUrl":"https://example.com/academy-logo.png"}'
+expect_status 200 "Principal updates tenant branding"
+api_request "$PRINCIPAL_COOKIE" GET "/api/auth/me" "" ""
+expect_status 200 "Principal reads updated tenant branding"
+BRANDING_COLOR="$(printf '%s' "$LAST_BODY" | json_value user.academy_brand_color)"
+BRANDING_LOGO="$(printf '%s' "$LAST_BODY" | json_value user.academy_logo_url)"
+[[ "$BRANDING_COLOR" == "#0F766E" && "$BRANDING_LOGO" == "https://example.com/academy-logo.png" ]] || fail "Tenant branding was not returned by authenticated session"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/academy/branding" "$principal_csrf" \
+  '{"name":"Invalid Logo","brandColor":"#0F766E","logoUrl":"http://example.com/logo.png"}'
+expect_status 422 "Reject insecure HTTP Academy logo URL"
 api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/overview" "" ""
 expect_status 200 "Principal Hifz overview"
 
@@ -246,6 +259,11 @@ expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
 expect_status 403 "Student cannot access approval queue"
+api_request "$STUDENT_COOKIE" GET "/api/academy/branding" "" ""
+expect_status 200 "Student reads own Academy branding"
+api_request "$STUDENT_COOKIE" PATCH "/api/academy/branding" "$student_csrf" \
+  '{"name":"Unauthorized Change","brandColor":"#FF0000","logoUrl":""}'
+expect_status 403 "Student cannot change Academy branding"
 api_request "$STUDENT_COOKIE" PATCH "/api/students/$STUDENT_ID" "$student_csrf" \
   '{"displayName":"Attempted Escalation","role":"principal"}'
 expect_status 403 "Student cannot escalate role or edit roster"
