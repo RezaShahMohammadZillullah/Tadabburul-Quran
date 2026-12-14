@@ -317,7 +317,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email,phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
+    try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email:email.trim(),phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
     catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
     finally { setBusy(false); }
   };
@@ -346,7 +346,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const login = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await request('/auth/login','POST',{email,password,academyCode:ACADEMY_CODE},csrf);
+      const result = await request('/auth/login','POST',{identifier:email.trim(),password,academyCode:ACADEMY_CODE},csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
@@ -442,7 +442,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
           <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Vartex Admin, Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
-          <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">ইমেইল অথবা মোবাইল নম্বর<input className={inputClass+' mt-1'} type="text" inputMode="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
           <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
@@ -452,8 +452,9 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <p className="text-xs text-slate-500">Principal-এর আবেদন Vartex Admin অনুমোদন করবেন। Ustad ও Student-এর আবেদন Principal অনুমোদন করবেন।</p>
           <label className="block text-sm">ভূমিকা<select className={inputClass+' mt-1'} value={registerRole} onChange={e=>setRegisterRole(e.target.value as 'principal'|'ustad'|'student')}><option value="principal">Principal</option><option value="ustad">Ustad</option><option value="student">Student</option></select></label>
           <label className="block text-sm">পূর্ণ নাম<input className={inputClass+' mt-1'} required value={registerName} onChange={e=>setRegisterName(e.target.value)}/></label>
-          <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-          <label className="block text-sm">ফোন (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
+          <label className="block text-sm">ইমেইল (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">মোবাইল নম্বর (ইমেইল না দিলে আবশ্যক)<input className={inputClass+' mt-1'} type="tel" autoComplete="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
+          <p className="text-xs text-slate-500">ইমেইল অথবা মোবাইল নম্বর—অন্তত একটি দিতে হবে।</p>
           <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)<input className={inputClass+' mt-1'} type="password" autoComplete="new-password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'জমা হচ্ছে…':'আবেদন জমা দিন'}</button>
           <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
