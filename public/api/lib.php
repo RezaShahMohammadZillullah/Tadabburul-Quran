@@ -7,10 +7,15 @@ declare(strict_types=1);
  * The file must return an array of environment variable names and values.
  */
 (function (): void {
-    $projectRoot = dirname(__DIR__, 2);
-    $accountHome = dirname($projectRoot);
-    $privateConfig = $accountHome
-        . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private'
+    // Deployed layout: <account-home>/public_html/<app-root>/api/lib.php.
+    // Staging uses its own config below the same private parent directory.
+    $projectRoot = dirname(__DIR__);
+    $accountHome = dirname($projectRoot, 2);
+    $privateRoot = $accountHome
+        . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
+    $isStaging = basename($projectRoot) === 'academy-update';
+    $privateConfig = $privateRoot
+        . ($isStaging ? DIRECTORY_SEPARATOR . 'academy-update' : '')
         . DIRECTORY_SEPARATOR . 'config.php';
 
     if (!is_file($privateConfig) || !is_readable($privateConfig)) {
@@ -66,7 +71,7 @@ function api_now(): string {
 
 
 function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payload): void {
-    $autoload = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
+    $autoload = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
     $publicKey = getenv('VAPID_PUBLIC_KEY') ?: '';
     $privateKey = getenv('VAPID_PRIVATE_KEY') ?: '';
     $subject = getenv('VAPID_SUBJECT') ?: '';
@@ -126,13 +131,18 @@ function api_data_dir(): string {
         return rtrim($configured, DIRECTORY_SEPARATOR);
     }
 
-    $projectRoot = dirname(__DIR__, 2);
-    $outsideDocRoot = dirname($projectRoot) . DIRECTORY_SEPARATOR . 'tadabbur-private-data';
+    $projectRoot = dirname(__DIR__);
+    $accountHome = dirname($projectRoot, 2);
+    $privateRoot = $accountHome . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
+    $outsideDocRoot = $privateRoot
+        . (basename($projectRoot) === 'academy-update' ? DIRECTORY_SEPARATOR . 'academy-update' : '')
+        . DIRECTORY_SEPARATOR . 'data';
     if (is_dir($outsideDocRoot) || @mkdir($outsideDocRoot, 0700, true)) {
         return $outsideDocRoot;
     }
 
-    $fallback = $projectRoot . DIRECTORY_SEPARATOR . 'private-data';
+    // Never fall back to a publicly reachable directory under the app root.
+    $fallback = $outsideDocRoot;
     if (!is_dir($fallback)) {
         @mkdir($fallback, 0700, true);
     }
