@@ -414,10 +414,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       recipients = payload.targetId === 'all'
         ? students.map(item => Number(item.user_id ?? item.id))
         : [Number(payload.targetId)];
-      if (payload.senderRole === 'principal' && payload.targetId !== 'all') {
-        const targetStudent = students.find(item => Number(item.user_id ?? item.id) === Number(payload.targetId));
-        if (targetStudent?.ustad_user_id) recipients.push(Number(targetStudent.ustad_user_id));
-      }
+
     }
     const unique = [...new Set(recipients.filter(id => id > 0))];
     await Promise.all(unique.map(recipientUserId => request('/notifications', 'POST', {
