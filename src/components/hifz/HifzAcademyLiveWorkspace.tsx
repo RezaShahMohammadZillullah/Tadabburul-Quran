@@ -37,7 +37,7 @@ type Recitation = {
   id: number; audio_id?: string | null; lesson_id: number; student_user_id: number;
   student_name: string; student_roll?: string | null; lesson_type: string; surah_id: number;
   from_ayah: number; to_ayah: number; status: string; score?: number | null;
-  review_note?: string | null; submitted_at: string;
+  review_note?: string | null; submitted_at: string; listened_at?: string | null;
   peek_count?: number; hidden_mushaf_used?: number; hide_percent_used?: number;
   duration_sec?: number; file_size_kb?: number; audio_source_type?: 'recorded' | 'sample';
   marks?: Array<{ category: string; ayah_number?: number; word_position?: number; note: string }>;
@@ -173,6 +173,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       toAyah: Number(item.to_ayah),
       lessonType: lessonTypeFromApi(item.lesson_type),
       submittedAtLabel: dateLabel(submitted),
+      listenedAt: item.listened_at || null,
       createdAtMs: Date.parse(submitted) || 0,
       durationSec: Number(item.duration_sec || 0),
       fileSizeKb: Number(item.file_size_kb || 0),
@@ -330,6 +331,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       fileSizeKb: payload.fileSizeKb, audioSourceType: payload.audioSourceType,
     }, csrf);
     await refresh();
+  };
+
+  const markRecitationListened = async (submissionId: string) => {
+    try {
+      await request(`/hifz/recitations/${submissionId}/listened`, 'POST', {}, csrf);
+      await refresh();
+    } catch (error) {
+      console.error('Could not save completed listening status', error);
+    }
   };
 
   const saveReview = async (submissionId: string, review: {
@@ -541,7 +551,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           allowDemoFallback={false} canAddStudent={false} canEditStudentProfile={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
-          onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
+          onSaveReview={saveReview} onMarkListened={markRecitationListened} onUpdateStudent={updateStudentLesson}
           onAddStudent={() => ''} onSendNotification={sendNotification}
           onDismissNotification={id => { void dismissNotification(id); }}
           onToggleRoomLive={toggleRoomLive} onMuteAllStudents={muteAllStudents}
