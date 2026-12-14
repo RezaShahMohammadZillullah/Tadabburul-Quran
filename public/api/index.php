@@ -743,7 +743,6 @@ try {
             api_error('INVALID_APPLICANT_TYPE', 422);
         }
         if ($applicantType === 'guardian' && $applicantName === '') api_error('GUARDIAN_NAME_REQUIRED', 422);
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
         if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
         if ($email === null && $phone === null) api_error('CONTACT_REQUIRED', 422);
         if ($email === ($user['email'] ?: null) && $phone === ($user['phone'] ?: null)) api_error('CONTACT_UNCHANGED', 422);
@@ -810,12 +809,18 @@ try {
                 if ($check->fetchColumn()) { $db->rollBack(); api_error('PHONE_ALREADY_IN_USE', 409); }
             }
             $db->prepare('UPDATE users SET email=?,phone=? WHERE id=?')->execute([$email,$phone,(int)$request['user_id']]);
+            if ($request['applicant_type'] === 'guardian') {
+                // Guardian uses the Student login to identify the correct learner, but the
+                // approved contact belongs to the guardian profile as well as the login.
+                $db->prepare('UPDATE student_profiles SET guardian_name=?,guardian_phone=? WHERE user_id=?')
+                    ->execute([$request['applicant_name'], $phone, (int)$request['user_id']]);
+            }
         }
         $newStatus = $decision === 'approve' ? 'approved' : 'rejected';
         $db->prepare('UPDATE contact_change_requests SET status=?,decided_at=?,decided_by=?,decision_note=? WHERE id=?')
             ->execute([$newStatus,$now,(int)$user['id'],trim((string)($body['note']??''))?:null,(int)$request['id']]);
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'contact_change.'.$newStatus,'user',(string)$request['user_id'],[
-            'requestId'=>(int)$request['id'],'applicantType'=>$request['applicant_type'],'submittedBy'=>(int)$request['submitted_by']
+            'requestId'=>(int)$request['id'],'applicantType'=>$request['applicant_type'],'applicantName'=>$request['applicant_name'],'submittedBy'=>(int)$request['submitted_by']
         ]);
         $db->commit();
         api_json_response(['ok'=>true,'requestId'=>(int)$request['id'],'status'=>$newStatus]);

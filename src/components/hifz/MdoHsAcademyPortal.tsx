@@ -514,11 +514,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <h2 className="font-bold">Email / Mobile পরিবর্তনের আবেদন</h2>
           <p className="text-xs text-slate-500">আবেদন Principal অনুমোদন করলে তবেই নতুন তথ্য কার্যকর হবে। Guardian শিক্ষার্থীর Login ব্যবহার করে নিজের পরিচয়ে আবেদন করতে পারবেন। যে তথ্য পরিবর্তন করবেন শুধু সেটি লিখুন; অন্য ঘর ফাঁকা রাখলে আগের তথ্য বহাল থাকবে।</p>
           {user.role==='student'&&<select className={inputClass} value={contactApplicantType} onChange={e=>setContactApplicantType(e.target.value as 'student'|'guardian')}><option value="student">Student নিজে আবেদন করছেন</option><option value="guardian">Guardian শিক্ষার্থীর Login ব্যবহার করে আবেদন করছেন</option></select>}
-          {user.role==='student'&&contactApplicantType==='guardian'&&<input className={inputClass} required value={contactApplicantName} onChange={e=>setContactApplicantName(e.target.value)} placeholder="Guardian-এর পূর্ণ নাম"/>}
           <form onSubmit={submitContactChange} className="grid sm:grid-cols-2 gap-2">
+            {user.role==='student'&&contactApplicantType==='guardian'&&<input className={inputClass+' sm:col-span-2'} required value={contactApplicantName} onChange={e=>setContactApplicantName(e.target.value)} placeholder="Guardian-এর পূর্ণ নাম"/>}
             <input className={inputClass} type="email" value={contactEmail} onChange={e=>setContactEmail(e.target.value)} placeholder="নতুন Email (ফাঁকা রাখলে আগেরটি থাকবে)"/>
             <input className={inputClass} type="tel" value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="নতুন Mobile (ফাঁকা রাখলে আগেরটি থাকবে)"/>
-            <button className={buttonClass+' sm:col-span-2'} disabled={busy||(!contactEmail.trim()&&!contactPhone.trim())}>Principal-এর অনুমোদনের জন্য জমা দিন</button>
+            <button className={buttonClass+' sm:col-span-2'} disabled={busy||(!contactEmail.trim()&&!contactPhone.trim())||(user.role==='student'&&contactApplicantType==='guardian'&&!contactApplicantName.trim())}>Principal-এর অনুমোদনের জন্য জমা দিন</button>
           </form>
           {contactRequests.map(r=><p key={r.id} className="text-xs text-slate-500">আবেদন #{r.id} · {r.applicant_type} · {r.status} · {r.requested_at}</p>)}
         </section>}

@@ -2,7 +2,10 @@ name: Academy CI
 
 on:
   push:
-    branches: [Academy]
+    branches: [Academy, academy-contact-change-workflow]
+  pull_request:
+    branches: [Academy, academy-email-phone-auth]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +19,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Academy branch
+      - name: Checkout exact pushed commit
         uses: actions/checkout@v4
         with:
-          ref: Academy
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -48,6 +51,9 @@ jobs:
           php-version: '8.3'
           extensions: curl, fileinfo, openssl, pdo_sqlite, sqlite3
           coverage: none
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
 
       - name: PHP syntax checks
         shell: bash

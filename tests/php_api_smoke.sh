@@ -207,6 +207,7 @@ expect_status 200 "Principal assigns phone-only Student ID"
 api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
   '{"studentId":"M002","identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Student ID plus shared mobile login"
+phone_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Principal roster access"
@@ -384,20 +385,76 @@ JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_con
 JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["duration_seconds"];' "$JOIN_ATTENDANCE_ID")"
 [[ "$JITSI_STATUS" == "verified" && "$JITSI_DURATION" -ge 1200 ]] || fail "Trusted Jitsi webhook did not verify 20-minute attendance"
 
-# Guardian applies through the Student login. Contact data remains unchanged until Principal approval.
+# Guardian applies through the Student login; pending requests do not activate contacts.
 api_request "$STUDENT_COOKIE" POST "/api/contact-change-requests" "$student_csrf" \
   '{"applicantType":"guardian","applicantName":"Test Guardian","email":"","phone":"+8801812345678"}'
 expect_status 201 "Guardian submits contact change through Student login"
 CONTACT_REQUEST_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
 api_request "$PRINCIPAL_COOKIE" GET "/api/contact-change-requests" "" ""
 expect_status 200 "Principal sees academy contact-change queue"
-GUARDIAN_REQUEST="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $r) if(($r["id"]??0)===(int)$argv[1]) {echo $r["applicant_type"]."|".$r["applicant_name"]."|".$r["requested_email"];break;}' "$CONTACT_REQUEST_ID")"
-[[ "$GUARDIAN_REQUEST" == "guardian|Test Guardian|student@mdohs.test" ]] || fail "Guardian request did not preserve existing email and identity"
+GUARDIAN_REQUEST="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $r) if(($r["id"]??0)==(int)$argv[1]) {echo $r["applicant_type"]."|".$r["applicant_name"]."|".$r["requested_email"]."|".$r["requested_phone"];break;}' "$CONTACT_REQUEST_ID")"
+[[ "$GUARDIAN_REQUEST" == "guardian|Test Guardian|student@mdohs.test|+8801812345678" ]] || fail "Guardian request did not preserve identity and unchanged email"
+# An Ustad cannot approve contact changes; the new mobile is not active while pending.
+api_request "$USTAD_COOKIE" POST "/api/contact-change-requests/$CONTACT_REQUEST_ID" "$ustad_csrf" '{"decision":"approve"}'
+expect_status 403 "Ustad cannot approve contact change"
+PENDING_LOGIN_COOKIE="$TMP/pending-contact.cookie"
+pending_login_csrf="$(get_csrf "$PENDING_LOGIN_COOKIE")"
+api_request "$PENDING_LOGIN_COOKIE" POST "/api/auth/login" "$pending_login_csrf" \
+  '{"studentId":"M001","identifier":"+8801812345678","password":"Studnt1","academyCode":"MDOHS-2026"}'
+expect_status 401 "Pending Guardian mobile cannot log in"
 api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$CONTACT_REQUEST_ID" "$principal_csrf" '{"decision":"approve"}'
 expect_status 200 "Principal approves and activates Guardian contact change"
+GUARDIAN_PROFILE="$(php -r '$db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");$q=$db->prepare("SELECT guardian_name,guardian_phone FROM student_profiles WHERE user_id=?");$q->execute([(int)$argv[1]]);$r=$q->fetch(PDO::FETCH_ASSOC);echo ($r["guardian_name"]??"")."|".($r["guardian_phone"]??"");' "$STUDENT_ID")"
+[[ "$GUARDIAN_PROFILE" == "Test Guardian|+8801812345678" ]] || fail "Approved Guardian identity/contact was not persisted to student profile"
 api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
   '{"studentId":"M001","identifier":"+8801812345678","password":"Studnt1","academyCode":"MDOHS-2026"}'
-expect_status 200 "Student logs in with Principal-approved new guardian mobile"
+expect_status 200 "Student logs in with Principal-approved Guardian mobile"
+student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Student may request an email change; the old email remains valid until Principal approval.
+api_request "$STUDENT_COOKIE" POST "/api/contact-change-requests" "$student_csrf" \
+  '{"applicantType":"student","email":"student.changed@mdohs.test","phone":""}'
+expect_status 201 "Student submits own contact change"
+STUDENT_CONTACT_REQUEST_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
+STUDENT_PENDING_COOKIE="$TMP/student-pending.cookie"
+student_pending_csrf="$(get_csrf "$STUDENT_PENDING_COOKIE")"
+api_request "$STUDENT_PENDING_COOKIE" POST "/api/auth/login" "$student_pending_csrf" \
+  '{"studentId":"M001","identifier":"student.changed@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
+expect_status 401 "Pending Student email cannot log in"
+api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$STUDENT_CONTACT_REQUEST_ID" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves Student contact change"
+api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
+  '{"studentId":"M001","identifier":"student.changed@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Student logs in with approved new email"
+student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Ustad can request a mobile change; Principal approval is required before activation.
+api_request "$USTAD_COOKIE" POST "/api/contact-change-requests" "$ustad_csrf" \
+  '{"applicantType":"ustad","email":"","phone":"+8801999999991"}'
+expect_status 201 "Ustad submits own contact change"
+USTAD_CONTACT_REQUEST_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
+USTAD_PENDING_COOKIE="$TMP/ustad-pending.cookie"
+ustad_pending_csrf="$(get_csrf "$USTAD_PENDING_COOKIE")"
+api_request "$USTAD_PENDING_COOKIE" POST "/api/auth/login" "$ustad_pending_csrf" \
+  '{"identifier":"+8801999999991","password":"Ustad1","academyCode":"MDOHS-2026"}'
+expect_status 401 "Pending Ustad mobile cannot log in"
+api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$USTAD_CONTACT_REQUEST_ID" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves Ustad contact change"
+api_request "$USTAD_COOKIE" POST "/api/auth/login" "$ustad_csrf" \
+  '{"identifier":"+8801999999991","password":"Ustad1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Ustad logs in with approved new mobile"
+ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# A phone-only Student can change mobile without supplying a nonexistent email.
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/contact-change-requests" "$phone_student_csrf" \
+  '{"applicantType":"student","email":"","phone":"+8801712345679"}'
+expect_status 201 "Phone-only Student submits contact change without email"
+PHONE_ONLY_REQUEST_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
+api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$PHONE_ONLY_REQUEST_ID" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves phone-only Student contact change"
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
+  '{"studentId":"M002","identifier":"+8801712345679","password":"Phone1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Phone-only Student logs in with approved new mobile"
 
 # Principal can release a Student; released account loses access.
 
@@ -434,4 +491,4 @@ api_request "$DUPLICATE_COOKIE" POST "/api/auth/register" "$duplicate_csrf" \
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
 expect_status 409 "Duplicate email registration"
 
-echo "PASS: PHP API auth, approvals, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
+echo "PASS: PHP API auth, approvals, contact-change requests, Guardian identity, Student/Ustad contact activation, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
