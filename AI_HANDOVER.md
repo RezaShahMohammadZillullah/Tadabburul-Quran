@@ -113,3 +113,11 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Existing passwords are not altered until an authorized reset. No bulk reset/export of temporary passwords.
 - Academy CI run `49363973725` and development verification run `49363973804` both PASS on `42e283f27f90d4ff4b2f465cc4b9d72640dff88c`. TypeScript/builds, PHP syntax, new credential/reset smoke tests, staging ZIP checks and 48-hour audio safety tests passed.
 - Staging artifact ID `16797555037`; inner ZIP SHA-256 `2ffa678772147111db2c76bf7bdb612ee516a6af2bfaff4e2a76b5deee18911e`. Browser acceptance on staging remains. No PR merge or cPanel deployment authorized.
+
+
+## 2026-12-15 — On-demand Live Audio Class
+- Principal and Ustad can create additional `adhoc` sessions at any time; existing prayer-based Fajr/Maghrib sessions remain intact.
+- Principal may optionally assign an approved active Ustad; Ustad-created session is assigned to that Ustad.
+- Session starts immediately, supports title + 15–180 minute duration, is listed to Students, and reuses existing attendance and 48-hour class-recording features.
+- Migration preserves existing session IDs, attendance, and audio references; multiple extra sessions per day allowed.
+- CI/API smoke and real class-time audio/provider acceptance pending. User says live class will be checked during a real class.
