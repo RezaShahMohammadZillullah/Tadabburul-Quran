@@ -505,6 +505,12 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   );
 
   const storageConfig = localStorageConfig;
+  // Never render a student's dashboard until the authenticated student's own
+  // tenant-scoped profile has loaded. This also prevents another roster row
+  // from being used as a fallback during the first render after login.
+  const authenticatedStudent = user.role === 'student'
+    ? hifzStudents.find(item => item.id === String(user.id))
+    : undefined;
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -515,15 +521,19 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Demo feature interface · Live tenant data</span>
       </div>
       {liveRoomNotice && <div role="status" className="rounded-xl bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{liveRoomNotice}</div>}
-      {user.role === 'student' && (
+      {user.role === 'student' && (authenticatedStudent ? (
         <HifzStudentView
-          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
+          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={[authenticatedStudent]} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
-          selectedStudentId={selectedStudentId} onSelectStudentId={setSelectedStudentId}
+          selectedStudentId={authenticatedStudent.id} onSelectStudentId={() => {}}
           onDismissNotification={id => { void dismissNotification(id); }}
           onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState}
         />
-      )}
+      ) : (
+        <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          আপনার Student profile লোড হচ্ছে অথবা Academy roster-এর সঙ্গে মিলছে না। অনুগ্রহ করে কিছুক্ষণ পর Refresh করুন। সমস্যা থাকলে Principal-এর সঙ্গে যোগাযোগ করুন। অন্য কোনো শিক্ষার্থীর তথ্য দেখানো হবে না।
+        </div>
+      ))}
       {user.role === 'ustad' && (
         <HifzUstadView
           ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
