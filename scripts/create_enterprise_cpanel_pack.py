@@ -40,6 +40,7 @@ def build_pack() -> Path:
     PUBLIC_DOWNLOADS.mkdir(parents=True, exist_ok=True)
     output = PUBLIC_DOWNLOADS / PACK_NAME
     guide = ROOT / "ENTERPRISE-CPANEL-SETUP.md"
+    staging_guide = ROOT / "ACADEMY-STAGING-CPANEL-SETUP.md"
     cleanup = ROOT / "scripts" / "cleanup_academy_audio.php"
     schedule = ROOT / "scripts" / "generate_live_classes.php"
     vendor = ROOT / "vendor"
@@ -54,6 +55,7 @@ def build_pack() -> Path:
         schedule,
         vendor / "autoload.php",
         guide,
+        staging_guide,
     ]
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
     if missing:
@@ -84,6 +86,7 @@ def build_pack() -> Path:
             for file_name in sorted(files):
                 zf.write(root_path / file_name, (rel_dir / file_name).as_posix())
         zf.write(guide, "ENTERPRISE-CPANEL-SETUP.md")
+        zf.write(staging_guide, "ACADEMY-STAGING-CPANEL-SETUP.md")
 
     shutil.rmtree(dist, ignore_errors=True)
     with zipfile.ZipFile(output) as zf:
@@ -101,6 +104,7 @@ def build_pack() -> Path:
             "scripts/generate_live_classes.php",
             "vendor/autoload.php",
             "ENTERPRISE-CPANEL-SETUP.md",
+            "ACADEMY-STAGING-CPANEL-SETUP.md",
         }
         missing_names = required_names - names
         if missing_names:
