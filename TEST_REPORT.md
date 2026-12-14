@@ -102,3 +102,11 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Final staging artifact ID: `16779382540`, name `academy-enterprise-cpanel-staging`, expires 2026-12-28.
 - Final inner package: `academy-update-staging-cpanel-pr17-final.zip`; SHA-256 `bdd90f5051d0d39b5889ccf33ad29cbea8353126c1a34c2da9153bd9d5532e59`.
 - Final ZIP independently verified: 1,185 entries; 19,025,072 bytes; ZIP test PASS; base path `/academy-update/`; Hifz live-room API present; no private DB/config/audio storage included.
+
+## 2026-12-15 — Completed Ustad audio listening status (verification pending)
+- Added `hifz_recitations.listened_at` using an idempotent `PRAGMA table_info` check and `ALTER TABLE`; existing records are preserved.
+- Added `POST /api/hifz/recitations/{id}/listened`, restricted to the assigned Ustad in the same Academy; repeat requests are idempotent and audited once.
+- Frontend records completion only on the audio `ended` event and only when cumulative played ranges cover at least 90% of the media duration.
+- Ustad queue labels pending submissions as `শোনার বাকি` or `শোনা হয়েছে · মূল্যায়ন বাকি`; review outcomes remain unchanged.
+- PHP smoke test now checks Student denial, assigned Ustad success, timestamp persistence and idempotency.
+- No GitHub Actions run was available for the new head at the time of this report. PHP syntax, TypeScript build, smoke test execution and real staging playback remain NOT VERIFIED. No cPanel changes or deployment performed.
