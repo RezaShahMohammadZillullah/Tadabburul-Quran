@@ -224,6 +224,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     const studentId = Number(payload.studentId);
     const lesson = activeLessonByStudent.get(studentId);
     if (!lesson) throw new Error('আপনার জন্য কোনো সক্রিয় পাঠ নির্ধারিত নেই। Ustad-এর সঙ্গে যোগাযোগ করুন।');
+    if (payload.audioSourceType !== 'recorded' || !payload.audioBlob) {
+      throw new Error('বাস্তব তিলাওয়াতের অডিও রেকর্ড বা আপলোড করে জমা দিন।');
+    }
+    if (Number(lesson.surah_id) !== payload.surahId ||
+        Number(lesson.from_ayah) !== payload.fromAyah ||
+        Number(lesson.to_ayah) !== payload.toAyah ||
+        lessonTypeFromApi(lesson.lesson_type) !== payload.lessonType) {
+      throw new Error('জমা দেওয়ার আয়াতের পরিসর আপনার সক্রিয় নির্ধারিত পাঠের সঙ্গে মিলছে না। Ustad-এর সঙ্গে যোগাযোগ করুন।');
+    }
     let audioId = '';
     if (payload.audioBlob && payload.audioSourceType === 'recorded') {
       const form = new FormData();
