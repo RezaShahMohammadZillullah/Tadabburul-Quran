@@ -21,7 +21,7 @@ import {
 } from '../../data/hifzDemoData';
 
 type AcademyRole = 'principal' | 'ustad' | 'student' | 'vartex_admin';
-type AcademyUser = { id: number; role: AcademyRole; display_name: string; academy_id: number };
+type AcademyUser = { id: number; role: AcademyRole; display_name: string; academy_id: number; academy_name?: string; academy_code?: string };
 type RosterItem = {
   id?: number; user_id?: number; display_name: string; email?: string | null; phone?: string | null;
   roll?: string | null; level?: string | null; status?: string; account_status?: string;
@@ -81,13 +81,13 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   user, students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
   csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
-  const academyCode = new URLSearchParams(window.location.search).get('academy') || '';
+  const academyCode = user.academy_code || new URLSearchParams(window.location.search).get('academy') || '';
   const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState(String(user.id));
   const [activeUstadId, setActiveUstadId] = useState(user.role === 'ustad' ? String(user.id) : 'all');
   const [selectedSubmissionId, setSelectedSubmissionId] = useState('');
   const [localStorageConfig, setLocalStorageConfig] = useState<HifzStorageConfig>({
-    academyNameBn: 'তাদাব্বুরুল কুরআন একাডেমি',
+    academyNameBn: user.academy_name || 'তাদাব্বুরুল কুরআন একাডেমি',
     academyCode,
     storageMode: driveStatus?.connected ? 'gdrive' : 'server',
     retentionHours: 48,
@@ -228,13 +228,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   useEffect(() => {
     setLocalStorageConfig(previous => ({
       ...previous,
+      academyNameBn: user.academy_name || previous.academyNameBn,
+      academyCode: user.academy_code || previous.academyCode,
       storageMode: driveStatus?.connected ? 'gdrive' : 'server',
       gdriveConnected: Boolean(driveStatus?.connected),
       gdriveEmail: driveStatus?.connectedEmail || '',
       retentionHours: storageSummary?.retention_hours === 24 || storageSummary?.retention_hours === 72
         ? storageSummary.retention_hours : 48,
     }));
-  }, [driveStatus, storageSummary]);
+  }, [driveStatus, storageSummary, user.academy_name, user.academy_code]);
 
   const submitRecitation = async (payload: {
     studentId: string; surahId: number; fromAyah: number; toAyah: number; lessonType: HifzLessonType;
@@ -442,7 +444,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       {user.role === 'principal' && (
         <HifzPrincipalView
           ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
-          storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
+          storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap} storageSummary={storageSummary}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={setSelectedSubmissionId}
           onSendNotification={payload => { void sendNotification(payload); }}
