@@ -1693,6 +1693,99 @@ try {
         api_json_response(['ok'=>true,'recitationId'=>$recitationId,'completedLessonId'=>(int)$active['id'],'nextLessonId'=>$nextLessonId],201);
     }
 
+    if ($method === 'GET' && $path === 'hifz/live-rooms') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad', 'student']);
+        $academyId = (int) $user['academy_id'];
+        $staleBefore = gmdate('Y-m-d\\TH:i:s\\Z', time() - 90);
+        $db->prepare(
+            'UPDATE hifz_live_rooms SET is_live=0, updated_at=?
+             WHERE academy_id=? AND is_live=1 AND (last_heartbeat IS NULL OR last_heartbeat < ?)'
+        )->execute([api_now(), $academyId, $staleBefore]);
+
+        $baseSql = 'SELECT u.id AS ustad_user_id, u.display_name AS ustad_name,
+                           COALESCE(r.is_live,0) AS is_live, r.started_at, r.last_heartbeat
+                    FROM users u
+                    JOIN ustad_profiles up ON up.user_id=u.id
+                    LEFT JOIN hifz_live_rooms r ON r.academy_id=u.academy_id AND r.ustad_user_id=u.id
+                    WHERE u.academy_id=? AND u.role=\'ustad\'
+                      AND u.status=\'approved\' AND up.status=\'active\'';
+        $params = [$academyId];
+        if ($user['role'] === 'ustad') {
+            $baseSql .= ' AND u.id=?';
+            $params[] = (int) $user['id'];
+        } elseif ($user['role'] === 'student') {
+            $assignment = $db->prepare(
+                "SELECT ustad_user_id FROM student_profiles
+                 WHERE user_id=? AND status='active' AND ustad_user_id IS NOT NULL"
+            );
+            $assignment->execute([(int) $user['id']]);
+            $assignedUstadId = (int) ($assignment->fetchColumn() ?: 0);
+            if ($assignedUstadId <= 0) api_json_response(['ok'=>true,'items'=>[]]);
+            $baseSql .= ' AND u.id=?';
+            $params[] = $assignedUstadId;
+        }
+        $baseSql .= ' ORDER BY u.display_name COLLATE NOCASE';
+        $stmt = $db->prepare($baseSql);
+        $stmt->execute($params);
+        $items = array_map(static function (array $row): array {
+            $row['ustad_user_id'] = (int) $row['ustad_user_id'];
+            $row['is_live'] = (bool) $row['is_live'];
+            return $row;
+        }, $stmt->fetchAll());
+        api_json_response(['ok'=>true,'items'=>$items]);
+    }
+
+    if ($method === 'POST' && count($segments) === 4 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' &&
+        ctype_digit($segments[2]) && $segments[3] === 'heartbeat') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['ustad']);
+        $ustadId = (int) $segments[2];
+        if ($ustadId !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        $now = api_now();
+        $stmt = $db->prepare(
+            'UPDATE hifz_live_rooms SET last_heartbeat=?, updated_at=?
+             WHERE academy_id=? AND ustad_user_id=? AND is_live=1'
+        );
+        $stmt->execute([$now,$now,(int) $user['academy_id'],$ustadId]);
+        api_json_response(['ok'=>true,'live'=>$stmt->rowCount() > 0]);
+    }
+
+    if ($method === 'POST' && count($segments) === 3 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' && ctype_digit($segments[2])) {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['ustad']);
+        $ustadId = (int) $segments[2];
+        if ($ustadId !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        $body = api_request_json();
+        if (!array_key_exists('isLive', $body) || !is_bool($body['isLive'])) {
+            api_error('INVALID_LIVE_ROOM_STATE', 422);
+        }
+        $now = api_now();
+        $isLive = $body['isLive'];
+        $stmt = $db->prepare(
+            'INSERT INTO hifz_live_rooms(academy_id,ustad_user_id,is_live,started_at,last_heartbeat,updated_at)
+             VALUES(?,?,?,?,?,?)
+             ON CONFLICT(academy_id,ustad_user_id) DO UPDATE SET
+               is_live=excluded.is_live,
+               started_at=CASE
+                 WHEN excluded.is_live=1 AND hifz_live_rooms.is_live=0 THEN excluded.started_at
+                 WHEN excluded.is_live=0 THEN NULL
+                 ELSE hifz_live_rooms.started_at
+               END,
+               last_heartbeat=excluded.last_heartbeat,
+               updated_at=excluded.updated_at'
+        );
+        $stmt->execute([(int) $user['academy_id'],$ustadId,$isLive?1:0,$isLive?$now:null,$now,$now]);
+        api_audit($db,(int) $user['academy_id'],(int) $user['id'],
+            $isLive?'hifz.live_room_started':'hifz.live_room_stopped',
+            'hifz_live_room',(string) $ustadId,['isLive'=>$isLive]);
+        api_json_response(['ok'=>true,'ustadUserId'=>$ustadId,'isLive'=>$isLive]);
+    }
+
     if ($method === 'GET' && $path === 'hifz/lessons') {
         $user = api_current_user($db);
         $sql = 'SELECT l.*, student.display_name AS student_name, sp.roll AS student_roll, teacher.display_name AS ustad_name
