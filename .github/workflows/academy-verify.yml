@@ -46,9 +46,9 @@ jobs:
         run: npm run build:enterprise-pack
       - name: Build Enterprise cPanel deployment ZIP
         run: npm run build:enterprise-cpanel-pack
-      - name: Build nested Academy staging cPanel ZIP
+      - name: Build Academy staging cPanel ZIP
         env:
-          VITE_BASE_PATH: /academy/academy-update/
+          VITE_BASE_PATH: /academy-update/
           TADABBUR_PACK_NAME: academy-update-staging-cpanel.zip
         run: python3 scripts/create_enterprise_cpanel_pack.py
       - name: Build MDOHS Hifz Academy cPanel ZIP
@@ -113,7 +113,7 @@ jobs:
           path: public/downloads/*.zip
           if-no-files-found: error
           retention-days: 14
-      - name: Verify nested staging PWA and API paths
+      - name: Verify staging PWA and API paths
         run: |
           python3 - <<'PY'
           import json
@@ -122,12 +122,12 @@ jobs:
           archive = Path("public/downloads/academy-update-staging-cpanel.zip")
           with ZipFile(archive) as zf:
               manifest = json.loads(zf.read("manifest.webmanifest"))
-              assert manifest["start_url"] == "/academy/academy-update/", manifest
-              assert manifest["scope"] == "/academy/academy-update/", manifest
+              assert manifest["start_url"] == "/academy-update/", manifest
+              assert manifest["scope"] == "/academy-update/", manifest
               html = zf.read("index.html").decode()
-              assert "/academy/academy-update/assets/" in html, "Staging asset base missing"
+              assert "/academy-update/assets/" in html, "Staging asset base missing"
               sw = zf.read("sw.js").decode()
-              assert "/academy/academy-update/sw-notifications.js" in sw, "Service worker import path missing"
+              assert "/academy-update/sw-notifications.js" in sw, "Service worker import path missing"
           print("PASS: staging manifest, scope, asset and service-worker URLs use the academy subdomain document-root path")
           PY
       - name: PHP syntax checks
