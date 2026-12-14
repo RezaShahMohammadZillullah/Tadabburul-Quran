@@ -144,4 +144,4 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Added an additive SQLite `must_change_password` migration. A reset forces the Student to choose a new password on the next login before accessing normal API routes.
 - Existing password hashes are preserved unless an authorized Principal/Vartex Admin explicitly resets an account. No bulk password reset is performed.
 - Vartex Admin minimum password length remains 8; Student/Principal/Ustad minimum remains 6.
-- Automated CI and API smoke verification: pending.
+- Automated verification: PASS — Academy CI run `49363973725`; development verification run `49363973804`. TypeScript, Standard/Enterprise builds, PHP syntax, credential authorization/reset/forced-change smoke tests, staging ZIP integrity and 48-hour audio safety all passed. Real-browser staging acceptance remains.
