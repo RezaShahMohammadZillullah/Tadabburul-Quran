@@ -353,6 +353,16 @@ CREATE TABLE IF NOT EXISTS live_sessions (
   UNIQUE(academy_id, session_date, session_type)
 );
 CREATE INDEX IF NOT EXISTS idx_live_sessions_academy_date ON live_sessions(academy_id, session_date, starts_at);
+CREATE TABLE IF NOT EXISTS hifz_live_rooms (
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  ustad_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  is_live INTEGER NOT NULL DEFAULT 0 CHECK(is_live IN (0,1)),
+  started_at TEXT,
+  last_heartbeat TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(academy_id, ustad_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hifz_live_rooms_status ON hifz_live_rooms(academy_id, is_live, last_heartbeat);
 CREATE TABLE IF NOT EXISTS live_attendance (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
