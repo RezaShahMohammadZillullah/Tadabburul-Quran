@@ -18,6 +18,7 @@ def build_enterprise_bundle() -> Path:
         shutil.rmtree(ENTERPRISE_DIST_DIR)
     env = os.environ.copy()
     env["VITE_EDITION"] = "enterprise"
+    env["VITE_STAGING_DEPLOYMENT"] = "true" if "academy-update-staging" in PACK_NAME else "false"
     subprocess.run(
         [
             "npx",
