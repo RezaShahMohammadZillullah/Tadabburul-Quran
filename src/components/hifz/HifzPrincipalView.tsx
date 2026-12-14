@@ -34,6 +34,7 @@ import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzPrincipalViewProps {
   ustads?: HifzUstad[];
+  showStorageControls?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
@@ -59,6 +60,7 @@ interface HifzPrincipalViewProps {
 
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   ustads,
+  showStorageControls = true,
   students,
   submissions,
   storageConfig,
@@ -414,6 +416,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         </div>
       </section>
 
+      {showStorageControls && <>
       {/* Academy Info & Storage Mode Switcher */}
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3 border-b border-slate-100 dark:border-emerald-950/60 items-end">
@@ -528,6 +531,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
           </div>
         )}
       </section>
+      </>}
 
       {/* Ustad Supervision & Principal Notifications */}
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 sm:p-5 space-y-4">
