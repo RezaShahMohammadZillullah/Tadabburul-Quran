@@ -10,10 +10,14 @@ header('X-Frame-Options: DENY');
 header('Permissions-Policy: camera=(), microphone=(self), geolocation=()');
 
 $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
-session_name('tadabbur_academy_session');
+// Keep staging authentication cookies separate from Live, even in the same browser.
+$scriptPath = (string) (parse_url($_SERVER['SCRIPT_NAME'] ?? '', PHP_URL_PATH) ?: '');
+$appBasePath = dirname(dirname($scriptPath));
+$isStagingDeployment = basename($appBasePath) === 'academy-update';
+session_name($isStagingDeployment ? 'tadabbur_academy_staging_session' : 'tadabbur_academy_session');
 session_set_cookie_params([
     'lifetime' => 0,
-    'path' => '/',
+    'path' => $isStagingDeployment ? rtrim($appBasePath, '/') . '/' : '/',
     'secure' => $https,
     'httponly' => true,
     'samesite' => 'Lax',

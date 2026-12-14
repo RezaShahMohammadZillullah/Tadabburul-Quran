@@ -7,20 +7,48 @@ declare(strict_types=1);
  * The file must return an array of environment variable names and values.
  */
 (function (): void {
-    $projectRoot = dirname(__DIR__, 2);
-    $accountHome = dirname($projectRoot);
-    $privateConfig = $accountHome
-        . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private'
+    // Deployed layout: <account-home>/public_html/<app-root>/api/lib.php.
+    // Staging uses its own config below the same private parent directory.
+    $projectRoot = dirname(__DIR__);
+    $accountHome = dirname($projectRoot, 2);
+    $privateRoot = $accountHome
+        . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
+    $isStaging = basename($projectRoot) === 'academy-update';
+    $privateConfig = $privateRoot
+        . ($isStaging ? DIRECTORY_SEPARATOR . 'academy-update' : '')
         . DIRECTORY_SEPARATOR . 'config.php';
 
     if (!is_file($privateConfig) || !is_readable($privateConfig)) {
+        if ($isStaging) {
+            // Fail closed: never inherit the Live API enable flag or database path.
+            putenv('TADABBUR_ENTERPRISE_ENABLED=0');
+            $_ENV['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+            $_SERVER['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+        }
         return;
     }
 
     $settings = require $privateConfig;
     if (!is_array($settings)) {
         error_log('Tadabbur API: private config.php must return an array.');
+        if ($isStaging) {
+            putenv('TADABBUR_ENTERPRISE_ENABLED=0');
+            $_ENV['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+            $_SERVER['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+        }
         return;
+    }
+
+    if ($isStaging) {
+        // Staging always gets isolated storage, even if the host defines Live env vars.
+        // It also requires an explicit enable flag in its own private config.
+        if (($settings['TADABBUR_ENTERPRISE_ENABLED'] ?? '') !== '1') {
+            putenv('TADABBUR_ENTERPRISE_ENABLED=0');
+            $_ENV['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+            $_SERVER['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+        }
+        $settings['TADABBUR_DATA_DIR'] = $privateRoot . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'data';
+        $settings['TADABBUR_AUDIO_DIR'] = $privateRoot . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'audio';
     }
 
     $allowed = [
@@ -46,7 +74,7 @@ declare(strict_types=1);
         if (!array_key_exists($name, $settings) || !is_string($settings[$name])) {
             continue;
         }
-        if (getenv($name) === false) {
+        if ($isStaging || getenv($name) === false) {
             putenv($name . '=' . $settings[$name]);
             $_ENV[$name] = $settings[$name];
             $_SERVER[$name] = $settings[$name];
@@ -66,7 +94,7 @@ function api_now(): string {
 
 
 function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payload): void {
-    $autoload = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
+    $autoload = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
     $publicKey = getenv('VAPID_PUBLIC_KEY') ?: '';
     $privateKey = getenv('VAPID_PRIVATE_KEY') ?: '';
     $subject = getenv('VAPID_SUBJECT') ?: '';
@@ -126,13 +154,18 @@ function api_data_dir(): string {
         return rtrim($configured, DIRECTORY_SEPARATOR);
     }
 
-    $projectRoot = dirname(__DIR__, 2);
-    $outsideDocRoot = dirname($projectRoot) . DIRECTORY_SEPARATOR . 'tadabbur-private-data';
+    $projectRoot = dirname(__DIR__);
+    $accountHome = dirname($projectRoot, 2);
+    $privateRoot = $accountHome . DIRECTORY_SEPARATOR . 'tadabbur-enterprise-private';
+    $outsideDocRoot = $privateRoot
+        . (basename($projectRoot) === 'academy-update' ? DIRECTORY_SEPARATOR . 'academy-update' : '')
+        . DIRECTORY_SEPARATOR . 'data';
     if (is_dir($outsideDocRoot) || @mkdir($outsideDocRoot, 0700, true)) {
         return $outsideDocRoot;
     }
 
-    $fallback = $projectRoot . DIRECTORY_SEPARATOR . 'private-data';
+    // Never fall back to a publicly reachable directory under the app root.
+    $fallback = $outsideDocRoot;
     if (!is_dir($fallback)) {
         @mkdir($fallback, 0700, true);
     }

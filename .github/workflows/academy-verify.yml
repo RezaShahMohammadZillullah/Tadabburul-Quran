@@ -46,6 +46,11 @@ jobs:
         run: npm run build:enterprise-pack
       - name: Build Enterprise cPanel deployment ZIP
         run: npm run build:enterprise-cpanel-pack
+      - name: Build nested Academy staging cPanel ZIP
+        env:
+          VITE_BASE_PATH: /academy/academy-update/
+          TADABBUR_PACK_NAME: academy-update-staging-cpanel.zip
+        run: python3 scripts/create_enterprise_cpanel_pack.py
       - name: Build MDOHS Hifz Academy cPanel ZIP
         run: python3 scripts/create_mdo_hs_cpanel_pack.py
       - name: Verify generated ZIP integrity and edition separation
@@ -77,7 +82,12 @@ jobs:
                   "scripts/cleanup_academy_audio.php",
                   "scripts/generate_live_classes.php",
                   "vendor/autoload.php",
-                  "ENTERPRISE-CPANEL-SETUP.md"
+                  "ENTERPRISE-CPANEL-SETUP.md", "ACADEMY-STAGING-CPANEL-SETUP.md"
+              },
+              "academy-update-staging-cpanel.zip": {
+                  "index.html", "api/index.php", "api/lib.php",
+                  "api/drive.php", "api/.htaccess", "vendor/autoload.php",
+                  "ACADEMY-STAGING-CPANEL-SETUP.md"
               },
           }
           for filename, required in expected.items():
@@ -103,6 +113,23 @@ jobs:
           path: public/downloads/*.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Verify nested staging PWA and API paths
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from zipfile import ZipFile
+          archive = Path("public/downloads/academy-update-staging-cpanel.zip")
+          with ZipFile(archive) as zf:
+              manifest = json.loads(zf.read("manifest.webmanifest"))
+              assert manifest["start_url"] == "/academy/academy-update/", manifest
+              assert manifest["scope"] == "/academy/academy-update/", manifest
+              html = zf.read("index.html").decode()
+              assert "/academy/academy-update/assets/" in html, "Nested asset base missing"
+              sw = zf.read("sw.js").decode()
+              assert "/academy/academy-update/sw-notifications.js" in sw, "Service worker import path missing"
+          print("PASS: staging manifest, scope, asset and service-worker URLs use the nested base path")
+          PY
       - name: PHP syntax checks
         run: |
           php -l public/api/lib.php
