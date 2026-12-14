@@ -297,8 +297,8 @@ LESSON_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_conten
 [[ -n "$LESSON_ID" ]] || fail "Hifz lesson records were not persisted"
 
 # Student submits a recitation record; Ustad reviews it with word/ayah-level marks.
-api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations" "$student_csrf" \
-  "{\\"lessonId\\":$LESSON_ID,\\"transcript\\":\\"CI recitation submission\\",\\"studentNote\\":\\"Test submission\\",\\"peekCount\\":3,\\"hiddenMushafUsed\\":true,\\"hidePercentUsed\\":50,\\"durationSec\\":74,\\"fileSizeKb\\":164,\\"audioSourceType\\":\\"recorded\\"}"
+RECITATION_BODY="$(php -r 'echo json_encode(["lessonId"=>(int)$argv[1],"transcript"=>"CI recitation submission","studentNote"=>"Test submission","peekCount"=>3,"hiddenMushafUsed"=>true,"hidePercentUsed"=>50,"durationSec"=>74,"fileSizeKb"=>164,"audioSourceType"=>"recorded"]);' "$LESSON_ID")"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations" "$student_csrf" "$RECITATION_BODY"
 expect_status 201 "Student submits Hifz recitation"
 api_request "$STUDENT_COOKIE" GET "/api/hifz/recitations" "" ""
 expect_status 200 "Student reads own recitation history"
