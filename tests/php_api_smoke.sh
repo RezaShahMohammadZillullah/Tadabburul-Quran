@@ -205,11 +205,11 @@ expect_status 200 "Principal approves Ustad"
 api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
   '{"decision":"approve"}'
 expect_status 422 "Student approval requires Primary Ustad assignment"
-api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
-  "{\\"decision\\":\\"approve\\",\\"ustadUserId\\":$USTAD_ID}"
+STUDENT_APPROVAL_BODY="$(printf '{"decision":"approve","ustadUserId":%s}' "$USTAD_ID")"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" "$STUDENT_APPROVAL_BODY"
 expect_status 200 "Principal approves Student with Primary Ustad"
-api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
-  "{\\"decision\\":\\"approve\\",\\"ustadUserId\\":$USTAD_ID}"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/decision" "$principal_csrf" "$STUDENT_APPROVAL_BODY"
+
 expect_status 200 "Principal approves phone-only Student with Primary Ustad"
 
 # The assignment picker receives both account approval and Ustad profile status.
