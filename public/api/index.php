@@ -1365,6 +1365,51 @@ try {
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'live.settings_updated','academy',(string)$user['academy_id']);api_json_response(['ok'=>true]);
     }
 
+    if($method==='POST'&&$path==='live/sessions/start'){
+        api_require_csrf();
+        $user=api_current_user($db);
+        api_require_role($user,['principal','ustad']);
+        $body=api_request_json();
+        $title=trim((string)($body['title']??''));
+        if($title==='')$title='অতিরিক্ত লাইভ অডিও ক্লাস';
+        if(api_text_length($title)>100)api_error('LIVE_CLASS_TITLE_TOO_LONG',422);
+        $duration=(int)($body['durationMinutes']??60);
+        if($duration<15||$duration>180)api_error('INVALID_LIVE_CLASS_DURATION',422);
+        $academyId=(int)$user['academy_id'];
+        $settingsStmt=$db->prepare('SELECT timezone FROM academy_live_settings WHERE academy_id=?');
+        $settingsStmt->execute([$academyId]);
+        $timezoneName=(string)($settingsStmt->fetchColumn()?:'Asia/Dhaka');
+        try{$timezone=new DateTimeZone($timezoneName);}catch(Throwable $e){$timezone=new DateTimeZone('Asia/Dhaka');}
+        $localNow=new DateTimeImmutable('now',$timezone);
+        $startUtc=$localNow->setTimezone(new DateTimeZone('UTC'));
+        $endUtc=$startUtc->modify('+'.$duration.' minutes');
+        $ustadId=0;
+        if($user['role']==='ustad'){
+            $ustadId=(int)$user['id'];
+        }else{
+            $ustadId=(int)($body['ustadUserId']??0);
+            if($ustadId>0){
+                $check=$db->prepare("SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='ustad' AND u.status='approved' AND p.status='active'");
+                $check->execute([$ustadId,$academyId]);
+                if((int)$check->fetchColumn()!==1)api_error('USTAD_NOT_AVAILABLE',422);
+            }
+        }
+        $academyStmt=$db->prepare('SELECT room_slug FROM academies WHERE id=?');
+        $academyStmt->execute([$academyId]);
+        $roomSlug=(string)$academyStmt->fetchColumn();
+        if($roomSlug==='')api_error('ACADEMY_NOT_FOUND',404);
+        $room='Tadabbur-'.$roomSlug.'-extra-'.bin2hex(random_bytes(10));
+        $sessionDate=$localNow->format('Y-m-d');
+        $nowIso=api_now();
+        $stmt=$db->prepare("INSERT INTO live_sessions(academy_id,session_date,session_type,title,created_by,starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at) VALUES(?,?,'adhoc',?,?,?,?,?,'live',?,?,?)");
+        $stmt->execute([$academyId,$sessionDate,$title,(int)$user['id'],$startUtc->format('Y-m-d\TH:i:s\Z'),$endUtc->format('Y-m-d\TH:i:s\Z'),$ustadId?:null,$room,$nowIso,$nowIso]);
+        $sessionId=(int)$db->lastInsertId();
+        api_audit($db,$academyId,(int)$user['id'],'live.adhoc_session_started','live_session',(string)$sessionId,['title'=>$title,'durationMinutes'=>$duration,'ustadUserId'=>$ustadId?:null]);
+        $read=$db->prepare('SELECT s.*,u.display_name AS ustad_name FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.id=? AND s.academy_id=?');
+        $read->execute([$sessionId,$academyId]);
+        api_json_response(['ok'=>true,'session'=>$read->fetch()],201);
+    }
+
     if($method==='GET'&&$path==='live/sessions'){
         $user=api_current_user($db);$academyId=(int)$user['academy_id'];
         if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);}
