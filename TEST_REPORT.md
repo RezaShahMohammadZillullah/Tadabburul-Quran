@@ -79,6 +79,7 @@ No production release or cPanel upload until all relevant tests pass and generat
 - CSV download opened in Excel/LibreOffice and verified for Bangla UTF-8.
 - Jitsi room audio join/leave and visible Principal muted observation with real test accounts.
 - Hifz modal mute-all/per-student controls are still Demo-style local UI state; real Jitsi participant moderation is not verified or claimed.
+- Live status semantics: verified API tests prove Ustad-controlled start/stop and portal-heartbeat expiry, not Jitsi participant presence. Closing only the external Jitsi tab while leaving the Academy portal open is not detected.
 - Real Google Drive OAuth/remote archive and 48-hour cleanup on the actual hosting account.
 
 
