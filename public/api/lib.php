@@ -732,14 +732,23 @@ function api_current_user(PDO $db): array {
         api_error('ACADEMY_NOT_APPROVED', 403);
     }
     if ($user['role'] === 'student') {
-        $profile = $db->prepare('SELECT status, ustad_user_id FROM student_profiles WHERE user_id = ?');
-        $profile->execute([$userId]);
+        $profile = $db->prepare(
+            'SELECT sp.status, sp.ustad_user_id, assigned.status AS ustad_account_status, up.status AS ustad_profile_status
+             FROM student_profiles sp
+             LEFT JOIN users assigned ON assigned.id = sp.ustad_user_id AND assigned.academy_id = ?
+             LEFT JOIN ustad_profiles up ON up.user_id = assigned.id
+             WHERE sp.user_id = ?'
+        );
+        $profile->execute([(int) $user['academy_id'], $userId]);
         $studentProfile = $profile->fetch(PDO::FETCH_ASSOC);
         if (!$studentProfile || $studentProfile['status'] !== 'active') {
             api_error('STUDENT_ACCESS_INACTIVE', 403);
         }
         if (empty($studentProfile['ustad_user_id'])) {
             api_error('STUDENT_USTAD_UNASSIGNED', 403);
+        }
+        if ($studentProfile['ustad_account_status'] !== 'approved' || $studentProfile['ustad_profile_status'] !== 'active') {
+            api_error('STUDENT_USTAD_UNAVAILABLE', 403);
         }
     }
     if ($user['role'] === 'ustad') {
