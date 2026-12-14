@@ -287,6 +287,10 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     }, csrf);
     if (review.status === 'reviewed' && review.nextRange) {
       await request('/hifz/lessons/' + recitation.lesson_id, 'PATCH', { status: 'completed' }, csrf);
+      const currentNewSabaq = activeLessonsByStudent.get(Number(recitation.student_user_id))?.new_sabaq;
+      if (currentNewSabaq && currentNewSabaq.id !== recitation.lesson_id) {
+        await request('/hifz/lessons/' + currentNewSabaq.id, 'PATCH', { status: 'cancelled' }, csrf);
+      }
       await request('/hifz/lessons', 'POST', {
         studentUserId: recitation.student_user_id, lessonType: 'new_sabaq',
         surahId: review.nextRange.surahId, fromAyah: review.nextRange.fromAyah,
@@ -302,8 +306,13 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       throw new Error('ওস্তাদ অন্য ওস্তাদের শিক্ষার্থী পুনর্বণ্টন করতে পারবেন না।');
     }
     if (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah) {
+      const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
+      const current = activeLessonsByStudent.get(studentUserId)?.[lessonType];
+      if (current && current.surah_id === patch.assignedSurahId &&
+          current.from_ayah === patch.assignedFromAyah && current.to_ayah === patch.assignedToAyah) return;
+      if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
       await request('/hifz/lessons', 'POST', {
-        studentUserId, lessonType: lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক'),
+        studentUserId, lessonType,
         surahId: patch.assignedSurahId, fromAyah: patch.assignedFromAyah,
         toAyah: patch.assignedToAyah, notes: 'Hifz Demo workspace lesson assignment',
       }, csrf);
