@@ -120,4 +120,5 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Principal may optionally assign an approved active Ustad; Ustad-created session is assigned to that Ustad.
 - Session starts immediately, supports title + 15–180 minute duration, is listed to Students, and reuses existing attendance and 48-hour class-recording features.
 - Migration preserves existing session IDs, attendance, and audio references; multiple extra sessions per day allowed.
-- CI/API smoke and real class-time audio/provider acceptance pending. User says live class will be checked during a real class.
+- Academy CI `49365784717` and development verification `49365784656` PASS. TypeScript/builds, PHP syntax/API smoke, staging ZIP integrity, 48-hour audio safety, and Principal/Ustad on-demand session creation/attendance tests passed. Old-schema migration was independently simulated with existing attendance/audio foreign keys preserved.
+- Staging artifact ID `16796636812`; inner ZIP SHA-256 `2bd1e63011ea519ef2d0e6a06de5838744122dc49bfb54c7b5ee034210531c83`. Actual Jitsi/audio provider connection and student participation still need the user's real-class test. PR #17 remains open/unmerged; no deployment.
