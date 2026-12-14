@@ -2,7 +2,7 @@ name: Academy CI
 
 on:
   push:
-    branches: [Academy]
+    branches: [Academy, academy-contact-change-workflow]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +16,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Academy branch
+      - name: Checkout exact pushed commit
         uses: actions/checkout@v4
         with:
-          ref: Academy
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
