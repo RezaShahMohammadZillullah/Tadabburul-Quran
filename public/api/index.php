@@ -403,8 +403,8 @@ try {
                           FROM student_profiles sp
                           JOIN users u ON u.id = sp.user_id
                           LEFT JOIN academies a ON a.id = u.academy_id
-                          WHERE sp.roll = ? AND u.role = ? AND ' . ($isEmail ? 'lower(u.email) = ?' : 'u.phone = ?');
-            $lookupParams = [$studentId, 'student', $identifier];
+                          WHERE sp.roll = ? AND u.role = ? AND ' . ($isEmail ? 'lower(u.email) = ?' : 'u.phone = ?') . ' AND a.code = ?';
+            $lookupParams = [$studentId, 'student', $identifier, strtoupper(trim((string) ($body['academyCode'] ?? '')))];
             $rateIdentifier = 'student:' . $studentId . ':' . $identifier;
         } else {
             // Staff and Vartex Admin retain their existing contact-only login.
