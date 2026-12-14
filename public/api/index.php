@@ -31,6 +31,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     exit;
 }
 
+function api_generate_temporary_password(int $length = 12): string {
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    $password = '';
+    $max = strlen($alphabet) - 1;
+    for ($i = 0; $i < $length; $i++) {
+        $password .= $alphabet[random_int(0, $max)];
+    }
+    return $password;
+}
+
 function api_base64url(string $value): string {
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 }
@@ -224,6 +234,25 @@ try {
         api_json_response(['ok' => true, 'service' => 'tadabbur-academy-api', 'database' => 'sqlite']);
     }
 
+    if ($method === 'POST' && $path === 'auth/change-password') {
+        api_require_csrf();
+        $user = api_current_user($db, true);
+        $body = api_request_json();
+        $currentPassword = (string) ($body['currentPassword'] ?? '');
+        $newPassword = (string) ($body['newPassword'] ?? '');
+        $minimumLength = $user['role'] === 'vartex_admin' ? 8 : 6;
+        if (!password_verify($currentPassword, (string) $user['password_hash'])) {
+            api_error('CURRENT_PASSWORD_INVALID', 403);
+        }
+        if (api_text_length($newPassword) < $minimumLength || api_text_length($newPassword) > 128) {
+            api_error('PASSWORD_TOO_SHORT', 422, ['minimumLength' => $minimumLength]);
+        }
+        $db->prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?')
+            ->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int) $user['id']]);
+        api_audit($db, $user['academy_id'] !== null ? (int) $user['academy_id'] : null, (int) $user['id'], 'auth.password_changed', 'user', (string) $user['id'], ['forced' => !empty($user['must_change_password'])]);
+        api_json_response(['ok' => true, 'mustChangePassword' => false]);
+    }
+
     if ($method === 'GET' && $path === 'csrf') {
         api_json_response(['ok' => true, 'csrfToken' => api_csrf_token()]);
     }
@@ -233,7 +262,7 @@ try {
         if ($userId <= 0) {
             api_json_response(['ok' => true, 'authenticated' => false, 'csrfToken' => api_csrf_token()]);
         }
-        $user = api_current_user($db);
+        $user = api_current_user($db, true);
         api_json_response([
             'ok' => true,
             'authenticated' => true,
@@ -1058,6 +1087,67 @@ try {
         $db->prepare('UPDATE academies SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($values);
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'academy.updated', 'academy', (string) $user['academy_id'], $body);
         api_json_response(['ok' => true, 'academy' => api_get_academy($db, (int) $user['academy_id'])]);
+    }
+
+    if ($method === 'GET' && $path === 'student-credentials') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'vartex_admin']);
+        $sql = 'SELECT u.id AS user_id, u.display_name, u.email, u.phone,
+                       u.status AS account_status, u.last_login,
+                       sp.roll AS student_id, sp.level, sp.status AS student_status,
+                       a.name AS academy_name, a.code AS academy_code
+                FROM users u
+                JOIN student_profiles sp ON sp.user_id = u.id
+                JOIN academies a ON a.id = u.academy_id
+                WHERE u.role = ?';
+        $params = ['student'];
+        if ($user['role'] === 'principal') {
+            $sql .= ' AND u.academy_id = ?';
+            $params[] = (int) $user['academy_id'];
+        }
+        $sql .= ' ORDER BY a.name, CASE WHEN sp.roll IS NULL THEN 1 ELSE 0 END, sp.roll, u.display_name';
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && count($segments) === 3 && $segments[0] === 'student-credentials' && ctype_digit($segments[1]) && $segments[2] === 'reset-password') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'vartex_admin']);
+        $studentUserId = (int) $segments[1];
+        $stmt = $db->prepare(
+            'SELECT u.id, u.academy_id, u.role, u.display_name, a.code AS academy_code
+             FROM users u JOIN student_profiles sp ON sp.user_id = u.id
+             JOIN academies a ON a.id = u.academy_id WHERE u.id = ?'
+        );
+        $stmt->execute([$studentUserId]);
+        $student = $stmt->fetch();
+        if (!$student || $student['role'] !== 'student') api_error('STUDENT_NOT_FOUND', 404);
+        if ($user['role'] === 'principal' && (int) $student['academy_id'] !== (int) $user['academy_id']) {
+            api_error('STUDENT_NOT_FOUND', 404);
+        }
+        $temporaryPassword = api_generate_temporary_password(12);
+        $db->prepare('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?')
+            ->execute([password_hash($temporaryPassword, PASSWORD_DEFAULT), $studentUserId]);
+        api_audit(
+            $db,
+            (int) $student['academy_id'],
+            (int) $user['id'],
+            'student.password_reset',
+            'student',
+            (string) $studentUserId,
+            ['academyCode' => $student['academy_code'], 'forceChangeOnNextLogin' => true]
+        );
+        api_json_response([
+            'ok' => true,
+            'studentUserId' => $studentUserId,
+            'studentName' => $student['display_name'],
+            'academyCode' => $student['academy_code'],
+            'temporaryPassword' => $temporaryPassword,
+            'mustChangePassword' => true,
+            'shownOnce' => true,
+        ]);
     }
 
     if ($method === 'GET' && $path === 'students') {
