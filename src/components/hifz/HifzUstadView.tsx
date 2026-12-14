@@ -1219,9 +1219,16 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     src={activeSub.audioUrl}
                     onEnded={() => {
                       setIsPlaying(false);
-                      if (activeSub && !activeSub.listenedAt && listenedSubmissionIdRef.current !== activeSub.id) {
+                      const audio = audioRef.current;
+                      if (!audio || !activeSub?.audioUrl || !onMarkListened || activeSub.listenedAt || listenedSubmissionIdRef.current === activeSub.id) return;
+                      let playedSeconds = 0;
+                      for (let index = 0; index < audio.played.length; index += 1) {
+                        playedSeconds += audio.played.end(index) - audio.played.start(index);
+                      }
+                      // Do not count a user dragging the playhead straight to the end as listening.
+                      if (audio.duration > 0 && playedSeconds / audio.duration >= 0.9) {
                         listenedSubmissionIdRef.current = activeSub.id;
-                        void onMarkListened?.(activeSub.id);
+                        void onMarkListened(activeSub.id);
                       }
                     }}
                     onPause={() => setIsPlaying(false)}
