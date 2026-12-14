@@ -118,12 +118,17 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          manifest = json.loads(Path("dist-enterprise/manifest.webmanifest").read_text())
-          assert manifest["start_url"] == "/academy/academy-update/", manifest
-          assert manifest["scope"] == "/academy/academy-update/", manifest
-          html = Path("dist-enterprise/index.html").read_text()
-          assert "/academy/academy-update/assets/" in html, "Nested asset base missing"
-          print("PASS: staging manifest, scope and asset URLs use the nested base path")
+          from zipfile import ZipFile
+          archive = Path("public/downloads/academy-update-staging-cpanel.zip")
+          with ZipFile(archive) as zf:
+              manifest = json.loads(zf.read("manifest.webmanifest"))
+              assert manifest["start_url"] == "/academy/academy-update/", manifest
+              assert manifest["scope"] == "/academy/academy-update/", manifest
+              html = zf.read("index.html").decode()
+              assert "/academy/academy-update/assets/" in html, "Nested asset base missing"
+              sw = zf.read("sw.js").decode()
+              assert "/academy/academy-update/sw-notifications.js" in sw, "Service worker import path missing"
+          print("PASS: staging manifest, scope, asset and service-worker URLs use the nested base path")
           PY
       - name: PHP syntax checks
         run: |
