@@ -196,6 +196,21 @@ api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/
   '{"decision":"approve"}'
 expect_status 200 "Principal approves phone-only Student"
 
+# The assignment picker receives both account approval and Ustad profile status.
+api_request "$PRINCIPAL_COOKIE" GET "/api/ustads" "" ""
+expect_status 200 "Principal reads Ustad directory"
+ASSIGNABLE_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) {
+    if ((int)($item["user_id"] ?? 0) === (int)$argv[1]) {
+      echo (($item["status"] ?? "") === "active" && ($item["account_status"] ?? "") === "approved") ? "yes" : "no";
+      exit;
+    }
+  }
+  echo "missing";
+' "$USTAD_ID")"
+[[ "$ASSIGNABLE_USTAD" == "yes" ]] || fail "Approved active Ustad status was not exposed for assignment"
+
 # Principal assigns Student IDs (Roll Nos); student login requires ID + registered contact.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
   "{\"roll\":\"M001\",\"level\":\"primary\",\"ustadUserId\":$USTAD_ID}"
@@ -283,12 +298,18 @@ LESSON_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_conten
 
 # Student submits a recitation record; Ustad reviews it with word/ayah-level marks.
 api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations" "$student_csrf" \
-  "{\"lessonId\":$LESSON_ID,\"transcript\":\"CI recitation submission\",\"studentNote\":\"Test submission\"}"
+  "{\\"lessonId\\":$LESSON_ID,\\"transcript\\":\\"CI recitation submission\\",\\"studentNote\\":\\"Test submission\\",\\"peekCount\\":3,\\"hiddenMushafUsed\\":true,\\"hidePercentUsed\\":50,\\"durationSec\\":74,\\"fileSizeKb\\":164,\\"audioSourceType\\":\\"recorded\\"}"
 expect_status 201 "Student submits Hifz recitation"
 api_request "$STUDENT_COOKIE" GET "/api/hifz/recitations" "" ""
 expect_status 200 "Student reads own recitation history"
 RECITATION_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["id"] ?? "";')"
 [[ -n "$RECITATION_ID" ]] || fail "Recitation submission was not persisted"
+RECITATION_TELEMETRY="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  $r=$d["items"][0] ?? [];
+  echo implode("|",[(int)($r["peek_count"]??-1),(int)($r["hidden_mushaf_used"]??-1),(int)($r["hide_percent_used"]??-1),(int)($r["duration_sec"]??-1),(int)($r["file_size_kb"]??-1),($r["audio_source_type"]??"")]);
+')"
+[[ "$RECITATION_TELEMETRY" == "3|1|50|74|164|recorded" ]] || fail "Masking and peek telemetry was not persisted: $RECITATION_TELEMETRY"
 api_request "$USTAD_COOKIE" PATCH "/api/hifz/recitations/$RECITATION_ID" "$ustad_csrf" \
   '{"status":"needs_revision","score":85,"reviewNote":"Correct the marked word","marks":[{"category":"tajwid","ayahNumber":2,"wordPosition":3,"note":"Review madd length"}]}'
 expect_status 200 "Ustad reviews recitation with word mark"
