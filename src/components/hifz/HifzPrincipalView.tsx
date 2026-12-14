@@ -35,6 +35,7 @@ import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 interface HifzPrincipalViewProps {
   ustads?: HifzUstad[];
   showStorageControls?: boolean;
+  enableObserverRooms?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
@@ -61,6 +62,7 @@ interface HifzPrincipalViewProps {
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   ustads,
   showStorageControls = true,
+  enableObserverRooms = true,
   students,
   submissions,
   storageConfig,
@@ -342,6 +344,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         </div>
       </div>
 
+      {enableObserverRooms && <>
       {/* Silent Observer Grid for 5 Batches */}
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1012,8 +1015,9 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
           </table>
         </div>
       </section>
+      </>}
 
-      {observerBatchId &&
+      {enableObserverRooms && observerBatchId &&
         (() => {
           const u = ustadDirectory.find((item) => item.id === observerBatchId) ?? (ustadDirectory[0] ?? DEMO_USTADS[0]);
           const batch = students.filter((s) => s.ustadId === u.id);
