@@ -76,3 +76,20 @@ A second workflow run #2 is currently queued to generate and verify the Standard
 
 ## Next AI instructions
 Continue on `Academy`. Read AI_HANDOVER.md, TASK_STATUS.md, CHANGELOG.md and TEST_REPORT.md first. Inspect existing code before editing. Commit focused changes, preserve demo data and functionality, and update the four project documents with actual test results.
+
+
+## 2026-12-14 — Current handover: PR #17 Demo baseline parity
+
+- Active branch: `fix/principal-demo-parity-and-roster-csv`; PR #17 open against `Academy`.
+- Latest fully verified head: `d77a4f5bbb0ac7e577725673d5322714f2c06da8`.
+- Never redesign the Hifz views. `HifzStudentView`, `HifzUstadView`, and `HifzPrincipalView` remain the Demo baseline components. Live-only restrictions must be role/security driven and explicitly documented.
+- Principal panel is enabled. Its live status comes from `GET /hifz/live-rooms`, not the separate Fajr/Maghrib seven-day `live_sessions` schedule. The schedule alone is collapsed; Attendance Register and Academy Live Class Settings stay visible.
+- New table `hifz_live_rooms` is created with `CREATE TABLE IF NOT EXISTS` in API schema setup. Existing academy.sqlite is not replaced. GET is scoped by role: Principal sees active Ustads in own Academy; Ustad sees own room; Student sees only assigned Primary Ustad room. Ustad POST start/stop and heartbeat are self-only; stale room status expires after 180 seconds.
+- Hifz batch room URL remains the Demo-compatible per-Academy/per-Ustad room. Principal joins muted by default and is visible to participants; do not describe this as invisible observer. Invisible observer is deferred.
+- Principal Student instruction cascade deliberately matches Demo: selected Student plus their Primary Ustad, not an Academy-wide broadcast. Ustad instructions keep the Demo cascade. The inspected-submission action in live Academy sends a Ustad-only review request because role switching/impersonation is not allowed.
+- Principal roster CSV includes Roll, Student Name, Level, Primary Ustad and Account Status; UTF-8 BOM and CRLF.
+- Actual storage summary is from `/storage/summary`; do not show an estimated MB value in live Academy if the API is unavailable.
+- Ustad Student identity/contact/roll/assignment fields are read-only in live Academy; Ustad can still update lesson range. Account creation/approval stays with Principal.
+- Known limitation: Hifz modal's mute-all/per-student mic controls remain local Demo-style state; they are not wired to actual Jitsi participant mute commands. Do not claim Jitsi moderation parity until separately implemented and tested.
+- CI: Academy CI run `49333119391` and Academy development verification run `49333119396` both passed on the latest verified head. Artifacts: staging `16779381641`; distribution packs `16778832062`.
+- No merge, cPanel upload or deployment has been performed. Owner must manually deploy the staging package and run browser acceptance tests before release.
