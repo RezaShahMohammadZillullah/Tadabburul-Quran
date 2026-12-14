@@ -36,6 +36,7 @@ import {
   HifzNotification,
   HifzStorageConfig,
   HifzStudent,
+  HifzUstad,
   HifzSubmission,
   MicStateKind,
   QuranVerseEntry,
@@ -46,6 +47,7 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzStudentViewProps {
+  ustads?: HifzUstad[];
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -78,6 +80,7 @@ interface HifzStudentViewProps {
 }
 
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
+  ustads,
   students,
   submissions,
   notifications,
@@ -90,6 +93,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   onSubmitRecitation,
   onSetStudentMicState,
 }) => {
+  const ustadDirectory = ustads?.length ? ustads : DEMO_USTADS;
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const recorderCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,7 +103,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   );
 
   const currentUstad = useMemo(
-    () => DEMO_USTADS.find((u) => u.id === currentStudent.ustadId) ?? DEMO_USTADS[0],
+    () => ustadDirectory.find((u) => u.id === currentStudent.ustadId) ?? ustadDirectory[0] ?? DEMO_USTADS[0],
     [currentStudent.ustadId]
   );
 
@@ -1271,7 +1275,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         <VartexAudioRoomModal
           role="student"
           ustad={currentUstad}
-          allUstads={DEMO_USTADS}
+          allUstads={ustadDirectory}
           allRooms={liveRooms}
           room={currentRoom}
           batchStudents={batchStudents}
