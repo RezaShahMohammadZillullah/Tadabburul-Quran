@@ -184,7 +184,8 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL,
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
-  last_login TEXT
+  last_login TEXT,
+  CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 );
 CREATE TABLE IF NOT EXISTS principal_profiles (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
