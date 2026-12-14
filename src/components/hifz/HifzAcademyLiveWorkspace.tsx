@@ -447,7 +447,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           allowDemoFallback={false} canAddStudent={false} canEditStudentProfile={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
           onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
-          onAddStudent={() => ''} onSendNotification={payload => { void sendNotification(payload); }}
+          onAddStudent={() => ''} onSendNotification={sendNotification}
           onDismissNotification={id => { void dismissNotification(id); }}
           onToggleRoomLive={toggleRoomLive} onMuteAllStudents={muteAllStudents}
           onSetStudentMicState={setStudentMicState} onCompleteLivePass={completeLivePass}
@@ -460,7 +460,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           liveSessions={liveSessions} onOpenLiveSession={onOpenLiveSession}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={setSelectedSubmissionId}
-          onSendNotification={payload => { void sendNotification(payload); }}
+          onSendNotification={sendNotification}
           onSetStudentMicState={setStudentMicState}
         />
       )}
