@@ -34,6 +34,7 @@ import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzPrincipalViewProps {
   ustads?: HifzUstad[];
+  allowDemoFallback?: boolean;
   showStorageControls?: boolean;
   enableObserverRooms?: boolean;
   students: HifzStudent[];
@@ -61,6 +62,7 @@ interface HifzPrincipalViewProps {
 
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   ustads,
+  allowDemoFallback = true,
   showStorageControls = true,
   enableObserverRooms = true,
   students,
@@ -73,7 +75,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   onSendNotification,
   onSetStudentMicState,
 }) => {
-  const ustadDirectory = ustads?.length ? ustads : DEMO_USTADS;
+  const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [searchText, setSearchText] = useState('');
   const [ustadFilter, setUstadFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'reviewed' | 'pending' | 'retry' | 'missing'>('all');
@@ -169,7 +172,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         return {
           stu,
           sub,
-          ustad: ustadDirectory.find((u) => u.id === stu.ustadId) ?? DEMO_USTADS[0],
+          ustad: ustadDirectory.find((u) => u.id === stu.ustadId) ?? defaultUstad,
           majorCount: sub
             ? Object.values(sub.wordMarks || {}).filter((m) => m === 'major').length
             : 0,
@@ -1019,7 +1022,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 
       {enableObserverRooms && observerBatchId &&
         (() => {
-          const u = ustadDirectory.find((item) => item.id === observerBatchId) ?? (ustadDirectory[0] ?? DEMO_USTADS[0]);
+          const u = ustadDirectory.find((item) => item.id === observerBatchId) ?? defaultUstad;
           const batch = students.filter((s) => s.ustadId === u.id);
           const room = liveRooms[u.id] ?? {
             ustadId: u.id,
