@@ -241,7 +241,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
       activeSubStudent
         ? (ustadDirectory.find((u) => u.id === activeSubStudent.ustadId) ?? null)
         : null,
-    [activeSubStudent]
+    [activeSubStudent, ustadDirectory]
   );
 
   const activeSubVerses = useMemo(
@@ -422,7 +422,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
     notifications.forEach((n) => {
       if (n.targetType !== 'ustad') return;
       if (n.targetId === 'all') {
-        DEMO_USTADS.forEach((u) => {
+        ustadDirectory.forEach((u) => {
           counts[u.id] = (counts[u.id] ?? 0) + 1;
         });
       } else if (counts[n.targetId] !== undefined) {
@@ -434,7 +434,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
 
   const otherUstadsWithNotices = useMemo(
     () => ustadDirectory.filter((u) => u.id !== activeUstadId && (noticeCountsByUstad[u.id] ?? 0) > 0),
-    [noticeCountsByUstad, activeUstadId]
+    [noticeCountsByUstad, activeUstadId, ustadDirectory]
   );
 
   const visibleNotifications = useMemo(
@@ -447,7 +447,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   );
 
   const currentUstadObj =
-    DEMO_USTADS.find((u) => u.id === (activeUstadId === 'all' ? DEMO_USTADS[0].id : activeUstadId)) ??
+    ustadDirectory.find((u) => u.id === (activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? DEMO_USTADS[0].id) : activeUstadId)) ??
     (ustadDirectory[0] ?? DEMO_USTADS[0]);
   const currentUstadName = currentUstadObj.nameBn;
   const batchStudents = useMemo(
@@ -472,7 +472,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
             const targetLabel =
               n.targetId === 'all'
                 ? 'সকল ওস্তাদ'
-                : (DEMO_USTADS.find((u) => u.id === n.targetId)?.nameBn ?? 'নির্দিষ্ট ওস্তাদ');
+                : (ustadDirectory.find((u) => u.id === n.targetId)?.nameBn ?? 'নির্দিষ্ট ওস্তাদ');
             return (
               <div
                 key={n.id}
@@ -617,7 +617,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     setAssignSavedMsg(null);
                     setEditName('');
                     setEditRoll(students.reduce((acc, s) => Math.max(acc, s.roll), 0) + 1);
-                    setEditUstadId(activeUstadId === 'all' ? DEMO_USTADS[0].id : activeUstadId);
+                    setEditUstadId(activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? DEMO_USTADS[0].id) : activeUstadId);
                     setEditSurahId(67);
                     setEditFromAyah(1);
                     setEditToAyah(5);
@@ -741,7 +741,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     onChange={(e) => setEditUstadId(e.target.value)}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                   >
-                    {DEMO_USTADS.map((u) => (
+                    {ustadDirectory.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.nameBn}
                       </option>
