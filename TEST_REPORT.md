@@ -131,3 +131,10 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Inner cPanel ZIP: `academy-update-staging-cpanel.zip`; size 19,028,860 bytes; SHA-256 `2ffa678772147111db2c76bf7bdb612ee516a6af2bfaff4e2a76b5deee18911e`; 1,185 entries; ZIP integrity test passed.
 - Confirmed package contains `api/index.php`, `api/lib.php`, the new credential endpoints/migration and updated frontend bundle.
 - No merge, cPanel upload, production deployment or live database change was performed.
+
+
+## 2026-12-15 — On-demand Live Class coverage
+- Added API/UI support for Principal and Ustad to start additional live audio sessions immediately, independent of Fajr/Maghrib preset times.
+- Added API smoke cases for Principal creation, Ustad creation/self-assignment, Student create denial, Student attendance check-in, and Ustad verification.
+- Existing live audio/Jitsi provider connectivity and real student/teacher class-time interaction are not fully validated in CI; user will test during a real class.
+- Migration and full smoke/build verification pending next CI run.
