@@ -104,23 +104,28 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     whatsappGroupUrl: '',
   })).filter(item => item.id), [ustads]);
 
-  const activeLessonByStudent = useMemo(() => {
-    const map = new Map<number, Lesson>();
+  const activeLessonsByStudent = useMemo(() => {
+    const map = new Map<number, Partial<Record<Lesson['lesson_type'], Lesson>>>();
     for (const lesson of lessons) {
-      if (lesson.status === 'active' && !map.has(Number(lesson.student_user_id))) {
-        map.set(Number(lesson.student_user_id), lesson);
-      }
+      if (lesson.status !== 'active') continue;
+      const studentId = Number(lesson.student_user_id);
+      const current = map.get(studentId) || {};
+      if (!current[lesson.lesson_type]) current[lesson.lesson_type] = lesson;
+      map.set(studentId, current);
     }
     return map;
   }, [lessons]);
 
   const hifzStudents = useMemo<HifzStudent[]>(() => students.map((item, index) => {
     const id = Number(item.user_id ?? item.id);
-    const lesson = activeLessonByStudent.get(id) ??
+    const assignments = activeLessonsByStudent.get(id) || {};
+    const lesson = assignments.new_sabaq || assignments.sabqi || assignments.amukhta ||
       lessons.find(candidate => Number(candidate.student_user_id) === id);
-    const surahId = lesson?.surah_id ?? 1;
-    const fromAyah = lesson?.from_ayah ?? 1;
-    const toAyah = lesson?.to_ayah ?? 7;
+    const surahId = assignments.new_sabaq?.surah_id ?? lesson?.surah_id ?? 1;
+    const fromAyah = assignments.new_sabaq?.from_ayah ?? lesson?.from_ayah ?? 1;
+    const toAyah = assignments.new_sabaq?.to_ayah ?? lesson?.to_ayah ?? 7;
+    const sabqi = assignments.sabqi;
+    const amukhta = assignments.amukhta;
     const rollNumber = Number.parseInt(String(item.roll ?? ''), 10);
     return {
       id: String(id),
@@ -131,10 +136,16 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       assignedSurahId: surahId,
       assignedFromAyah: fromAyah,
       assignedToAyah: toAyah,
-      assignedLessonType: lessonTypeFromApi(lesson?.lesson_type || 'new_sabaq'),
+      assignedLessonType: lessonTypeFromApi(assignments.new_sabaq ? 'new_sabaq' : lesson?.lesson_type || 'new_sabaq'),
+      sabakiSurahId: sabqi?.surah_id,
+      sabakiFromAyah: sabqi?.from_ayah,
+      sabakiToAyah: sabqi?.to_ayah,
+      amukhtaSurahId: amukhta?.surah_id,
+      amukhtaFromAyah: amukhta?.from_ayah,
+      amukhtaToAyah: amukhta?.to_ayah,
       guardianPhone: item.guardian_phone || '',
     };
-  }), [students, lessons, activeLessonByStudent]);
+  }), [students, lessons, activeLessonsByStudent]);
 
   const hifzSubmissions = useMemo<HifzSubmission[]>(() => recitations.map(item => {
     const marks: Record<string, WordMarkKind> = {};
@@ -222,7 +233,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     hidePercentUsed: HifzHidePercent; audioUrl: string; audioSourceType: 'recorded' | 'sample'; audioBlob?: Blob;
   }) => {
     const studentId = Number(payload.studentId);
-    const lesson = activeLessonByStudent.get(studentId);
+    const lesson = activeLessonsByStudent.get(studentId)?.[lessonTypeToApi(payload.lessonType)];
     if (!lesson) throw new Error('আপনার জন্য কোনো সক্রিয় পাঠ নির্ধারিত নেই। Ustad-এর সঙ্গে যোগাযোগ করুন।');
     if (payload.audioSourceType !== 'recorded' || !payload.audioBlob) {
       throw new Error('বাস্তব তিলাওয়াতের অডিও রেকর্ড বা আপলোড করে জমা দিন।');
