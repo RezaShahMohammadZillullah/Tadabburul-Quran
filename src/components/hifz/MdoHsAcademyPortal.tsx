@@ -580,8 +580,6 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           user={user} students={students} ustads={ustads} lessons={lessons}
           recitations={recitations} notifications={notifications}
           storageSummary={storageSummary} driveStatus={driveStatus} csrf={csrf}
-          liveSessions={liveSessions}
-          onOpenLiveSession={sessionId => { const session = liveSessions.find(item => item.id === sessionId); if (session) void openJitsi(session); }}
           apiUrl={apiUrl} request={request}
           refresh={async () => { if (user) await refresh(user.role); }}
           onConnectStorage={connectGoogleDrive}
