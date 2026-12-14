@@ -200,6 +200,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [markNote,setMarkNote] = useState('');
   const [recitationFile,setRecitationFile] = useState<File|null>(null);
   const [approvals,setApprovals] = useState<any[]>([]);
+  const [approvalUstadSelections,setApprovalUstadSelections] = useState<Record<number,string>>({});
   const [academies,setAcademies] = useState<any[]>([]);
   const [newAcademyName,setNewAcademyName] = useState('');
   const [registerMode,setRegisterMode] = useState(false);
@@ -376,10 +377,18 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     finally { setBusy(false); }
   };
 
-  const decideApproval = async (id:number, decision:'approve'|'reject') => {
+  const decideApproval = async (id:number, decision:'approve'|'reject', ustadUserId?:number) => {
+    const approval = approvals.find(item => Number(item.id) === id);
+    if (decision === 'approve' && approval?.requested_role === 'student' && (!ustadUserId || ustadUserId <= 0)) {
+      setError('Student সক্রিয় করার আগে একজন approved ও active Ustad নির্ধারণ করুন।');
+      return;
+    }
     setBusy(true); setError('');
-    try { await request('/approvals/'+id+'/decision','POST',{decision,note:'Academy account review'},csrf); await refresh(user?.role === 'vartex_admin' ? 'vartex_admin' : 'principal'); setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।'); }
-    catch(e) { setError(e instanceof Error ? e.message : 'অনুমোদন ব্যর্থ'); }
+    try {
+      await request('/approvals/'+id+'/decision','POST',{decision,note:'Academy account review',...(ustadUserId ? {ustadUserId} : {})},csrf);
+      await refresh(user?.role === 'vartex_admin' ? 'vartex_admin' : 'principal');
+      setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।');
+    } catch(e) { setError(e instanceof Error ? e.message : 'অনুমোদন ব্যর্থ'); }
     finally { setBusy(false); }
   };
 
@@ -605,7 +614,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
             <div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideContactChange(Number(r.id),'approve')}>Approve & Activate</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideContactChange(Number(r.id),'reject')}>Reject</button></div>
           </article>)}
         </section>}
-        {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
+        {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex flex-wrap items-center gap-2">{user.role==='principal'&&a.requested_role==='student'&&<select className={inputClass+' min-w-[170px]'} required value={approvalUstadSelections[Number(a.id)]||String(assignableUstads[0]?.user_id??assignableUstads[0]?.id??'')} onChange={e=>setApprovalUstadSelections(previous=>({...previous,[Number(a.id)]:e.target.value}))}><option value="">Primary Ustad নির্বাচন</option>{assignableUstads.map(u=><option key={u.user_id??u.id} value={u.user_id??u.id}>{u.display_name}</option>)}</select>}<button className={buttonClass} disabled={busy||(user.role==='principal'&&a.requested_role==='student'&&assignableUstads.length===0)} onClick={()=>decideApproval(Number(a.id),'approve',user.role==='principal'&&a.requested_role==='student'?Number(approvalUstadSelections[Number(a.id)]||assignableUstads[0]?.user_id||assignableUstads[0]?.id||0):undefined)}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
         {user.role==='principal' && <form onSubmit={saveAcademyBranding} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">Academy Branding & Identity</h2>
           <p className="text-xs text-slate-500">এই প্রতিষ্ঠানের নাম, নিজস্ব লোগো ও accent colour শুধু এই Academy-তেই প্রয়োগ হবে। Vartex Engineering-এর platform identity অপরিবর্তিত থাকবে।</p>
