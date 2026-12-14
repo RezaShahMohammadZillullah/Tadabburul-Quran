@@ -4,8 +4,10 @@ const SW_CACHE_NAME = 'noor-daily-ayah-cfg-v1';
 const APP_SCOPE_URL = new URL(self.registration.scope);
 const APP_BASE_PATH = APP_SCOPE_URL.pathname.endsWith('/') ? APP_SCOPE_URL.pathname : `${APP_SCOPE_URL.pathname}/`;
 const appScopedUrl = (path) => {
-  if (/^https?:\/\//i.test(path)) return path;
-  return new URL(`${APP_BASE_PATH}${String(path).replace(/^\/+//, '')}`, APP_SCOPE_URL.origin).href;
+  const value = String(path);
+  if (value.startsWith('http://') || value.startsWith('https://')) return value;
+  const relativePath = value.startsWith('/') ? value.slice(1) : value;
+  return new URL(`${APP_BASE_PATH}${relativePath}`, APP_SCOPE_URL.origin).href;
 };
 
 self.addEventListener('notificationclick', (event) => {
