@@ -91,5 +91,6 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Actual storage summary is from `/storage/summary`; do not show an estimated MB value in live Academy if the API is unavailable.
 - Ustad Student identity/contact/roll/assignment fields are read-only in live Academy; Ustad can still update lesson range. Account creation/approval stays with Principal.
 - Known limitation: Hifz modal's mute-all/per-student mic controls remain local Demo-style state; they are not wired to actual Jitsi participant mute commands. Do not claim Jitsi moderation parity until separately implemented and tested.
+- Live status is a Ustad-controlled state plus Academy portal heartbeat, not a Jitsi webhook/participant-presence signal. Do not describe it as confirmed participant presence. If the portal remains open after the Jitsi tab closes, the status may remain live until manually stopped.
 - CI: Academy CI run `49334442863` and Academy development verification run `49334443043` both passed on the latest PR head. Final staging artifact `16779382540`; final inner ZIP SHA-256 `bdd90f5051d0d39b5889ccf33ad29cbea8353126c1a34c2da9153bd9d5532e59`.
 - No merge, cPanel upload or deployment has been performed. Owner must manually deploy the staging package and run browser acceptance tests before release.
