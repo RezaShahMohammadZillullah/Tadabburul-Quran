@@ -57,8 +57,6 @@ interface Props {
   notifications: Notice[];
   storageSummary?: any;
   driveStatus?: any;
-  liveSessions: Array<{ id: number; ustad_user_id?: number | null; status: string }>;
-  onOpenLiveSession?: (sessionId: number) => void;
   csrf: string;
   apiUrl: (path: string) => string;
   request: RequestFn;
@@ -81,7 +79,7 @@ const dateLabel = (value: string) => {
 
 export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   user, students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
-  liveSessions, onOpenLiveSession, csrf, apiUrl, request, refresh, onConnectStorage,
+  csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
   const academyCode = user.academy_code || new URLSearchParams(window.location.search).get('academy') || '';
   const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
