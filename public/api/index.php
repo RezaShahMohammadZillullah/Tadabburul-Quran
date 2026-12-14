@@ -1461,13 +1461,18 @@ try {
         }
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($file['tmp_name']) ?: '';
+        // fileinfo may report the container MIME (video/webm, video/mp4,
+        // application/ogg) even when MediaRecorder captured audio only.
         $extensions = [
             'audio/webm' => 'webm',
+            'video/webm' => 'webm',
             'audio/ogg' => 'ogg',
+            'application/ogg' => 'ogg',
             'audio/wav' => 'wav',
             'audio/x-wav' => 'wav',
             'audio/mpeg' => 'mp3',
             'audio/mp4' => 'm4a',
+            'video/mp4' => 'm4a',
             'audio/aac' => 'aac',
         ];
         if (!isset($extensions[$mime])) api_error('UNSUPPORTED_AUDIO_FORMAT', 415, ['mimeType' => $mime]);
