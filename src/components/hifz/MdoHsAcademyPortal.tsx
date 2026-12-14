@@ -446,7 +446,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Vartex Admin, Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
           <label className="block text-sm">Student ID / Roll No (শুধু শিক্ষার্থীদের জন্য)<input className={inputClass+' mt-1'} type="text" autoComplete="username" value={loginStudentId} onChange={e=>setLoginStudentId(e.target.value)} placeholder="শিক্ষার্থীর নির্ধারিত Student ID"/></label>
           <label className="block text-sm">নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর<input className={inputClass+' mt-1'} type="text" inputMode="text" autoComplete="username" required value={loginIdentifier} onChange={e=>setLoginIdentifier(e.target.value)}/></label>
-          <p className="text-xs text-slate-500">শিক্ষার্থী: Student ID + নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর। Principal/Ustad/Vartex Admin: Student ID ছাড়াই ইমেইল অথবা মোবাইল নম্বর।</p>
+          <p className="text-xs text-slate-500">শিক্ষার্থী: Student ID + নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর। Principal/Ustad: Student ID ছাড়াই ইমেইল অথবা মোবাইল নম্বর। Vartex Admin: শুধু ইমেইল।</p>
           <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
