@@ -41,8 +41,6 @@ interface HifzPrincipalViewProps {
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
   storageSummary?: { active_files?: number; active_mb?: number; retention_hours?: number; drive_connected?: boolean; drive_email?: string | null } | null;
-  liveSessions?: Array<{ id: number; ustad_user_id?: number | null; status: string }>;
-  onOpenLiveSession?: (sessionId: number) => void;
   liveRooms: Record<string, HifzLiveRoom>;
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onUpdateStorageConfig: (patch: Partial<HifzStorageConfig>) => void;
@@ -72,8 +70,6 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   submissions,
   storageConfig,
   storageSummary,
-  liveSessions = [],
-  onOpenLiveSession,
   liveRooms,
   fullQuranMap,
   onUpdateStorageConfig,
@@ -317,9 +313,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   };
 
   const isGdriveActive = storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected;
-  const activeLiveUstadCount = ustadDirectory.filter(ustad =>
-    liveSessions.some(session => Number(session.ustad_user_id) === Number(ustad.id) && session.status === 'live') || liveRooms[ustad.id]?.isLive
-  ).length;
+  const activeLiveUstadCount = ustadDirectory.filter(ustad => liveRooms[ustad.id]?.isLive).length;
 
   return (
     <div className="space-y-6">
@@ -392,8 +386,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {ustadDirectory.map((ustad) => {
             const room = liveRooms[ustad.id];
-            const liveSession = liveSessions.find(session => Number(session.ustad_user_id) === Number(ustad.id) && session.status === 'live');
-            const isLive = Boolean(liveSession) || !!room?.isLive;
+            const isLive = !!room?.isLive;
             const batch = students.filter((s) => s.ustadId === ustad.id);
             const activeReciter =
               isLive && room?.activeReciterStudentId
@@ -422,7 +415,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                     {isLive
                       ? `${toBnDigits(batch.length)} ছাত্র · ${
-                          activeReciter ? `পড়ছেন: ${activeReciter.nameBn}` : liveSession ? 'নির্ধারিত লাইভ সেশন' : room?.startedAtLabel ?? 'চলছে'
+                          activeReciter ? `পড়ছেন: ${activeReciter.nameBn}` : room?.startedAtLabel ?? 'চলছে'
                         }`
                       : `${toBnDigits(batch.length)} এনলিস্টেড · ${ustad.batchScheduleBn}`}
                   </div>
@@ -430,7 +423,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => { if (liveSession && onOpenLiveSession) onOpenLiveSession(liveSession.id); else setObserverBatchId(ustad.id); }}
+                  onClick={() => setObserverBatchId(ustad.id)}
                   className={`w-full min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                     isLive
                       ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
