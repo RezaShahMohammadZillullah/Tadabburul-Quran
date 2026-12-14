@@ -279,8 +279,9 @@ php -r '
 ' "$USTAD_ID"
 api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
 expect_status 200 "Principal refreshes stale Hifz live-room status"
+STALE_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
 STALE_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
-[[ "$STALE_ROOM_LIVE" == "0" ]] || fail "Stale Hifz room heartbeat was not expired"
+[[ "$STALE_ROOM_ID" == "$USTAD_ID" && "$STALE_ROOM_LIVE" != "1" ]] || fail "Stale Hifz room heartbeat was not expired"
 api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":true}'
 expect_status 200 "Ustad restarts Hifz live room after stale heartbeat"
 api_request "$USTAD_COOKIE" GET "/api/students" "" ""
