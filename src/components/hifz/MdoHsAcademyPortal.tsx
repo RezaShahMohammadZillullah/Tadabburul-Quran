@@ -130,7 +130,7 @@ const SURAH_NAMES = [
   "আন-নাস"
 ] as const;
 const ACADEMY_CODE = (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
-const API = '/api/router.php?route=';
+const API = `${import.meta.env.BASE_URL}api/router.php?route=`;
 const apiUrl = (path: string) => { const [route, query] = path.split('?'); return API + route + (query ? '&' + query : '') + '&academyCode=' + encodeURIComponent(ACADEMY_CODE); };
 
 async function request(path: string, method = 'GET', body?: unknown, csrf?: string) {
