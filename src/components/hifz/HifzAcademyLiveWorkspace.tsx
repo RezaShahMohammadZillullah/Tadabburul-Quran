@@ -315,6 +315,16 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const updateStudentLesson = async (studentId: string, patch: Partial<HifzStudent>) => {
     const studentUserId = Number(studentId);
+    const currentStudent = hifzStudents.find(student => student.id === String(studentId));
+    if (user.role === 'ustad' && currentStudent && (
+      (patch.nameBn !== undefined && patch.nameBn !== currentStudent.nameBn) ||
+      (patch.roll !== undefined && patch.roll !== currentStudent.roll) ||
+      (patch.paraBn !== undefined && patch.paraBn !== currentStudent.paraBn) ||
+      (patch.guardianPhone !== undefined && patch.guardianPhone !== currentStudent.guardianPhone) ||
+      (patch.ustadId !== undefined && patch.ustadId !== currentStudent.ustadId)
+    )) {
+      throw new Error('নাম, রোল, অভিভাবকের যোগাযোগ ও Ustad assignment Principal-এর অনুমোদিত কাজ।');
+    }
     if (patch.ustadId && user.role === 'ustad' && patch.ustadId !== String(user.id)) {
       throw new Error('ওস্তাদ অন্য ওস্তাদের শিক্ষার্থী পুনর্বণ্টন করতে পারবেন না।');
     }
@@ -434,7 +444,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         <HifzUstadView
           ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
-          allowDemoFallback={false} canAddStudent={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
+          allowDemoFallback={false} canAddStudent={false} canEditStudentProfile={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
           onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
           onAddStudent={() => ''} onSendNotification={payload => { void sendNotification(payload); }}
