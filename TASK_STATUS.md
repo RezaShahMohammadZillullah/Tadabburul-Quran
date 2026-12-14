@@ -145,3 +145,11 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Existing password hashes are preserved unless an authorized Principal/Vartex Admin explicitly resets an account. No bulk password reset is performed.
 - Vartex Admin minimum password length remains 8; Student/Principal/Ustad minimum remains 6.
 - Automated verification: PASS — Academy CI run `49363973725`; development verification run `49363973804`. TypeScript, Standard/Enterprise builds, PHP syntax, credential authorization/reset/forced-change smoke tests, staging ZIP integrity and 48-hour audio safety all passed. Real-browser staging acceptance remains.
+
+
+## 2026-12-15 — On-demand Live Audio Classes
+- Added additional `adhoc` live sessions alongside scheduled Fajr/Maghrib classes. Principal and active Ustad can start a session immediately, independent of preset prayer times.
+- Principal may optionally assign an active Ustad; Ustad-created sessions are assigned to the creator. Session title and duration (15–180 minutes) are stored; the portal offers 30/45/60/90/120/180-minute choices.
+- Newly created sessions are immediately `live`, use a unique room name, appear in the Academy's live-session list for Students, and reuse existing attendance/recording pipeline.
+- SQLite migration rebuilds `live_sessions` transactionally, preserves existing IDs/rows and child references from attendance/audio. Multiple on-demand sessions per date are allowed; Fajr/Maghrib uniqueness remains enforced.
+- API smoke coverage added for Principal/Ustad creation, creator assignment, Student denial, and Student attendance + Ustad verification. Real class-time audio/provider test remains with user.
