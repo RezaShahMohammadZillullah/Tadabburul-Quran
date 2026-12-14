@@ -663,7 +663,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
         <div className="mt-4 pt-3 border-t border-slate-100 dark:border-emerald-950/60 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#08130F] rounded-xl">
-            {lessonTypeOptions.map((lt) => (
+            {lessonTypeOptions.length === 0 ? <span className="px-3 py-2 text-xs text-amber-700 dark:text-amber-300">ওস্তাদ এখনো কোনো সক্রিয় পাঠ নির্ধারণ করেননি।</span> : lessonTypeOptions.map((lt) => (
               <button
                 key={lt}
                 type="button"
