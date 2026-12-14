@@ -135,3 +135,13 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Review status remains `submitted` until Ustad evaluation; final statuses remain `reviewed` or `needs_revision`.
 - API smoke test extended for role authorization, timestamp persistence and idempotency.
 - CI has not run for these commits; TypeScript/PHP/API smoke and staging browser acceptance are not yet verified. No merge or deployment.
+
+
+## 2026-12-15 — Student Credentials Management (PR #17)
+- Added a Principal-scoped and Vartex Admin global Student Credentials directory with Academy, Student ID/Roll, Email, Mobile, account/profile status and Last Login.
+- Added UTF-8 BOM/CRLF CSV export with spreadsheet formula-injection protection.
+- Added authorized, audited Student password reset. A random 12-character temporary password is returned once and is never stored in plaintext or written to audit metadata.
+- Added an additive SQLite `must_change_password` migration. A reset forces the Student to choose a new password on the next login before accessing normal API routes.
+- Existing password hashes are preserved unless an authorized Principal/Vartex Admin explicitly resets an account. No bulk password reset is performed.
+- Vartex Admin minimum password length remains 8; Student/Principal/Ustad minimum remains 6.
+- Automated CI and API smoke verification: pending.
