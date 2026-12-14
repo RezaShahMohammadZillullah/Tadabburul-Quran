@@ -246,8 +246,15 @@ try {
         $role = (string) ($body['role'] ?? '');
         $phone = api_normalize_phone(isset($body['phone']) ? (string) $body['phone'] : null);
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
+        if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190)) {
             api_error('INVALID_EMAIL', 422);
+        }
+        $email = $email !== '' ? $email : null;
+        if ($email === null && $phone === null) {
+            api_error('EMAIL_OR_PHONE_REQUIRED', 422);
+        }
+        if ($role === 'vartex_admin') {
+            api_error('INVALID_REGISTRATION_ROLE', 422);
         }
         if ($displayName === '' || api_text_length($displayName) > 120) {
             api_error('INVALID_DISPLAY_NAME', 422);
@@ -307,6 +314,16 @@ try {
             }
         }
 
+        $duplicate = $db->prepare("SELECT id FROM users
+            WHERE (? IS NOT NULL AND email = ?)
+               OR (? IS NOT NULL AND role <> 'student' AND phone = ?)
+            LIMIT 1");
+        $duplicate->execute([$email, $email, $phone, $phone]);
+        if ($duplicate->fetchColumn()) {
+            $db->rollBack();
+            api_error('EMAIL_OR_PHONE_ALREADY_REGISTERED', 409);
+        }
+
         $insertUser = $db->prepare(
             'INSERT INTO users(academy_id, email, phone, display_name, password_hash, role, status, created_at)
              VALUES(?,?,?,?,?,?,?,?)'
@@ -364,20 +381,45 @@ try {
     if ($method === 'POST' && $path === 'auth/login') {
         api_require_csrf();
         $body = api_request_json();
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        $identifier = trim((string) ($body['identifier'] ?? $body['email'] ?? ''));
+        $studentId = trim((string) ($body['studentId'] ?? ''));
         $password = (string) ($body['password'] ?? '');
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $password === '') {
+        if ($identifier === '' || $password === '') {
             api_error('INVALID_CREDENTIALS', 422);
         }
-        api_rate_limit($db, $email);
-        $stmt = $db->prepare(
-            'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
-             FROM users u LEFT JOIN academies a ON a.id = u.academy_id WHERE u.email = ?'
-        );
-        $stmt->execute([$email]);
+        $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+        if ($isEmail) {
+            $identifier = strtolower($identifier);
+        } else {
+            $phoneIdentifier = api_normalize_phone($identifier);
+            if ($phoneIdentifier === null) api_error('INVALID_CREDENTIALS', 422);
+            $identifier = $phoneIdentifier;
+        }
+
+        if ($studentId !== '') {
+            // Student accounts must always be identified by their academy-assigned Student ID (Roll No)
+            // plus their own registered email or shared guardian mobile number.
+            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+                          FROM student_profiles sp
+                          JOIN users u ON u.id = sp.user_id
+                          LEFT JOIN academies a ON a.id = u.academy_id
+                          WHERE sp.roll = ? AND u.role = ? AND ' . ($isEmail ? 'lower(u.email) = ?' : 'u.phone = ?') . ' AND a.code = ?';
+            $lookupParams = [$studentId, 'student', $identifier, strtoupper(trim((string) ($body['academyCode'] ?? '')))];
+            $rateIdentifier = 'student:' . $studentId . ':' . $identifier;
+        } else {
+            // Staff and Vartex Admin retain their existing contact-only login.
+            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+                          FROM users u LEFT JOIN academies a ON a.id = u.academy_id
+                          WHERE ' . ($isEmail ? 'lower(u.email) = ? AND u.role IN (\'principal\',\'ustad\',\'vartex_admin\')' : 'u.phone = ? AND u.role IN (\'principal\',\'ustad\')');
+            $lookupParams = [$identifier];
+            $rateIdentifier = $identifier;
+        }
+        api_rate_limit($db, $rateIdentifier);
+        $stmt = $db->prepare($lookupSql);
+        $stmt->execute($lookupParams);
         $user = $stmt->fetch();
         if (!$user || !password_verify($password, (string) $user['password_hash'])) {
-            api_record_login_result($db, $email, false);
+            api_record_login_result($db, $rateIdentifier, false);
             api_error('INVALID_CREDENTIALS', 401);
         }
         if ($user['role'] !== 'vartex_admin') {
@@ -385,19 +427,19 @@ try {
             $accountAcademyCode = strtoupper((string) ($user['academy_code'] ?? ''));
             if ($requestedAcademyCode === '' || $accountAcademyCode === '' ||
                 !hash_equals($accountAcademyCode, $requestedAcademyCode)) {
-                api_record_login_result($db, $email, false);
+                api_record_login_result($db, $rateIdentifier, false);
                 api_error('ACADEMY_CONTEXT_MISMATCH', 403);
             }
         }
         if ($user['status'] !== 'approved') {
-            api_record_login_result($db, $email, false);
+            api_record_login_result($db, $rateIdentifier, false);
             api_error('ACCOUNT_NOT_APPROVED', 403, ['status' => $user['status']]);
         }
         if ($user['role'] !== 'vartex_admin' && $user['academy_status'] !== 'approved') {
-            api_record_login_result($db, $email, false);
+            api_record_login_result($db, $rateIdentifier, false);
             api_error('ACADEMY_NOT_APPROVED', 403);
         }
-        api_record_login_result($db, $email, true);
+        api_record_login_result($db, $rateIdentifier, true);
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -681,6 +723,102 @@ try {
             api_error('FORBIDDEN', 403);
         }
         api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && $path === 'contact-change-requests') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['student', 'ustad']);
+        $body = api_request_json();
+        $requestedEmail = strtolower(trim((string) ($body['email'] ?? '')));
+        $requestedPhone = api_normalize_phone(isset($body['phone']) ? (string) $body['phone'] : null);
+        // Empty inputs retain the existing contact; removal is not allowed through this workflow.
+        $email = $requestedEmail !== '' ? $requestedEmail : ($user['email'] ?: null);
+        $phone = $requestedPhone !== null ? $requestedPhone : ($user['phone'] ?: null);
+        $applicantType = (string) ($body['applicantType'] ?? ($user['role'] === 'student' ? 'student' : 'ustad'));
+        $applicantName = trim((string) ($body['applicantName'] ?? ''));
+        if (!in_array($applicantType, ['student','guardian','ustad'], true) ||
+            ($user['role'] === 'ustad' && $applicantType !== 'ustad') ||
+            ($user['role'] === 'student' && !in_array($applicantType, ['student','guardian'], true))) {
+            api_error('INVALID_APPLICANT_TYPE', 422);
+        }
+        if ($applicantType === 'guardian' && $applicantName === '') api_error('GUARDIAN_NAME_REQUIRED', 422);
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
+        if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
+        if ($email === null && $phone === null) api_error('CONTACT_REQUIRED', 422);
+        if ($email === ($user['email'] ?: null) && $phone === ($user['phone'] ?: null)) api_error('CONTACT_UNCHANGED', 422);
+        if ($email !== null) {
+            $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
+            $check->execute([$email, (int) $user['id']]);
+            if ($check->fetchColumn()) api_error('EMAIL_ALREADY_IN_USE', 409);
+        }
+        if ($user['role'] === 'ustad' && $phone !== null) {
+            $check = $db->prepare("SELECT id FROM users WHERE phone=? AND id<>? AND role<>'student'");
+            $check->execute([$phone, (int) $user['id']]);
+            if ($check->fetchColumn()) api_error('PHONE_ALREADY_IN_USE', 409);
+        }
+        $pending = $db->prepare("SELECT id FROM contact_change_requests WHERE user_id=? AND status='pending'");
+        $pending->execute([(int) $user['id']]);
+        if ($pending->fetchColumn()) api_error('CONTACT_CHANGE_ALREADY_PENDING', 409);
+        $db->prepare('INSERT INTO contact_change_requests(academy_id,user_id,submitted_by,applicant_type,applicant_name,requested_email,requested_phone,status,requested_at) VALUES(?,?,?,?,?,?,?,\'pending\',?)')
+            ->execute([(int) $user['academy_id'], (int) $user['id'], (int) $user['id'], $applicantType, $applicantName ?: null, $email, $phone, api_now()]);
+        $requestId = (int) $db->lastInsertId();
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'contact_change.submitted', 'contact_change_request', (string) $requestId, ['applicantType'=>$applicantType]);
+        api_json_response(['ok'=>true,'requestId'=>$requestId,'status'=>'pending'], 201);
+    }
+
+    if ($method === 'GET' && $path === 'contact-change-requests') {
+        $user = api_current_user($db);
+        if ($user['role'] === 'principal') {
+            $stmt = $db->prepare("SELECT r.*,u.display_name,u.role AS account_role,u.email AS current_email,u.phone AS current_phone
+                FROM contact_change_requests r JOIN users u ON u.id=r.user_id
+                WHERE r.academy_id=? AND r.status='pending' ORDER BY r.requested_at");
+            $stmt->execute([(int) $user['academy_id']]);
+        } elseif (in_array($user['role'], ['student','ustad'], true)) {
+            $stmt = $db->prepare('SELECT * FROM contact_change_requests WHERE user_id=? ORDER BY requested_at DESC LIMIT 10');
+            $stmt->execute([(int) $user['id']]);
+        } else {
+            api_error('FORBIDDEN', 403);
+        }
+        api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && count($segments) === 2 && $segments[0] === 'contact-change-requests' && ctype_digit($segments[1])) {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        $body = api_request_json();
+        $decision = (string) ($body['decision'] ?? '');
+        if (!in_array($decision, ['approve','reject'], true)) api_error('INVALID_DECISION', 422);
+        $stmt = $db->prepare('SELECT r.*,u.role AS account_role FROM contact_change_requests r JOIN users u ON u.id=r.user_id WHERE r.id=? AND r.academy_id=?');
+        $stmt->execute([(int) $segments[1], (int) $user['academy_id']]);
+        $request = $stmt->fetch();
+        if (!$request || $request['status'] !== 'pending') api_error('CONTACT_CHANGE_NOT_FOUND_OR_DECIDED', 404);
+        $db->beginTransaction();
+        $now = api_now();
+        if ($decision === 'approve') {
+            $email = $request['requested_email'];
+            $phone = $request['requested_phone'];
+            if ($email !== null) {
+                $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
+                $check->execute([$email, (int) $request['user_id']]);
+                if ($check->fetchColumn()) { $db->rollBack(); api_error('EMAIL_ALREADY_IN_USE', 409); }
+            }
+            if ($request['account_role'] !== 'student' && $phone !== null) {
+                $check = $db->prepare("SELECT id FROM users WHERE phone=? AND id<>? AND role<>'student'");
+                $check->execute([$phone, (int) $request['user_id']]);
+                if ($check->fetchColumn()) { $db->rollBack(); api_error('PHONE_ALREADY_IN_USE', 409); }
+            }
+            $db->prepare('UPDATE users SET email=?,phone=? WHERE id=?')->execute([$email,$phone,(int)$request['user_id']]);
+        }
+        $newStatus = $decision === 'approve' ? 'approved' : 'rejected';
+        $db->prepare('UPDATE contact_change_requests SET status=?,decided_at=?,decided_by=?,decision_note=? WHERE id=?')
+            ->execute([$newStatus,$now,(int)$user['id'],trim((string)($body['note']??''))?:null,(int)$request['id']]);
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'contact_change.'.$newStatus,'user',(string)$request['user_id'],[
+            'requestId'=>(int)$request['id'],'applicantType'=>$request['applicant_type'],'submittedBy'=>(int)$request['submitted_by']
+        ]);
+        $db->commit();
+        api_json_response(['ok'=>true,'requestId'=>(int)$request['id'],'status'=>$newStatus]);
     }
 
     if ($method === 'POST' && count($segments) === 3 && $segments[0] === 'approvals' && $segments[2] === 'decision') {

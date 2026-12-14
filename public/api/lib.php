@@ -175,8 +175,8 @@ CREATE TABLE IF NOT EXISTS academies (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
-  email TEXT NOT NULL UNIQUE,
-  phone TEXT UNIQUE,
+  email TEXT UNIQUE,
+  phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('student','ustad','principal','vartex_admin')),
@@ -184,7 +184,8 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TEXT NOT NULL,
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
-  last_login TEXT
+  last_login TEXT,
+  CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 );
 CREATE TABLE IF NOT EXISTS principal_profiles (
   user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -218,6 +219,22 @@ CREATE TABLE IF NOT EXISTS approval_requests (
   decision_note TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_approval_pending ON approval_requests(academy_id, status, requested_at);
+CREATE TABLE IF NOT EXISTS contact_change_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  submitted_by INTEGER NOT NULL REFERENCES users(id),
+  applicant_type TEXT NOT NULL CHECK(applicant_type IN ('student','guardian','ustad')),
+  applicant_name TEXT,
+  requested_email TEXT,
+  requested_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+  requested_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by INTEGER REFERENCES users(id),
+  decision_note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_contact_change_pending ON contact_change_requests(academy_id,status,requested_at);
 CREATE TABLE IF NOT EXISTS student_assignments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
@@ -399,6 +416,89 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
   note TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+SQL);
+
+    // Safe, idempotent migration: make email optional while preserving every user ID and FK.
+    // SQLite cannot drop NOT NULL in-place, so rebuild only the users table with FK checks
+    // temporarily disabled. Child tables continue to reference the canonical "users" name.
+    $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll();
+    $emailColumn = null;
+    foreach ($userColumns as $column) {
+        if (($column['name'] ?? '') === 'email') { $emailColumn = $column; break; }
+    }
+    $phoneHasUniqueConstraint = false;
+    foreach ($pdo->query('PRAGMA index_list(users)')->fetchAll() as $index) {
+        // Ignore partial unique indexes such as the new non-student phone index.
+        // Only a legacy table-level UNIQUE(phone) constraint requires a table rebuild.
+        if ((int) ($index['unique'] ?? 0) !== 1 || (int) ($index['partial'] ?? 0) === 1) continue;
+        $indexName = str_replace('"', '""', (string) $index['name']);
+        $indexedColumns = $pdo->query('PRAGMA index_info("' . $indexName . '")')->fetchAll(PDO::FETCH_COLUMN, 2);
+        if ($indexedColumns === ['phone']) { $phoneHasUniqueConstraint = true; break; }
+    }
+    if (($emailColumn && (int) $emailColumn['notnull'] === 1) || $phoneHasUniqueConstraint) {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        try {
+            $pdo->beginTransaction();
+            $pdo->exec(<<<'SQL'
+CREATE TABLE users_email_optional (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
+  email TEXT UNIQUE,
+  phone TEXT,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('student','ustad','principal','vartex_admin')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')),
+  created_at TEXT NOT NULL,
+  approved_at TEXT,
+  approved_by INTEGER REFERENCES users(id),
+  last_login TEXT,
+  CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
+)
+SQL);
+            $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login)
+                SELECT id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login FROM users');
+            $pdo->exec('DROP TABLE users');
+            $pdo->exec('ALTER TABLE users_email_optional RENAME TO users');
+            $pdo->commit();
+        } catch (Throwable $migrationError) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            throw $migrationError;
+        }
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    }
+
+    // Only staff contact numbers must be unique. Student accounts may share a parent's phone.
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_phone_unique
+        ON users(phone) WHERE role <> 'student' AND phone IS NOT NULL");
+
+    // Create roll uniqueness triggers only after the users-table rebuild is complete.
+    // Otherwise SQLite rejects the temporary period when the old users table is dropped.
+    $pdo->exec(<<<'SQL'
+CREATE TRIGGER IF NOT EXISTS trg_student_roll_unique_insert
+BEFORE INSERT ON student_profiles
+WHEN NEW.roll IS NOT NULL AND EXISTS (
+    SELECT 1 FROM student_profiles sp
+    JOIN users existing_user ON existing_user.id = sp.user_id
+    JOIN users new_user ON new_user.id = NEW.user_id
+    WHERE existing_user.academy_id = new_user.academy_id AND sp.roll = NEW.roll
+)
+BEGIN
+    SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_student_roll_unique_update
+BEFORE UPDATE OF roll ON student_profiles
+WHEN NEW.roll IS NOT NULL AND EXISTS (
+    SELECT 1 FROM student_profiles sp
+    JOIN users existing_user ON existing_user.id = sp.user_id
+    JOIN users new_user ON new_user.id = NEW.user_id
+    WHERE existing_user.academy_id = new_user.academy_id
+      AND sp.roll = NEW.roll AND sp.user_id <> NEW.user_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
+END;
 SQL);
 
     // Additive migrations for existing cPanel SQLite databases.

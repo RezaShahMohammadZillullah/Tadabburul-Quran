@@ -148,6 +148,8 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [csrf,setCsrf] = useState('');
   const [user,setUser] = useState<ApiUser|null>(null);
   const [email,setEmail] = useState('');
+  const [loginIdentifier,setLoginIdentifier] = useState('');
+  const [loginStudentId,setLoginStudentId] = useState('');
   const [password,setPassword] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -201,6 +203,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [registerRole,setRegisterRole] = useState<'principal'|'ustad'|'student'>('principal');
   const [registerName,setRegisterName] = useState('');
   const [registerPhone,setRegisterPhone] = useState('');
+  const [contactRequests,setContactRequests] = useState<any[]>([]);
+  const [contactEmail,setContactEmail] = useState('');
+  const [contactPhone,setContactPhone] = useState('');
+  const [contactApplicantType,setContactApplicantType] = useState<'student'|'guardian'|'ustad'>('student');
+  const [contactApplicantName,setContactApplicantName] = useState('');
 
   const refresh = useCallback(async (role: ApiUser['role']) => {
     if (role === 'vartex_admin') {
@@ -210,6 +217,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       setAdminOverview(stats.overview || null);
       return;
     }
+    try { const contactQueue = await request('/contact-change-requests'); setContactRequests(contactQueue.items || []); } catch { setContactRequests([]); }
     const tasks: Promise<any>[] = [request('/hifz/lessons'),request('/hifz/recitations'),request('/students'),request('/live/sessions'),request('/live/attendance'),request('/live/settings'),request('/notifications'),role==='student'?Promise.resolve({items:[]}):request('/hifz/overview')];
     if (role === 'principal') { tasks.push(request('/ustads')); tasks.push(request('/approvals')); }
     const values = await Promise.all(tasks);
@@ -317,7 +325,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
-    try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email,phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
+    try { await request('/auth/register','POST',{role:registerRole,academyCode:ACADEMY_CODE,displayName:registerName,email:email.trim(),phone:registerPhone,password},csrf); setNotice('নিবন্ধনের আবেদন জমা হয়েছে। অনুমোদনের পর লগইন করতে পারবেন।'); setRegisterMode(false); setPassword(''); }
     catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
     finally { setBusy(false); }
   };
@@ -343,10 +351,35 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
     finally { setBusy(false); }
   };
 
+  const submitContactChange = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await request('/contact-change-requests','POST',{
+        email: contactEmail.trim(), phone: contactPhone.trim(),
+        applicantType: user?.role==='ustad'?'ustad':contactApplicantType,
+        applicantName: contactApplicantType==='guardian'?contactApplicantName.trim():''
+      },csrf);
+      setNotice('যোগাযোগের তথ্য পরিবর্তনের আবেদন Principal-এর অনুমোদনের জন্য জমা হয়েছে।');
+      setContactEmail(''); setContactPhone(''); setContactApplicantName('');
+      const queue = await request('/contact-change-requests'); setContactRequests(queue.items || []);
+    } catch(e) { setError(e instanceof Error ? e.message : 'আবেদন জমা হয়নি'); }
+    finally { setBusy(false); }
+  };
+
+  const decideContactChange = async (id:number, decision:'approve'|'reject') => {
+    setBusy(true); setError('');
+    try {
+      await request('/contact-change-requests/'+id,'POST',{decision},csrf);
+      const queue = await request('/contact-change-requests'); setContactRequests(queue.items || []);
+      setNotice(decision==='approve'?'যোগাযোগের তথ্য পরিবর্তন কার্যকর হয়েছে।':'আবেদন বাতিল করা হয়েছে।');
+    } catch(e) { setError(e instanceof Error ? e.message : 'সিদ্ধান্ত সংরক্ষণ হয়নি'); }
+    finally { setBusy(false); }
+  };
+
   const login = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await request('/auth/login','POST',{email,password,academyCode:ACADEMY_CODE},csrf);
+      const result = await request('/auth/login','POST',{identifier:loginIdentifier.trim(),studentId:loginStudentId.trim(),password,academyCode:ACADEMY_CODE},csrf);
       const current = result.user || result;
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); await refresh(current.role);
@@ -442,7 +475,9 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       {!user ? <div className="mx-auto max-w-md rounded-2xl bg-white dark:bg-slate-900 p-6 shadow space-y-4">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
           <h2 className="text-lg font-bold">অ্যাকাউন্টে প্রবেশ করুন</h2><p className="text-sm text-slate-500">Vartex Admin, Principal, Ustad অথবা Student-এর অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
-          <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">Student ID / Roll No (শুধু শিক্ষার্থীদের জন্য)<input className={inputClass+' mt-1'} type="text" autoComplete="username" value={loginStudentId} onChange={e=>setLoginStudentId(e.target.value)} placeholder="শিক্ষার্থীর নির্ধারিত Student ID"/></label>
+          <label className="block text-sm">নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর<input className={inputClass+' mt-1'} type="text" inputMode="text" autoComplete="username" required value={loginIdentifier} onChange={e=>setLoginIdentifier(e.target.value)}/></label>
+          <p className="text-xs text-slate-500">শিক্ষার্থী: Student ID + নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর। Principal/Ustad: Student ID ছাড়াই ইমেইল অথবা মোবাইল নম্বর। Vartex Admin: শুধু ইমেইল।</p>
           <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
@@ -452,8 +487,9 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <p className="text-xs text-slate-500">Principal-এর আবেদন Vartex Admin অনুমোদন করবেন। Ustad ও Student-এর আবেদন Principal অনুমোদন করবেন।</p>
           <label className="block text-sm">ভূমিকা<select className={inputClass+' mt-1'} value={registerRole} onChange={e=>setRegisterRole(e.target.value as 'principal'|'ustad'|'student')}><option value="principal">Principal</option><option value="ustad">Ustad</option><option value="student">Student</option></select></label>
           <label className="block text-sm">পূর্ণ নাম<input className={inputClass+' mt-1'} required value={registerName} onChange={e=>setRegisterName(e.target.value)}/></label>
-          <label className="block text-sm">ইমেইল<input className={inputClass+' mt-1'} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
-          <label className="block text-sm">ফোন (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
+          <label className="block text-sm">ইমেইল (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+          <label className="block text-sm">মোবাইল নম্বর (ইমেইল না দিলে আবশ্যক)<input className={inputClass+' mt-1'} type="tel" autoComplete="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
+          <p className="text-xs text-slate-500">ইমেইল অথবা মোবাইল নম্বর—অন্তত একটি দিতে হবে।</p>
           <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)<input className={inputClass+' mt-1'} type="password" autoComplete="new-password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'জমা হচ্ছে…':'আবেদন জমা দিন'}</button>
           <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
@@ -473,6 +509,27 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
             <div className="text-xs text-slate-500">{a.code} · {a.status} · {a.user_count} accounts</div>
             <a className="mt-1 inline-block text-emerald-700 underline" href={'/?academy='+encodeURIComponent(a.code)} target="_blank" rel="noreferrer">একাডেমি লিংক খুলুন</a>
           </article>)}</div>
+        </section>}
+        {(user.role==='student'||user.role==='ustad') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <h2 className="font-bold">Email / Mobile পরিবর্তনের আবেদন</h2>
+          <p className="text-xs text-slate-500">আবেদন Principal অনুমোদন করলে তবেই নতুন তথ্য কার্যকর হবে। Guardian শিক্ষার্থীর Login ব্যবহার করে নিজের পরিচয়ে আবেদন করতে পারবেন। যে তথ্য পরিবর্তন করবেন শুধু সেটি লিখুন; অন্য ঘর ফাঁকা রাখলে আগের তথ্য বহাল থাকবে।</p>
+          {user.role==='student'&&<select className={inputClass} value={contactApplicantType} onChange={e=>setContactApplicantType(e.target.value as 'student'|'guardian')}><option value="student">Student নিজে আবেদন করছেন</option><option value="guardian">Guardian শিক্ষার্থীর Login ব্যবহার করে আবেদন করছেন</option></select>}
+          {user.role==='student'&&contactApplicantType==='guardian'&&<input className={inputClass} required value={contactApplicantName} onChange={e=>setContactApplicantName(e.target.value)} placeholder="Guardian-এর পূর্ণ নাম"/>}
+          <form onSubmit={submitContactChange} className="grid sm:grid-cols-2 gap-2">
+            <input className={inputClass} type="email" value={contactEmail} onChange={e=>setContactEmail(e.target.value)} placeholder="নতুন Email (ফাঁকা রাখলে আগেরটি থাকবে)"/>
+            <input className={inputClass} type="tel" value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="নতুন Mobile (ফাঁকা রাখলে আগেরটি থাকবে)"/>
+            <button className={buttonClass+' sm:col-span-2'} disabled={busy||(!contactEmail.trim()&&!contactPhone.trim())}>Principal-এর অনুমোদনের জন্য জমা দিন</button>
+          </form>
+          {contactRequests.map(r=><p key={r.id} className="text-xs text-slate-500">আবেদন #{r.id} · {r.applicant_type} · {r.status} · {r.requested_at}</p>)}
+        </section>}
+        {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <h2 className="font-bold">Email / Mobile পরিবর্তনের আবেদন</h2>
+          {contactRequests.length===0?<p className="text-sm text-slate-500">কোনো Pending আবেদন নেই।</p>:contactRequests.map(r=><article key={r.id} className="rounded-xl border p-3 text-sm space-y-2">
+            <div className="font-semibold">{r.display_name} · {r.account_role} · আবেদনকারী: {r.applicant_type==='guardian'?(r.applicant_name||'Guardian'):r.applicant_type}</div>
+            <div className="text-xs text-slate-500">বর্তমান: {r.current_email||'Email নেই'} · {r.current_phone||'Mobile নেই'}</div>
+            <div>প্রস্তাবিত: {r.requested_email||'Email অপরিবর্তিত/খালি'} · {r.requested_phone||'Mobile অপরিবর্তিত/খালি'}</div>
+            <div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideContactChange(Number(r.id),'approve')}>Approve & Activate</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideContactChange(Number(r.id),'reject')}>Reject</button></div>
+          </article>)}
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
         {(user.role==='principal'||user.role==='ustad')&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">শিক্ষার্থীদের অগ্রগতি · Hifz Overview</h2><span className="text-xs text-slate-500">{overview.length} students</span></div><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-slate-500"><th className="p-2">Student</th><th className="p-2">Roll</th><th className="p-2">Ustad</th><th className="p-2">Lessons</th><th className="p-2">Submitted</th><th className="p-2">Pending</th><th className="p-2">Avg. score</th></tr></thead><tbody>{overview.map(s=><tr key={s.user_id} className="border-b last:border-0"><td className="p-2">{s.display_name}</td><td className="p-2">{s.roll||'—'}</td><td className="p-2">{s.ustad_name||'—'}</td><td className="p-2">{s.lesson_completed||0}/{s.lesson_total||0}</td><td className="p-2">{s.submission_total||0}</td><td className="p-2">{s.submission_pending||0}</td><td className="p-2">{s.average_score?Number(s.average_score).toFixed(1):'—'}</td></tr>)}</tbody></table></div></section>}
