@@ -59,12 +59,12 @@ export default defineConfig(() => {
               name: 'হিফজুল কুরআন',
               short_name: 'হিফজ',
               url: `${basePath}?openTab=hifz`,
-              icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}],
+              icons: [{src: `${basePath}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}],
             },
           ],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${basePath}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
