@@ -193,6 +193,7 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     const academyCode = (params.get('academy') || '').trim();
+    if (import.meta.env.VITE_STAGING_DEPLOYMENT === 'true') return true;
     return (
       /^[A-Z0-9-]{3,40}$/i.test(academyCode) ||
       params.get('demo') === 'hifz' ||
@@ -991,6 +992,7 @@ export default function App() {
         <EnterpriseAcademyModal
           lang={lang}
           open={showAcademyModal}
+          forcePortal={import.meta.env.VITE_STAGING_DEPLOYMENT === 'true'}
           onOpen={() => setShowAcademyModal(true)}
           onClose={() => setShowAcademyModal(false)}
         />

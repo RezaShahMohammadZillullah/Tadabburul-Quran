@@ -6,12 +6,14 @@ import { MdoHsAcademyPortal } from './hifz/MdoHsAcademyPortal';
 interface EnterpriseAcademyModalProps {
   lang?: LanguageCode;
   open: boolean;
+  forcePortal?: boolean;
   onOpen?: () => void;
   onClose: () => void;
 }
 
 export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
   open,
+  forcePortal = false,
   onOpen,
   onClose,
 }) => {
@@ -20,7 +22,7 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
     : '';
   const isAcademyPortal = /^[A-Z0-9-]{3,40}$/i.test(academyCode);
 
-  if (isAcademyPortal) {
+  if (forcePortal || isAcademyPortal) {
     return open ? <MdoHsAcademyPortal onClose={onClose} /> : null;
   }
 
