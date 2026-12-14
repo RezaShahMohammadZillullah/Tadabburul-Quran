@@ -428,6 +428,31 @@ expect_status 200 "Prayer-based live sessions generated"
 LIVE_FAJR_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["session_type"]??"")==="fajr") {echo $s["id"];break;}')"
 [[ -n "$LIVE_FAJR_ID" ]] || fail "Fajr live session was not generated"
 
+# Principal and Ustad can start additional live classes immediately, independent of Fajr/Maghrib.
+api_request "$PRINCIPAL_COOKIE" POST "/api/live/sessions/start" "$principal_csrf" \
+  "{\"title\":\"Principal Extra Class\",\"durationMinutes\":45,\"ustadUserId\":$USTAD_ID}"
+expect_status 201 "Principal starts an on-demand live class outside preset times"
+PRINCIPAL_ADHOC_ID="$(printf '%s' "$LAST_BODY" | json_value session.id)"
+[[ -n "$PRINCIPAL_ADHOC_ID" ]] || fail "Principal on-demand live class ID missing"
+PRINCIPAL_ADHOC_TYPE="$(printf '%s' "$LAST_BODY" | json_value session.session_type)"
+PRINCIPAL_ADHOC_STATUS="$(printf '%s' "$LAST_BODY" | json_value session.status)"
+[[ "$PRINCIPAL_ADHOC_TYPE" == "adhoc" && "$PRINCIPAL_ADHOC_STATUS" == "live" ]] || fail "Principal on-demand class was not immediately live"
+
+api_request "$USTAD_COOKIE" POST "/api/live/sessions/start" "$ustad_csrf" \
+  '{"title":"Ustad Extra Class","durationMinutes":60}'
+expect_status 201 "Ustad starts an on-demand live class at any time"
+USTAD_ADHOC_ID="$(printf '%s' "$LAST_BODY" | json_value session.id)"
+USTAD_ADHOC_OWNER="$(printf '%s' "$LAST_BODY" | json_value session.ustad_user_id)"
+[[ -n "$USTAD_ADHOC_ID" && "$USTAD_ADHOC_OWNER" == "$USTAD_ID" ]] || fail "Ustad on-demand class was not assigned to its creator"
+
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/start" "$student_csrf" '{"title":"Not allowed"}'
+expect_status 403 "Student cannot create an on-demand live class"
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/whatsapp-checkin?sessionId=$PRINCIPAL_ADHOC_ID" "$student_csrf" '{}'
+expect_status 201 "Student can check in to a newly started on-demand class"
+ADHOC_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+api_request "$USTAD_COOKIE" PATCH "/api/live/attendance/$ADHOC_ATTENDANCE_ID" "$ustad_csrf" '{"decision":"verify","note":"On-demand class attendance verified"}'
+expect_status 200 "Assigned Ustad verifies on-demand class attendance"
+
 api_request "$STUDENT_COOKIE" POST "/api/live/sessions/whatsapp-checkin?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
 expect_status 201 "Student WhatsApp attendance self-report"
 LIVE_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
