@@ -138,7 +138,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editName, setEditName] = useState('');
   const [editRoll, setEditRoll] = useState(1);
   const [editPara, setEditPara] = useState('পারা ২৯');
-  const [editUstadId, setEditUstadId] = useState(ustadDirectory[0]?.id ?? (ustadDirectory[0]?.id ?? DEMO_USTADS[0].id));
+  const [editUstadId, setEditUstadId] = useState(ustadDirectory[0]?.id ?? DEMO_USTADS[0].id);
   const [editSurahId, setEditSurahId] = useState(67);
   const [editFromAyah, setEditFromAyah] = useState(1);
   const [editToAyah, setEditToAyah] = useState(5);
@@ -430,7 +430,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
       }
     });
     return counts;
-  }, [notifications]);
+  }, [notifications, ustadDirectory]);
 
   const otherUstadsWithNotices = useMemo(
     () => ustadDirectory.filter((u) => u.id !== activeUstadId && (noticeCountsByUstad[u.id] ?? 0) > 0),
