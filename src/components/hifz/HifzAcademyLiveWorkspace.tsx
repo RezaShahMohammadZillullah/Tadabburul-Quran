@@ -385,7 +385,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         <HifzUstadView
           ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
-          activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
+          canAddStudent={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
           onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
           onAddStudent={() => ''} onSendNotification={payload => { void sendNotification(payload); }}
@@ -396,7 +396,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       )}
       {user.role === 'principal' && (
         <HifzPrincipalView
-          ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
+          ustads={ustadDirectory} showStorageControls={false} students={hifzStudents} submissions={hifzSubmissions}
           storageConfig={storageConfig} liveRooms={liveRooms}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={setSelectedSubmissionId}
