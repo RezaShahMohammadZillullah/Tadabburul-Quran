@@ -187,7 +187,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         }
         return true;
       });
-  }, [latestByStudent, students, searchText, ustadFilter, statusFilter]);
+  }, [latestByStudent, students, searchText, ustadFilter, statusFilter, ustadDirectory]);
 
   const inspectedData = useMemo(() => {
     if (!inspectedSubId) return null;
@@ -624,7 +624,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 className="min-h-[40px] sm:w-72 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
               >
                 {students.map((stu) => {
-                  const uName = DEMO_USTADS.find((u) => u.id === stu.ustadId)?.nameBn ?? '';
+                  const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? '';
                   return (
                     <option key={stu.id} value={stu.id}>
                       রোল {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn} ({uName})
@@ -816,7 +816,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               className="min-h-[40px] max-w-[190px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
             >
               <option value="all">সকল ওস্তাদ (৫)</option>
-              {DEMO_USTADS.map((u) => (
+              {ustadDirectory.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.nameBn}
                 </option>
