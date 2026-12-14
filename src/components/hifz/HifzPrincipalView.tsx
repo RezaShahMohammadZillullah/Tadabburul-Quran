@@ -24,6 +24,7 @@ import {
   HifzLiveRoom,
   HifzStorageConfig,
   HifzStudent,
+  HifzUstad,
   HifzSubmission,
   MicStateKind,
   QuranVerseEntry,
@@ -32,6 +33,7 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzPrincipalViewProps {
+  ustads?: HifzUstad[];
   students: HifzStudent[];
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
@@ -56,6 +58,7 @@ interface HifzPrincipalViewProps {
 }
 
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
+  ustads,
   students,
   submissions,
   storageConfig,
@@ -66,6 +69,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   onSendNotification,
   onSetStudentMicState,
 }) => {
+  const ustadDirectory = ustads?.length ? ustads : DEMO_USTADS;
   const [searchText, setSearchText] = useState('');
   const [ustadFilter, setUstadFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'reviewed' | 'pending' | 'retry' | 'missing'>('all');
@@ -79,7 +83,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [tableNotice, setTableNotice] = useState<string | null>(null);
 
   const [notifMode, setNotifMode] = useState<'ustad' | 'student'>('ustad');
-  const [notifUstadTarget, setNotifUstadTarget] = useState<string>(DEMO_USTADS[0].id);
+  const [notifUstadTarget, setNotifUstadTarget] = useState<string>(ustadDirectory[0]?.id ?? DEMO_USTADS[0].id);
   const [notifStudentTarget, setNotifStudentTarget] = useState<string>(students[0]?.id ?? 'stu-1');
   const [notifMessage, setNotifMessage] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
@@ -128,7 +132,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   }, [latestByStudent, students, storageConfig]);
 
   const ustadStats = useMemo(() => {
-    return DEMO_USTADS.map((ustad) => {
+    return ustadDirectory.map((ustad) => {
       const batch = students.filter((s) => s.ustadId === ustad.id);
       let reviewed = 0;
       let pending = 0;
@@ -161,7 +165,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         return {
           stu,
           sub,
-          ustad: DEMO_USTADS.find((u) => u.id === stu.ustadId) ?? DEMO_USTADS[0],
+          ustad: ustadDirectory.find((u) => u.id === stu.ustadId) ?? DEMO_USTADS[0],
           majorCount: sub
             ? Object.values(sub.wordMarks || {}).filter((m) => m === 'major').length
             : 0,
@@ -296,7 +300,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">মোট ছাত্র ও ওস্তাদ</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {toBnDigits(students.length)} জন · {toBnDigits(DEMO_USTADS.length)} ওস্তাদ
+            {toBnDigits(students.length)} জন · {toBnDigits(ustadDirectory.length)} ওস্তাদ
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {storageConfig.academyNameBn}
@@ -349,7 +353,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             </p>
           </div>
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
-            সক্রিয় রুম: {toBnDigits(DEMO_USTADS.filter((u) => liveRooms[u.id]?.isLive).length)} /{' '}
+            সক্রিয় রুম: {toBnDigits(ustadDirectory.filter((u) => liveRooms[u.id]?.isLive).length)} /{' '}
             {toBnDigits(DEMO_USTADS.length)}
           </span>
         </div>
@@ -1007,7 +1011,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 
       {observerBatchId &&
         (() => {
-          const u = DEMO_USTADS.find((item) => item.id === observerBatchId) ?? DEMO_USTADS[0];
+          const u = DEMO_USTADS.find((item) => item.id === observerBatchId) ?? (ustadDirectory[0] ?? DEMO_USTADS[0]);
           const batch = students.filter((s) => s.ustadId === u.id);
           const room = liveRooms[u.id] ?? {
             ustadId: u.id,
@@ -1020,7 +1024,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             <VartexAudioRoomModal
               role="principal"
               ustad={u}
-              allUstads={DEMO_USTADS}
+              allUstads={ustadDirectory}
               allRooms={liveRooms}
               room={room}
               batchStudents={batch}
