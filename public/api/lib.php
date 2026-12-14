@@ -36,6 +36,12 @@ declare(strict_types=1);
 
     if ($isStaging) {
         // Staging always gets isolated storage, even if the host defines Live env vars.
+        // It also requires an explicit enable flag in its own private config.
+        if (($settings['TADABBUR_ENTERPRISE_ENABLED'] ?? '') !== '1') {
+            putenv('TADABBUR_ENTERPRISE_ENABLED=0');
+            $_ENV['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+            $_SERVER['TADABBUR_ENTERPRISE_ENABLED'] = '0';
+        }
         $settings['TADABBUR_DATA_DIR'] = $privateRoot . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'data';
         $settings['TADABBUR_AUDIO_DIR'] = $privateRoot . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'audio';
     }
