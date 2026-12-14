@@ -1990,7 +1990,7 @@ try {
         $recitationId = (int) $segments[2];
         $stmt = $db->prepare(
             "SELECT r.status, r.listened_at FROM hifz_recitations r
-             WHERE r.id = ? AND r.academy_id = ? AND r.audio_id IS NOT NULL
+             WHERE r.id = ? AND r.academy_id = ?
                AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = r.student_user_id AND sp.ustad_user_id = ?)"
         );
         $stmt->execute([$recitationId, (int) $user['academy_id'], (int) $user['id']]);
