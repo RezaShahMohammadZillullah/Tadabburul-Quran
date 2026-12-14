@@ -81,7 +81,7 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 ## 2026-12-14 — Current handover: PR #17 Demo baseline parity
 
 - Active branch: `fix/principal-demo-parity-and-roster-csv`; PR #17 open against `Academy`.
-- Latest PR head: `00be4e120b6e120e2ff45b03cd7b3dffe80f07eb` (docs-only commits after application-code head `d77a4f5bbb0ac7e577725673d5322714f2c06da8`).
+- Latest PR head: `e705863a5906b562b02c132d34ec156bd642b190` (docs-only commits after application-code head `d77a4f5bbb0ac7e577725673d5322714f2c06da8`).
 - Never redesign the Hifz views. `HifzStudentView`, `HifzUstadView`, and `HifzPrincipalView` remain the Demo baseline components. Live-only restrictions must be role/security driven and explicitly documented.
 - Principal panel is enabled. Its live status comes from `GET /hifz/live-rooms`, not the separate Fajr/Maghrib seven-day `live_sessions` schedule. The schedule alone is collapsed; Attendance Register and Academy Live Class Settings stay visible.
 - New table `hifz_live_rooms` is created with `CREATE TABLE IF NOT EXISTS` in API schema setup. Existing academy.sqlite is not replaced. GET is scoped by role: Principal sees active Ustads in own Academy; Ustad sees own room; Student sees only assigned Primary Ustad room. Ustad POST start/stop and heartbeat are self-only; stale room status expires after 180 seconds.
@@ -91,5 +91,5 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Actual storage summary is from `/storage/summary`; do not show an estimated MB value in live Academy if the API is unavailable.
 - Ustad Student identity/contact/roll/assignment fields are read-only in live Academy; Ustad can still update lesson range. Account creation/approval stays with Principal.
 - Known limitation: Hifz modal's mute-all/per-student mic controls remain local Demo-style state; they are not wired to actual Jitsi participant mute commands. Do not claim Jitsi moderation parity until separately implemented and tested.
-- CI: Academy CI run `49333909671` and Academy development verification run `49333909684` both passed on the latest PR head. Final staging artifact `16779876571`; final inner ZIP SHA-256 `4d026466a8df0decc3dc0d72bab02f623c21041133bb052a22cfe0112e854ba0`.
+- CI: Academy CI run `49334442863` and Academy development verification run `49334443043` both passed on the latest PR head. Final staging artifact `16779382540`; final inner ZIP SHA-256 `bdd90f5051d0d39b5889ccf33ad29cbea8353126c1a34c2da9153bd9d5532e59`.
 - No merge, cPanel upload or deployment has been performed. Owner must manually deploy the staging package and run browser acceptance tests before release.
