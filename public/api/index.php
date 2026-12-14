@@ -242,6 +242,50 @@ try {
         ]);
     }
 
+    if ($method === 'GET' && $path === 'academy/branding') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad', 'student']);
+        $academy = api_get_academy($db, (int) $user['academy_id']);
+        api_json_response([
+            'ok' => true,
+            'branding' => [
+                'name' => $academy['name'],
+                'code' => $academy['code'],
+                'brandColor' => $academy['brand_color'],
+                'logoUrl' => $academy['logo_url'],
+            ],
+        ]);
+    }
+
+    if ($method === 'PATCH' && $path === 'academy/branding') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        $body = api_request_json();
+        $name = trim((string) ($body['name'] ?? ''));
+        $brandColor = strtoupper(trim((string) ($body['brandColor'] ?? '')));
+        $logoUrl = trim((string) ($body['logoUrl'] ?? ''));
+        if ($name === '' || api_text_length($name) > 150) api_error('INVALID_ACADEMY_NAME', 422);
+        if (!preg_match('/^#[0-9A-F]{6}$/', $brandColor)) api_error('INVALID_BRAND_COLOR', 422);
+        if ($logoUrl !== '') {
+            $parts = parse_url($logoUrl);
+            if (!filter_var($logoUrl, FILTER_VALIDATE_URL) || !is_array($parts) ||
+                strtolower((string) ($parts['scheme'] ?? '')) !== 'https' ||
+                empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) ||
+                strlen($logoUrl) > 1000) {
+                api_error('INVALID_ACADEMY_LOGO_URL', 422);
+            }
+        }
+        $db->prepare('UPDATE academies SET name = ?, brand_color = ?, logo_url = ? WHERE id = ?')
+            ->execute([$name, $brandColor, $logoUrl !== '' ? $logoUrl : null, (int) $user['academy_id']]);
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'academy.branding_updated', 'academy', (string) $user['academy_id'], [
+            'name' => $name, 'brandColor' => $brandColor, 'logoConfigured' => $logoUrl !== '',
+        ]);
+        api_json_response(['ok' => true, 'branding' => [
+            'name' => $name, 'code' => $user['academy_code'], 'brandColor' => $brandColor, 'logoUrl' => $logoUrl ?: null,
+        ]]);
+    }
+
     if ($method === 'POST' && $path === 'auth/register') {
         api_require_csrf();
         $body = api_request_json();
