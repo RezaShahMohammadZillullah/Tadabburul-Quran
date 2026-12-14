@@ -138,3 +138,14 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Added API smoke cases for Principal creation, Ustad creation/self-assignment, Student create denial, Student attendance check-in, and Ustad verification.
 - Existing live audio/Jitsi provider connectivity and real student/teacher class-time interaction are not fully validated in CI; user will test during a real class.
 - Migration and full smoke/build verification pending next CI run.
+
+
+## 2026-12-15 — On-demand Live Class verification (PASS)
+- Academy CI: https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/actions/runs/49365784717 — SUCCESS.
+- Academy development verification: https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/actions/runs/49365784656 — SUCCESS.
+- Passed TypeScript, Standard/Enterprise builds, PHP syntax, PHP API smoke tests (including Principal and Ustad on-demand start, immediate live status, Ustad self-assignment, Student creation denial, Student check-in and Ustad attendance verification), staging ZIP integrity, and 48-hour audio safety checks.
+- Independently simulated the old SQLite schema migration: existing Fajr session ID, attendance row and audio reference remained intact; `PRAGMA foreign_key_check` returned no errors; multiple `adhoc` sessions on the same date were accepted.
+- Staging artifact ID: `16796636812`; inner package `academy-update-staging-cpanel.zip`; 1,185 entries; ZIP integrity passed.
+- Inner package SHA-256: `2bd1e63011ea519ef2d0e6a06de5838744122dc49bfb54c7b5ee034210531c83`.
+- Live class audio/provider connection and actual student join during a real class remain unverified by CI; user will test during class.
+- PR #17 remains open and unmerged; no cPanel upload or production deployment was performed.
