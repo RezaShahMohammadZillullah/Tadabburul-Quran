@@ -104,7 +104,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
   const currentUstad = useMemo(
     () => ustadDirectory.find((u) => u.id === currentStudent.ustadId) ?? ustadDirectory[0] ?? DEMO_USTADS[0],
-    [currentStudent.ustadId]
+    [currentStudent.ustadId, ustadDirectory]
   );
 
   const batchStudents = useMemo(
