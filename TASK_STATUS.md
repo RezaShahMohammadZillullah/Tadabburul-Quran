@@ -128,3 +128,10 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Staging artifact: `academy-enterprise-cpanel-staging`, artifact ID `16779381641`, expires 2026-12-28.
 - Verified distribution artifact: `tadabbur-academy-distribution-packs`, artifact ID `16778832062`, expires 2026-12-28.
 - These artifacts are build outputs only; no hosting deployment has occurred.
+
+## 2026-12-15 — Ustad audio listening state
+- Implementation committed on PR #17 branch: `listened_at` schema migration, tenant/assigned-Ustad scoped POST endpoint, frontend playback-completion tracking, and distinct queue status.
+- Completion requires at least 90% cumulative played-range coverage; pause/partial playback and seek-to-end do not mark listened.
+- Review status remains `submitted` until Ustad evaluation; final statuses remain `reviewed` or `needs_revision`.
+- API smoke test extended for role authorization, timestamp persistence and idempotency.
+- CI has not run for these commits; TypeScript/PHP/API smoke and staging browser acceptance are not yet verified. No merge or deployment.
