@@ -128,9 +128,11 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     const activeServerMb =
       storageSummary && Number.isFinite(Number(storageSummary.active_mb))
         ? Number(storageSummary.active_mb)
-        : storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected
-          ? 0
-          : Number(((totalKb * (storageConfig.retentionHours / 24)) / 1024).toFixed(1));
+        : allowDemoFallback
+          ? storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected
+            ? 0
+            : Number(((totalKb * (storageConfig.retentionHours / 24)) / 1024).toFixed(1))
+          : null;
 
     return {
       submittedCount,
@@ -331,7 +333,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">ভার্টেক্স সার্ভারে বর্তমান অডিও</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {`${toBnDigits(stats.activeServerMb)} MB`}
+            {stats.activeServerMb === null ? 'তথ্য পাওয়া যায়নি' : `${toBnDigits(stats.activeServerMb)} MB`}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {storageSummary
