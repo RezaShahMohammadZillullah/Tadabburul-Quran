@@ -374,7 +374,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               <span>চলমান লাইভ অডিও ক্লাস (প্রিন্সিপাল নীরব পর্যবেক্ষণ)</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              প্রিন্সিপাল মাইক বন্ধ রেখে নির্ধারিত লাইভ Jitsi ক্লাসে পর্যবেক্ষক হিসেবে যোগ দিতে পারবেন; অংশগ্রহণকারীরা তাঁকে দেখতে পাবেন।
+              প্রিন্সিপাল মাইক শুরুতে মিউট রেখে চলমান Hifz ব্যাচের একই Jitsi রুমে যোগ দিতে পারবেন; অংশগ্রহণকারীরা তাঁকে দেখতে পাবেন।
             </p>
           </div>
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
