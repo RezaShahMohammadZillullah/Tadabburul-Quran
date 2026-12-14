@@ -1734,7 +1734,20 @@ try {
         $audioId = trim((string) ($body['audioId'] ?? ''));
         $transcript = trim((string) ($body['transcript'] ?? ''));
         $note = trim((string) ($body['studentNote'] ?? ''));
-        if ($lessonId <= 0 || api_text_length($transcript) > 4000 || api_text_length($note) > 1000) api_error('INVALID_RECITATION', 422);
+        $peekCount = (int) ($body['peekCount'] ?? 0);
+        $hiddenMushafUsed = !empty($body['hiddenMushafUsed']) ? 1 : 0;
+        $hidePercentUsed = (int) ($body['hidePercentUsed'] ?? 0);
+        $durationSec = (int) ($body['durationSec'] ?? 0);
+        $fileSizeKb = (int) ($body['fileSizeKb'] ?? 0);
+        $audioSourceType = (string) ($body['audioSourceType'] ?? 'recorded');
+        if ($lessonId <= 0 || api_text_length($transcript) > 4000 || api_text_length($note) > 1000 ||
+            $peekCount < 0 || $peekCount > 10000 ||
+            !in_array($hidePercentUsed, [0, 20, 50, 100], true) ||
+            $durationSec < 0 || $durationSec > 7200 ||
+            $fileSizeKb < 0 || $fileSizeKb > 30720 ||
+            !in_array($audioSourceType, ['recorded', 'sample'], true)) {
+            api_error('INVALID_RECITATION', 422);
+        }
         $lesson = $db->prepare(
             "SELECT id FROM hifz_lessons WHERE id = ? AND academy_id = ? AND student_user_id = ? AND status = 'active'"
         );
@@ -1746,12 +1759,23 @@ try {
             if ((int) $audio->fetchColumn() !== 1) api_error('AUDIO_NOT_FOUND', 404);
         }
         $stmt = $db->prepare(
-            "INSERT INTO hifz_recitations(academy_id,lesson_id,student_user_id,audio_id,transcript,student_note,status,submitted_at)
-             VALUES(?,?,?,?,?,?, 'submitted', ?)"
+            "INSERT INTO hifz_recitations(
+                academy_id,lesson_id,student_user_id,audio_id,transcript,student_note,status,submitted_at,
+                peek_count,hidden_mushaf_used,hide_percent_used,duration_sec,file_size_kb,audio_source_type
+             ) VALUES(?,?,?,?,?,?, 'submitted', ?,?,?,?,?,?,?)"
         );
-        $stmt->execute([(int) $user['academy_id'], $lessonId, (int) $user['id'], $audioId ?: null, $transcript ?: null, $note ?: null, api_now()]);
+        $stmt->execute([
+            (int) $user['academy_id'], $lessonId, (int) $user['id'], $audioId ?: null,
+            $transcript ?: null, $note ?: null, api_now(), $peekCount, $hiddenMushafUsed,
+            $hidePercentUsed, $durationSec, $fileSizeKb, $audioSourceType,
+        ]);
         $id = (int) $db->lastInsertId();
-        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_submitted', 'hifz_recitation', (string) $id, ['lessonId' => $lessonId, 'audioId' => $audioId ?: null]);
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_submitted', 'hifz_recitation', (string) $id, [
+            'lessonId' => $lessonId, 'audioId' => $audioId ?: null,
+            'peekCount' => $peekCount, 'hiddenMushafUsed' => (bool) $hiddenMushafUsed,
+            'hidePercentUsed' => $hidePercentUsed, 'durationSec' => $durationSec,
+            'fileSizeKb' => $fileSizeKb, 'audioSourceType' => $audioSourceType,
+        ]);
         api_json_response(['ok' => true, 'recitationId' => $id], 201);
     }
 
