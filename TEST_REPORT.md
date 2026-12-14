@@ -119,3 +119,15 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Added additive SQLite migration for `users.must_change_password`.
 - API smoke tests added for directory authorization, Principal and Vartex Admin reset, temporary login, blocked normal API access before password change, and restored access after password change.
 - Results are pending GitHub Actions; do not mark tests passed until workflows finish.
+
+
+## 2026-12-15 — Student Credentials Management verification (PASS)
+- Academy CI run: https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/actions/runs/49363973725 — SUCCESS on commit `42e283f27f90d4ff4b2f465cc4b9d72640dff88c`.
+- Academy development verification run: https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/actions/runs/49363973804 — SUCCESS on the same commit.
+- Passed: voice parser tests; TypeScript check; Standard and Enterprise builds; PHP syntax; PHP API smoke tests including Principal and Vartex Admin credentials access, one-time temporary password login, blocked normal API access before password change, and restored access after changing password.
+- Passed: staging PWA/API path checks, generated ZIP integrity/edition separation, and 48-hour audio retention/permanent-audio safety tests.
+- Staging artifact ID: `16797555037`, name `academy-enterprise-cpanel-staging`, expires 2026-12-28.
+- Wrapper ZIP SHA-256: `8a2d77371172de192f8a56ae98e29d3c987dd87e07f029b02bca53c8d618e10c`.
+- Inner cPanel ZIP: `academy-update-staging-cpanel.zip`; size 19,028,860 bytes; SHA-256 `2ffa678772147111db2c76bf7bdb612ee516a6af2bfaff4e2a76b5deee18911e`; 1,185 entries; ZIP integrity test passed.
+- Confirmed package contains `api/index.php`, `api/lib.php`, the new credential endpoints/migration and updated frontend bundle.
+- No merge, cPanel upload, production deployment or live database change was performed.
