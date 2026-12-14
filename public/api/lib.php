@@ -553,6 +553,23 @@ SQL);
         $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_live_event_provider_id ON live_attendance_events(provider_event_id)');
     }
 
+    // Hifz practice telemetry: additively preserve masking and peek behaviour per recitation.
+    // Existing recitations remain valid and receive safe defaults.
+    $recitationColumns = $pdo->query('PRAGMA table_info(hifz_recitations)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    $recitationAdditions = [
+        'peek_count' => 'INTEGER NOT NULL DEFAULT 0',
+        'hidden_mushaf_used' => 'INTEGER NOT NULL DEFAULT 0',
+        'hide_percent_used' => 'INTEGER NOT NULL DEFAULT 0',
+        'duration_sec' => 'INTEGER NOT NULL DEFAULT 0',
+        'file_size_kb' => 'INTEGER NOT NULL DEFAULT 0',
+        'audio_source_type' => "TEXT NOT NULL DEFAULT 'recorded'",
+    ];
+    foreach ($recitationAdditions as $column => $definition) {
+        if (!in_array($column, $recitationColumns, true)) {
+            $pdo->exec('ALTER TABLE hifz_recitations ADD COLUMN ' . $column . ' ' . $definition);
+        }
+    }
+
     $seed = $pdo->prepare(
         'INSERT OR IGNORE INTO academies(name, code, status, room_slug, created_at) VALUES(?,?,?,?,?)'
     );
@@ -692,7 +709,8 @@ function api_current_user(PDO $db): array {
     }
 
     $stmt = $db->prepare(
-        'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+        'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status,
+                a.brand_color AS academy_brand_color, a.logo_url AS academy_logo_url
          FROM users u LEFT JOIN academies a ON a.id = u.academy_id WHERE u.id = ?'
     );
     $stmt->execute([$userId]);
@@ -714,10 +732,23 @@ function api_current_user(PDO $db): array {
         api_error('ACADEMY_NOT_APPROVED', 403);
     }
     if ($user['role'] === 'student') {
-        $profile = $db->prepare('SELECT status FROM student_profiles WHERE user_id = ?');
-        $profile->execute([$userId]);
-        if ($profile->fetchColumn() !== 'active') {
+        $profile = $db->prepare(
+            'SELECT sp.status, sp.ustad_user_id, assigned.status AS ustad_account_status, up.status AS ustad_profile_status
+             FROM student_profiles sp
+             LEFT JOIN users assigned ON assigned.id = sp.ustad_user_id AND assigned.academy_id = ?
+             LEFT JOIN ustad_profiles up ON up.user_id = assigned.id
+             WHERE sp.user_id = ?'
+        );
+        $profile->execute([(int) $user['academy_id'], $userId]);
+        $studentProfile = $profile->fetch(PDO::FETCH_ASSOC);
+        if (!$studentProfile || $studentProfile['status'] !== 'active') {
             api_error('STUDENT_ACCESS_INACTIVE', 403);
+        }
+        if (empty($studentProfile['ustad_user_id'])) {
+            api_error('STUDENT_USTAD_UNASSIGNED', 403);
+        }
+        if ($studentProfile['ustad_account_status'] !== 'approved' || $studentProfile['ustad_profile_status'] !== 'active') {
+            api_error('STUDENT_USTAD_UNAVAILABLE', 403);
         }
     }
     if ($user['role'] === 'ustad') {

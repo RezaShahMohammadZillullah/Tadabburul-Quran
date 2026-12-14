@@ -24,6 +24,7 @@ import {
   HifzLiveRoom,
   HifzStorageConfig,
   HifzStudent,
+  HifzUstad,
   HifzSubmission,
   MicStateKind,
   QuranVerseEntry,
@@ -32,6 +33,10 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzPrincipalViewProps {
+  ustads?: HifzUstad[];
+  allowDemoFallback?: boolean;
+  showStorageControls?: boolean;
+  enableObserverRooms?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
@@ -56,6 +61,10 @@ interface HifzPrincipalViewProps {
 }
 
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
+  ustads,
+  allowDemoFallback = true,
+  showStorageControls = true,
+  enableObserverRooms = true,
   students,
   submissions,
   storageConfig,
@@ -66,6 +75,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   onSendNotification,
   onSetStudentMicState,
 }) => {
+  const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [searchText, setSearchText] = useState('');
   const [ustadFilter, setUstadFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'reviewed' | 'pending' | 'retry' | 'missing'>('all');
@@ -79,8 +90,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [tableNotice, setTableNotice] = useState<string | null>(null);
 
   const [notifMode, setNotifMode] = useState<'ustad' | 'student'>('ustad');
-  const [notifUstadTarget, setNotifUstadTarget] = useState<string>(DEMO_USTADS[0].id);
-  const [notifStudentTarget, setNotifStudentTarget] = useState<string>(students[0]?.id ?? 'stu-1');
+  const [notifUstadTarget, setNotifUstadTarget] = useState<string>('all');
+  const [notifStudentTarget, setNotifStudentTarget] = useState<string>('');
   const [notifMessage, setNotifMessage] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
 
@@ -128,7 +139,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   }, [latestByStudent, students, storageConfig]);
 
   const ustadStats = useMemo(() => {
-    return DEMO_USTADS.map((ustad) => {
+    return ustadDirectory.map((ustad) => {
       const batch = students.filter((s) => s.ustadId === ustad.id);
       let reviewed = 0;
       let pending = 0;
@@ -151,7 +162,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         missing,
       };
     });
-  }, [students, latestByStudent]);
+  }, [students, latestByStudent, ustadDirectory]);
 
   const filteredRows = useMemo(() => {
     const query = searchText.trim().toLowerCase();
@@ -161,7 +172,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         return {
           stu,
           sub,
-          ustad: DEMO_USTADS.find((u) => u.id === stu.ustadId) ?? DEMO_USTADS[0],
+          ustad: ustadDirectory.find((u) => u.id === stu.ustadId) ?? defaultUstad,
           majorCount: sub
             ? Object.values(sub.wordMarks || {}).filter((m) => m === 'major').length
             : 0,
@@ -183,7 +194,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         }
         return true;
       });
-  }, [latestByStudent, students, searchText, ustadFilter, statusFilter]);
+  }, [latestByStudent, students, searchText, ustadFilter, statusFilter, ustadDirectory]);
 
   const inspectedData = useMemo(() => {
     if (!inspectedSubId) return null;
@@ -193,10 +204,10 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     return {
       sub,
       stu,
-      ustad: stu ? DEMO_USTADS.find((u) => u.id === stu.ustadId) ?? null : null,
+      ustad: stu ? ustadDirectory.find((u) => u.id === stu.ustadId) ?? null : null,
       verses: getVersesRangeFromMap(sub.surahId, sub.fromAyah, sub.toAyah, fullQuranMap),
     };
-  }, [inspectedSubId, submissions, students, fullQuranMap]);
+  }, [inspectedSubId, submissions, students, fullQuranMap, ustadDirectory]);
 
   const handleConnectGdrive = () => {
     if (!storageConfig.gdriveEmail.trim() || !storageConfig.gdriveFolderName.trim()) return;
@@ -231,7 +242,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       if (notifUstadTarget === 'all') {
         setNotifStatus('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে');
       } else {
-        const name = DEMO_USTADS.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
+        const name = ustadDirectory.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
         setNotifStatus(`${name} ও তাঁর ব্যাচের সকল ছাত্রের কাছে নির্দেশনা পাঠানো হয়েছে`);
       }
     } else {
@@ -244,7 +255,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         senderNameBn: 'প্রিন্সিপাল',
         messageBn: notifMessage.trim(),
       });
-      const uName = DEMO_USTADS.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
+      const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
       setNotifStatus(`${stu.nameBn} ও তাঁর ওস্তাদ (${uName})—উভয়ের কাছেই তাগাদা পাঠানো হয়েছে`);
     }
     setNotifMessage('');
@@ -296,7 +307,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">মোট ছাত্র ও ওস্তাদ</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {toBnDigits(students.length)} জন · {toBnDigits(DEMO_USTADS.length)} ওস্তাদ
+            {toBnDigits(students.length)} জন · {toBnDigits(ustadDirectory.length)} ওস্তাদ
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {storageConfig.academyNameBn}
@@ -336,6 +347,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         </div>
       </div>
 
+      {enableObserverRooms && <>
       {/* Silent Observer Grid for 5 Batches */}
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -349,13 +361,13 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             </p>
           </div>
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
-            সক্রিয় রুম: {toBnDigits(DEMO_USTADS.filter((u) => liveRooms[u.id]?.isLive).length)} /{' '}
-            {toBnDigits(DEMO_USTADS.length)}
+            সক্রিয় রুম: {toBnDigits(ustadDirectory.filter((u) => liveRooms[u.id]?.isLive).length)} /{' '}
+            {toBnDigits(ustadDirectory.length)}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {DEMO_USTADS.map((ustad) => {
+          {ustadDirectory.map((ustad) => {
             const room = liveRooms[ustad.id];
             const isLive = !!room?.isLive;
             const batch = students.filter((s) => s.ustadId === ustad.id);
@@ -410,6 +422,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         </div>
       </section>
 
+      {showStorageControls && <>
       {/* Academy Info & Storage Mode Switcher */}
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pb-3 border-b border-slate-100 dark:border-emerald-950/60 items-end">
@@ -524,6 +537,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
           </div>
         )}
       </section>
+      </>}
 
       {/* Ustad Supervision & Principal Notifications */}
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 sm:p-5 space-y-4">
@@ -606,7 +620,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 onChange={(e) => setNotifUstadTarget(e.target.value)}
                 className="min-h-[40px] sm:w-64 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
               >
-                {DEMO_USTADS.map((u) => (
+                {ustadDirectory.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.nameBn}
                   </option>
@@ -615,12 +629,12 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               </select>
             ) : (
               <select
-                value={notifStudentTarget}
+                value={notifStudentTarget || students[0]?.id || ''}
                 onChange={(e) => setNotifStudentTarget(e.target.value)}
                 className="min-h-[40px] sm:w-72 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
               >
                 {students.map((stu) => {
-                  const uName = DEMO_USTADS.find((u) => u.id === stu.ustadId)?.nameBn ?? '';
+                  const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? '';
                   return (
                     <option key={stu.id} value={stu.id}>
                       রোল {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn} ({uName})
@@ -812,7 +826,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               className="min-h-[40px] max-w-[190px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
             >
               <option value="all">সকল ওস্তাদ (৫)</option>
-              {DEMO_USTADS.map((u) => (
+              {ustadDirectory.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.nameBn}
                 </option>
@@ -1004,10 +1018,11 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
           </table>
         </div>
       </section>
+      </>}
 
-      {observerBatchId &&
+      {enableObserverRooms && observerBatchId &&
         (() => {
-          const u = DEMO_USTADS.find((item) => item.id === observerBatchId) ?? DEMO_USTADS[0];
+          const u = ustadDirectory.find((item) => item.id === observerBatchId) ?? defaultUstad;
           const batch = students.filter((s) => s.ustadId === u.id);
           const room = liveRooms[u.id] ?? {
             ustadId: u.id,
@@ -1020,7 +1035,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             <VartexAudioRoomModal
               role="principal"
               ustad={u}
-              allUstads={DEMO_USTADS}
+              allUstads={ustadDirectory}
               allRooms={liveRooms}
               room={room}
               batchStudents={batch}

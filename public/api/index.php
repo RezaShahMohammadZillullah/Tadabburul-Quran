@@ -103,7 +103,8 @@ function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null)
 }
 
 function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
-    $sql = 'SELECT u.id AS user_id, u.display_name, u.email, u.phone, up.specialty, up.status
+    $sql = 'SELECT u.id AS user_id, u.display_name, u.email, u.phone, up.specialty, up.status,
+                   u.status AS account_status
             FROM ustad_profiles up JOIN users u ON u.id = up.user_id';
     $params = [];
     if ($user['role'] === 'principal') {
@@ -239,6 +240,50 @@ try {
             'user' => api_public_user($user),
             'csrfToken' => api_csrf_token(),
         ]);
+    }
+
+    if ($method === 'GET' && $path === 'academy/branding') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad', 'student']);
+        $academy = api_get_academy($db, (int) $user['academy_id']);
+        api_json_response([
+            'ok' => true,
+            'branding' => [
+                'name' => $academy['name'],
+                'code' => $academy['code'],
+                'brandColor' => $academy['brand_color'],
+                'logoUrl' => $academy['logo_url'],
+            ],
+        ]);
+    }
+
+    if ($method === 'PATCH' && $path === 'academy/branding') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        $body = api_request_json();
+        $name = trim((string) ($body['name'] ?? ''));
+        $brandColor = strtoupper(trim((string) ($body['brandColor'] ?? '')));
+        $logoUrl = trim((string) ($body['logoUrl'] ?? ''));
+        if ($name === '' || api_text_length($name) > 150) api_error('INVALID_ACADEMY_NAME', 422);
+        if (!preg_match('/^#[0-9A-F]{6}$/', $brandColor)) api_error('INVALID_BRAND_COLOR', 422);
+        if ($logoUrl !== '') {
+            $parts = parse_url($logoUrl);
+            if (!filter_var($logoUrl, FILTER_VALIDATE_URL) || !is_array($parts) ||
+                strtolower((string) ($parts['scheme'] ?? '')) !== 'https' ||
+                empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) ||
+                strlen($logoUrl) > 1000) {
+                api_error('INVALID_ACADEMY_LOGO_URL', 422);
+            }
+        }
+        $db->prepare('UPDATE academies SET name = ?, brand_color = ?, logo_url = ? WHERE id = ?')
+            ->execute([$name, $brandColor, $logoUrl !== '' ? $logoUrl : null, (int) $user['academy_id']]);
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'academy.branding_updated', 'academy', (string) $user['academy_id'], [
+            'name' => $name, 'brandColor' => $brandColor, 'logoConfigured' => $logoUrl !== '',
+        ]);
+        api_json_response(['ok' => true, 'branding' => [
+            'name' => $name, 'code' => $user['academy_code'], 'brandColor' => $brandColor, 'logoUrl' => $logoUrl ?: null,
+        ]]);
     }
 
     if ($method === 'POST' && $path === 'auth/register') {
@@ -416,7 +461,8 @@ try {
             }
             // Student accounts must always be identified by their academy-assigned Student ID (Roll No)
             // plus their own registered email or shared guardian mobile number.
-            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+            $lookupSql = 'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status,
+                                  a.brand_color AS academy_brand_color, a.logo_url AS academy_logo_url
                           FROM student_profiles sp
                           JOIN users u ON u.id = sp.user_id
                           LEFT JOIN academies a ON a.id = u.academy_id
@@ -469,6 +515,25 @@ try {
         if ($user['role'] !== 'vartex_admin' && $user['academy_status'] !== 'approved') {
             api_record_login_result($db, $rateIdentifier, false);
             api_error('ACADEMY_NOT_APPROVED', 403);
+        }
+        if ($user['role'] === 'student') {
+            $assignmentCheck = $db->prepare(
+                'SELECT sp.ustad_user_id, assigned.status AS ustad_account_status, up.status AS ustad_profile_status
+                 FROM student_profiles sp
+                 LEFT JOIN users assigned ON assigned.id = sp.ustad_user_id AND assigned.academy_id = ?
+                 LEFT JOIN ustad_profiles up ON up.user_id = assigned.id
+                 WHERE sp.user_id = ? AND sp.status = \'active\''
+            );
+            $assignmentCheck->execute([(int) $user['academy_id'], (int) $user['id']]);
+            $assignment = $assignmentCheck->fetch(PDO::FETCH_ASSOC);
+            if (!$assignment || !(int) ($assignment['ustad_user_id'] ?? 0)) {
+                api_record_login_result($db, $rateIdentifier, false);
+                api_error('STUDENT_USTAD_UNASSIGNED', 403);
+            }
+            if ($assignment['ustad_account_status'] !== 'approved' || $assignment['ustad_profile_status'] !== 'active') {
+                api_record_login_result($db, $rateIdentifier, false);
+                api_error('STUDENT_USTAD_UNAVAILABLE', 403);
+            }
         }
         api_record_login_result($db, $rateIdentifier, true);
         session_regenerate_id(true);
@@ -887,6 +952,19 @@ try {
             api_error('FORBIDDEN', 403);
         }
 
+        $assignedUstadId = null;
+        if ($decision === 'approve' && $request['requested_role'] === 'student') {
+            $assignedUstadId = (int) ($body['ustadUserId'] ?? 0);
+            if ($assignedUstadId <= 0) api_error('STUDENT_USTAD_REQUIRED', 422);
+            $ustadCheck = $db->prepare(
+                "SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id = u.id
+                 WHERE u.id = ? AND u.academy_id = ? AND u.role = 'ustad'
+                   AND u.status = 'approved' AND p.status = 'active'"
+            );
+            $ustadCheck->execute([$assignedUstadId, (int) $user['academy_id']]);
+            if ((int) $ustadCheck->fetchColumn() !== 1) api_error('USTAD_NOT_AVAILABLE', 422);
+        }
+
         $db->beginTransaction();
         $newStatus = $decision === 'approve' ? 'approved' : 'rejected';
         $now = api_now();
@@ -902,8 +980,22 @@ try {
             $db->prepare('UPDATE academies SET status = ?, principal_user_id = ? WHERE id = ?')
                 ->execute([$academyStatus, $principalId, (int) $request['academy_id']]);
         } elseif ($request['requested_role'] === 'student') {
-            $db->prepare('UPDATE student_profiles SET status = ?, admitted_at = ? WHERE user_id = ?')
-                ->execute([$decision === 'approve' ? 'active' : 'pending', $decision === 'approve' ? $now : null, (int) $request['user_id']]);
+            $db->prepare('UPDATE student_profiles SET status = ?, admitted_at = ?, ustad_user_id = ? WHERE user_id = ?')
+                ->execute([
+                    $decision === 'approve' ? 'active' : 'pending',
+                    $decision === 'approve' ? $now : null,
+                    $decision === 'approve' ? $assignedUstadId : null,
+                    (int) $request['user_id'],
+                ]);
+            if ($decision === 'approve') {
+                $db->prepare(
+                    'INSERT INTO student_assignments(academy_id,student_user_id,ustad_user_id,level,assigned_by,started_at)
+                     VALUES(?,?,?,?,?,?)'
+                )->execute([
+                    (int) $request['academy_id'], (int) $request['user_id'], $assignedUstadId,
+                    null, (int) $user['id'], $now,
+                ]);
+            }
         } elseif ($request['requested_role'] === 'ustad') {
             $db->prepare('UPDATE ustad_profiles SET status = ? WHERE user_id = ?')
                 ->execute([$decision === 'approve' ? 'active' : 'pending', (int) $request['user_id']]);
@@ -916,7 +1008,7 @@ try {
             'registration.' . $newStatus,
             'user',
             (string) $request['user_id'],
-            ['role' => $request['requested_role'], 'approvalId' => (int) $request['id']]
+            ['role' => $request['requested_role'], 'approvalId' => (int) $request['id'], 'ustadUserId' => $assignedUstadId]
         );
         $db->commit();
         api_json_response(['ok' => true, 'approvalId' => (int) $request['id'], 'status' => $newStatus]);
@@ -1006,6 +1098,7 @@ try {
             ? ($body['ustadUserId'] === null || $body['ustadUserId'] === '' ? null : (int) $body['ustadUserId'])
             : ($student['ustad_user_id'] !== null ? (int) $student['ustad_user_id'] : null);
 
+        if ($ustadId === null) api_error('STUDENT_USTAD_REQUIRED', 422);
         if ($ustadId !== null) {
             $check = $db->prepare(
                 "SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id = u.id
@@ -1733,7 +1826,20 @@ try {
         $audioId = trim((string) ($body['audioId'] ?? ''));
         $transcript = trim((string) ($body['transcript'] ?? ''));
         $note = trim((string) ($body['studentNote'] ?? ''));
-        if ($lessonId <= 0 || api_text_length($transcript) > 4000 || api_text_length($note) > 1000) api_error('INVALID_RECITATION', 422);
+        $peekCount = (int) ($body['peekCount'] ?? 0);
+        $hiddenMushafUsed = !empty($body['hiddenMushafUsed']) ? 1 : 0;
+        $hidePercentUsed = (int) ($body['hidePercentUsed'] ?? 0);
+        $durationSec = (int) ($body['durationSec'] ?? 0);
+        $fileSizeKb = (int) ($body['fileSizeKb'] ?? 0);
+        $audioSourceType = (string) ($body['audioSourceType'] ?? 'recorded');
+        if ($lessonId <= 0 || api_text_length($transcript) > 4000 || api_text_length($note) > 1000 ||
+            $peekCount < 0 || $peekCount > 10000 ||
+            !in_array($hidePercentUsed, [0, 20, 50, 100], true) ||
+            $durationSec < 0 || $durationSec > 7200 ||
+            $fileSizeKb < 0 || $fileSizeKb > 30720 ||
+            !in_array($audioSourceType, ['recorded', 'sample'], true)) {
+            api_error('INVALID_RECITATION', 422);
+        }
         $lesson = $db->prepare(
             "SELECT id FROM hifz_lessons WHERE id = ? AND academy_id = ? AND student_user_id = ? AND status = 'active'"
         );
@@ -1745,12 +1851,23 @@ try {
             if ((int) $audio->fetchColumn() !== 1) api_error('AUDIO_NOT_FOUND', 404);
         }
         $stmt = $db->prepare(
-            "INSERT INTO hifz_recitations(academy_id,lesson_id,student_user_id,audio_id,transcript,student_note,status,submitted_at)
-             VALUES(?,?,?,?,?,?, 'submitted', ?)"
+            "INSERT INTO hifz_recitations(
+                academy_id,lesson_id,student_user_id,audio_id,transcript,student_note,status,submitted_at,
+                peek_count,hidden_mushaf_used,hide_percent_used,duration_sec,file_size_kb,audio_source_type
+             ) VALUES(?,?,?,?,?,?, 'submitted', ?,?,?,?,?,?,?)"
         );
-        $stmt->execute([(int) $user['academy_id'], $lessonId, (int) $user['id'], $audioId ?: null, $transcript ?: null, $note ?: null, api_now()]);
+        $stmt->execute([
+            (int) $user['academy_id'], $lessonId, (int) $user['id'], $audioId ?: null,
+            $transcript ?: null, $note ?: null, api_now(), $peekCount, $hiddenMushafUsed,
+            $hidePercentUsed, $durationSec, $fileSizeKb, $audioSourceType,
+        ]);
         $id = (int) $db->lastInsertId();
-        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_submitted', 'hifz_recitation', (string) $id, ['lessonId' => $lessonId, 'audioId' => $audioId ?: null]);
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_submitted', 'hifz_recitation', (string) $id, [
+            'lessonId' => $lessonId, 'audioId' => $audioId ?: null,
+            'peekCount' => $peekCount, 'hiddenMushafUsed' => (bool) $hiddenMushafUsed,
+            'hidePercentUsed' => $hidePercentUsed, 'durationSec' => $durationSec,
+            'fileSizeKb' => $fileSizeKb, 'audioSourceType' => $audioSourceType,
+        ]);
         api_json_response(['ok' => true, 'recitationId' => $id], 201);
     }
 

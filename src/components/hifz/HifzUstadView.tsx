@@ -37,6 +37,7 @@ import {
   HifzNotification,
   HifzStorageConfig,
   HifzStudent,
+  HifzUstad,
   HifzSubmission,
   MicStateKind,
   QuranVerseEntry,
@@ -53,6 +54,9 @@ const PRESET_USTAD_NOTES = [
 ];
 
 interface HifzUstadViewProps {
+  ustads?: HifzUstad[];
+  allowDemoFallback?: boolean;
+  canAddStudent?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -102,6 +106,9 @@ interface HifzUstadViewProps {
 }
 
 export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
+  ustads,
+  allowDemoFallback = true,
+  canAddStudent = true,
   students,
   submissions,
   notifications,
@@ -122,6 +129,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   onSetStudentMicState,
   onCompleteLivePass,
 }) => {
+  const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [subTab, setSubTab] = useState<'review' | 'assign'>('review');
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'reviewed' | 'retry' | 'missing'>(
@@ -129,12 +138,17 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   );
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? 'stu-1');
+  useEffect(() => {
+    if (students.length && !students.some(student => student.id === selectedStudentId)) {
+      setSelectedStudentId(students[0].id);
+    }
+  }, [students, selectedStudentId]);
   const [isAddingStudent, setIsAddingStudent] = useState(false);
 
   const [editName, setEditName] = useState('');
   const [editRoll, setEditRoll] = useState(1);
   const [editPara, setEditPara] = useState('পারা ২৯');
-  const [editUstadId, setEditUstadId] = useState(DEMO_USTADS[0].id);
+  const [editUstadId, setEditUstadId] = useState(ustadDirectory[0]?.id ?? defaultUstad.id);
   const [editSurahId, setEditSurahId] = useState(67);
   const [editFromAyah, setEditFromAyah] = useState(1);
   const [editToAyah, setEditToAyah] = useState(5);
@@ -235,9 +249,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const activeSubUstad = useMemo(
     () =>
       activeSubStudent
-        ? (DEMO_USTADS.find((u) => u.id === activeSubStudent.ustadId) ?? null)
+        ? (ustadDirectory.find((u) => u.id === activeSubStudent.ustadId) ?? null)
         : null,
-    [activeSubStudent]
+    [activeSubStudent, ustadDirectory]
   );
 
   const activeSubVerses = useMemo(
@@ -412,13 +426,13 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
 
   const noticeCountsByUstad = useMemo(() => {
     const counts: Record<string, number> = {};
-    DEMO_USTADS.forEach((u) => {
+    ustadDirectory.forEach((u) => {
       counts[u.id] = 0;
     });
     notifications.forEach((n) => {
       if (n.targetType !== 'ustad') return;
       if (n.targetId === 'all') {
-        DEMO_USTADS.forEach((u) => {
+        ustadDirectory.forEach((u) => {
           counts[u.id] = (counts[u.id] ?? 0) + 1;
         });
       } else if (counts[n.targetId] !== undefined) {
@@ -426,11 +440,11 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
       }
     });
     return counts;
-  }, [notifications]);
+  }, [notifications, ustadDirectory]);
 
   const otherUstadsWithNotices = useMemo(
-    () => DEMO_USTADS.filter((u) => u.id !== activeUstadId && (noticeCountsByUstad[u.id] ?? 0) > 0),
-    [noticeCountsByUstad, activeUstadId]
+    () => ustadDirectory.filter((u) => u.id !== activeUstadId && (noticeCountsByUstad[u.id] ?? 0) > 0),
+    [noticeCountsByUstad, activeUstadId, ustadDirectory]
   );
 
   const visibleNotifications = useMemo(
@@ -443,8 +457,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   );
 
   const currentUstadObj =
-    DEMO_USTADS.find((u) => u.id === (activeUstadId === 'all' ? DEMO_USTADS[0].id : activeUstadId)) ??
-    DEMO_USTADS[0];
+    ustadDirectory.find((u) => u.id === (activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? defaultUstad.id) : activeUstadId)) ??
+    defaultUstad;
   const currentUstadName = currentUstadObj.nameBn;
   const batchStudents = useMemo(
     () => students.filter((s) => s.ustadId === currentUstadObj.id),
@@ -468,7 +482,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
             const targetLabel =
               n.targetId === 'all'
                 ? 'সকল ওস্তাদ'
-                : (DEMO_USTADS.find((u) => u.id === n.targetId)?.nameBn ?? 'নির্দিষ্ট ওস্তাদ');
+                : (ustadDirectory.find((u) => u.id === n.targetId)?.nameBn ?? 'নির্দিষ্ট ওস্তাদ');
             return (
               <div
                 key={n.id}
@@ -582,7 +596,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
             onChange={(e) => onChangeActiveUstadId(e.target.value)}
             className="min-h-[40px] max-w-[230px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#091511] text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
           >
-            {DEMO_USTADS.map((u) => {
+            {ustadDirectory.map((u) => {
               const cnt = noticeCountsByUstad[u.id] ?? 0;
               return (
                 <option key={u.id} value={u.id}>
@@ -606,14 +620,14 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   <Users className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                   ছাত্রের তালিকা ({toBnDigits(rosterStudents.length)})
                 </span>
-                <button
+                {canAddStudent && <button
                   type="button"
                   onClick={() => {
                     setIsAddingStudent(true);
                     setAssignSavedMsg(null);
                     setEditName('');
                     setEditRoll(students.reduce((acc, s) => Math.max(acc, s.roll), 0) + 1);
-                    setEditUstadId(activeUstadId === 'all' ? DEMO_USTADS[0].id : activeUstadId);
+                    setEditUstadId(activeUstadId === 'all' ? (ustadDirectory[0]?.id ?? DEMO_USTADS[0].id) : activeUstadId);
                     setEditSurahId(67);
                     setEditFromAyah(1);
                     setEditToAyah(5);
@@ -625,7 +639,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>নতুন ছাত্র</span>
-                </button>
+                </button>}
               </div>
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -737,7 +751,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     onChange={(e) => setEditUstadId(e.target.value)}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                   >
-                    {DEMO_USTADS.map((u) => (
+                    {ustadDirectory.map((u) => (
                       <option key={u.id} value={u.id}>
                         {u.nameBn}
                       </option>
@@ -1488,7 +1502,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         <VartexAudioRoomModal
           role="ustad"
           ustad={currentUstadObj}
-          allUstads={DEMO_USTADS}
+          allUstads={ustadDirectory}
           allRooms={liveRooms}
           room={currentRoom}
           batchStudents={batchStudents}

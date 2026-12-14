@@ -36,6 +36,7 @@ import {
   HifzNotification,
   HifzStorageConfig,
   HifzStudent,
+  HifzUstad,
   HifzSubmission,
   MicStateKind,
   QuranVerseEntry,
@@ -46,6 +47,10 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzStudentViewProps {
+  ustads?: HifzUstad[];
+  allowSampleAudio?: boolean;
+  allowDemoFallback?: boolean;
+  availableLessonTypes?: HifzLessonType[];
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -68,7 +73,8 @@ interface HifzStudentViewProps {
     hidePercentUsed: HifzHidePercent;
     audioUrl: string;
     audioSourceType: 'recorded' | 'sample';
-  }) => void;
+    audioBlob?: Blob;
+  }) => void | Promise<void>;
   onSetStudentMicState: (
     ustadId: string,
     studentId: string,
@@ -78,6 +84,10 @@ interface HifzStudentViewProps {
 }
 
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
+  ustads,
+  allowSampleAudio = true,
+  allowDemoFallback = true,
+  availableLessonTypes,
   students,
   submissions,
   notifications,
@@ -90,6 +100,8 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   onSubmitRecitation,
   onSetStudentMicState,
 }) => {
+  const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const recorderCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,8 +111,8 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   );
 
   const currentUstad = useMemo(
-    () => DEMO_USTADS.find((u) => u.id === currentStudent.ustadId) ?? DEMO_USTADS[0],
-    [currentStudent.ustadId]
+    () => ustadDirectory.find((u) => u.id === currentStudent.ustadId) ?? defaultUstad,
+    [currentStudent.ustadId, ustadDirectory]
   );
 
   const batchStudents = useMemo(
@@ -158,6 +170,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   const [recordingSec, setRecordingSec] = useState(0);
   const [micLevel, setMicLevel] = useState(12);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+  const [recordedAudioBlob, setRecordedAudioBlob] = useState<Blob | null>(null);
   const [audioSourceType, setAudioSourceType] = useState<'recorded' | 'sample'>('recorded');
   const [recordedDurationSec, setRecordedDurationSec] = useState(0);
   const [micMessage, setMicMessage] = useState<string | null>(null);
@@ -294,6 +307,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         const blob = new Blob(chunksRef.current, { type: mimeType || 'audio/webm' });
         const url = URL.createObjectURL(blob);
         setRecordedAudioUrl(url);
+        setRecordedAudioBlob(blob);
         setAudioSourceType('recorded');
         setRecordedDurationSec(elapsed);
         cleanupRecorderResources();
@@ -381,6 +395,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     if (!file) return;
     const url = URL.createObjectURL(file);
     setRecordedAudioUrl(url);
+    setRecordedAudioBlob(file);
     setAudioSourceType('recorded');
     setRecordedDurationSec(65);
     setIframeMicBlocked(false);
@@ -396,6 +411,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     if (hidePercent === 0) setHidePercent(100);
     setPeekTimer(0);
     setRecordedAudioUrl(getSampleAyahAudioUrl(surahId, fromAyah));
+    setRecordedAudioBlob(null);
     setAudioSourceType('sample');
     setRecordedDurationSec(78);
     setMicMessage(
@@ -408,29 +424,37 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     [recordedDurationSec]
   );
 
-  const handleSubmitToUstad = () => {
+  const handleSubmitToUstad = async () => {
     if (!recordedAudioUrl) return;
-    onSubmitRecitation({
-      studentId: currentStudent.id,
-      surahId,
-      fromAyah,
-      toAyah,
-      lessonType,
-      durationSec: recordedDurationSec || 60,
-      fileSizeKb: estimatedSizeKb,
-      peekCount,
-      hiddenMushafUsed: hiddenMode || peekCount > 0,
-      hidePercentUsed: hidePercent,
-      audioUrl: recordedAudioUrl,
-      audioSourceType,
-    });
-    setSubmittedNoticeKey(`${currentStudent.id}-${Date.now()}`);
-    setRecordedAudioUrl(null);
-    setRecordedDurationSec(0);
-    setRecordingSec(0);
-    setPeekCount(0);
-    setRevealedWordKeys({});
+    if (!hasAssignedLesson) { setMicMessage('এই পাঠের ধরনটি Ustad এখনো নির্ধারণ করেননি।'); return; }
     setMicMessage(null);
+    try {
+      await onSubmitRecitation({
+        studentId: currentStudent.id,
+        surahId,
+        fromAyah,
+        toAyah,
+        lessonType,
+        durationSec: recordedDurationSec || 60,
+        fileSizeKb: recordedAudioBlob ? Math.max(1, Math.round(recordedAudioBlob.size / 1024)) : estimatedSizeKb,
+        peekCount,
+        hiddenMushafUsed: hiddenMode || peekCount > 0,
+        hidePercentUsed: hidePercent,
+        audioUrl: recordedAudioUrl,
+        audioSourceType,
+        audioBlob: recordedAudioBlob ?? undefined,
+      });
+      setSubmittedNoticeKey(`${currentStudent.id}-${Date.now()}`);
+      setRecordedAudioUrl(null);
+      setRecordedAudioBlob(null);
+      setRecordedDurationSec(0);
+      setRecordingSec(0);
+      setPeekCount(0);
+      setRevealedWordKeys({});
+      setMicMessage(null);
+    } catch (error) {
+      setMicMessage(error instanceof Error ? error.message : 'পাঠ জমা দেওয়া যায়নি। আবার চেষ্টা করুন।');
+    }
   };
 
   const studentSubmissions = useMemo(
@@ -461,6 +485,8 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
   const isFullBlurActive = hidePercent === 100 && peekTimer === 0;
   const isPartialHideActive = (hidePercent === 20 || hidePercent === 50) && peekTimer === 0;
+  const lessonTypeOptions = availableLessonTypes ?? (['নতুন সবক', 'সবকী', 'আমুখতা'] as HifzLessonType[]);
+  const hasAssignedLesson = availableLessonTypes === undefined || availableLessonTypes.includes(lessonType);
 
   const newSabakRange = resolveStudentLessonRange(currentStudent, 'নতুন সবক');
   const sabakiRange = resolveStudentLessonRange(currentStudent, 'সবকী');
@@ -637,7 +663,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
         <div className="mt-4 pt-3 border-t border-slate-100 dark:border-emerald-950/60 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#08130F] rounded-xl">
-            {(['নতুন সবক', 'সবকী', 'আমুখতা'] as HifzLessonType[]).map((lt) => (
+            {lessonTypeOptions.map((lt) => (
               <button
                 key={lt}
                 type="button"
@@ -1029,6 +1055,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                   ref={sendBtnRef}
                   type="button"
                   onClick={handleSubmitToUstad}
+                  disabled={!hasAssignedLesson}
                   className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <Send className="w-4 h-4 shrink-0" />
@@ -1085,7 +1112,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                   )}
                 </div>
 
-                {!isRecording && (
+                {allowSampleAudio && !isRecording && (
                   <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-emerald-950/60">
                     <button
                       type="button"
@@ -1271,7 +1298,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         <VartexAudioRoomModal
           role="student"
           ustad={currentUstad}
-          allUstads={DEMO_USTADS}
+          allUstads={ustadDirectory}
           allRooms={liveRooms}
           room={currentRoom}
           batchStudents={batchStudents}

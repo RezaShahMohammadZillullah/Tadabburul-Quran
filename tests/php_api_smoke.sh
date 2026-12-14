@@ -140,6 +140,19 @@ principal_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/storage/summary" "" ""
 expect_status 200 "Principal storage summary"
+api_request "$PRINCIPAL_COOKIE" GET "/api/academy/branding" "" ""
+expect_status 200 "Principal reads Academy branding"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/academy/branding" "$principal_csrf" \
+  '{"name":"MDOHS Test Academy","brandColor":"#0F766E","logoUrl":"https://example.com/academy-logo.png"}'
+expect_status 200 "Principal updates tenant branding"
+api_request "$PRINCIPAL_COOKIE" GET "/api/auth/me" "" ""
+expect_status 200 "Principal reads updated tenant branding"
+BRANDING_COLOR="$(printf '%s' "$LAST_BODY" | json_value user.academy_brand_color)"
+BRANDING_LOGO="$(printf '%s' "$LAST_BODY" | json_value user.academy_logo_url)"
+[[ "$BRANDING_COLOR" == "#0F766E" && "$BRANDING_LOGO" == "https://example.com/academy-logo.png" ]] || fail "Tenant branding was not returned by authenticated session"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/academy/branding" "$principal_csrf" \
+  '{"name":"Invalid Logo","brandColor":"#0F766E","logoUrl":"http://example.com/logo.png"}'
+expect_status 422 "Reject insecure HTTP Academy logo URL"
 api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/overview" "" ""
 expect_status 200 "Principal Hifz overview"
 
@@ -191,10 +204,28 @@ api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$USTAD_APPROVAL_ID/decision
 expect_status 200 "Principal approves Ustad"
 api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
   '{"decision":"approve"}'
-expect_status 200 "Principal approves Student"
-api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/decision" "$principal_csrf" \
-  '{"decision":"approve"}'
-expect_status 200 "Principal approves phone-only Student"
+expect_status 422 "Student approval requires Primary Ustad assignment"
+STUDENT_APPROVAL_BODY="$(printf '{"decision":"approve","ustadUserId":%s}' "$USTAD_ID")"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$STUDENT_APPROVAL_ID/decision" "$principal_csrf" "$STUDENT_APPROVAL_BODY"
+expect_status 200 "Principal approves Student with Primary Ustad"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$PHONE_STUDENT_APPROVAL_ID/decision" "$principal_csrf" "$STUDENT_APPROVAL_BODY"
+
+expect_status 200 "Principal approves phone-only Student with Primary Ustad"
+
+# The assignment picker receives both account approval and Ustad profile status.
+api_request "$PRINCIPAL_COOKIE" GET "/api/ustads" "" ""
+expect_status 200 "Principal reads Ustad directory"
+ASSIGNABLE_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) {
+    if ((int)($item["user_id"] ?? 0) === (int)$argv[1]) {
+      echo (($item["status"] ?? "") === "active" && ($item["account_status"] ?? "") === "approved") ? "yes" : "no";
+      exit;
+    }
+  }
+  echo "missing";
+' "$USTAD_ID")"
+[[ "$ASSIGNABLE_USTAD" == "yes" ]] || fail "Approved active Ustad status was not exposed for assignment"
 
 # Principal assigns Student IDs (Roll Nos); student login requires ID + registered contact.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
@@ -231,6 +262,11 @@ expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
 expect_status 403 "Student cannot access approval queue"
+api_request "$STUDENT_COOKIE" GET "/api/academy/branding" "" ""
+expect_status 200 "Student reads own Academy branding"
+api_request "$STUDENT_COOKIE" PATCH "/api/academy/branding" "$student_csrf" \
+  '{"name":"Unauthorized Change","brandColor":"#FF0000","logoUrl":""}'
+expect_status 403 "Student cannot change Academy branding"
 api_request "$STUDENT_COOKIE" PATCH "/api/students/$STUDENT_ID" "$student_csrf" \
   '{"displayName":"Attempted Escalation","role":"principal"}'
 expect_status 403 "Student cannot escalate role or edit roster"
@@ -282,13 +318,19 @@ LESSON_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_conten
 [[ -n "$LESSON_ID" ]] || fail "Hifz lesson records were not persisted"
 
 # Student submits a recitation record; Ustad reviews it with word/ayah-level marks.
-api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations" "$student_csrf" \
-  "{\"lessonId\":$LESSON_ID,\"transcript\":\"CI recitation submission\",\"studentNote\":\"Test submission\"}"
+RECITATION_BODY="$(php -r 'echo json_encode(["lessonId"=>(int)$argv[1],"transcript"=>"CI recitation submission","studentNote"=>"Test submission","peekCount"=>3,"hiddenMushafUsed"=>true,"hidePercentUsed"=>50,"durationSec"=>74,"fileSizeKb"=>164,"audioSourceType"=>"recorded"]);' "$LESSON_ID")"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations" "$student_csrf" "$RECITATION_BODY"
 expect_status 201 "Student submits Hifz recitation"
 api_request "$STUDENT_COOKIE" GET "/api/hifz/recitations" "" ""
 expect_status 200 "Student reads own recitation history"
 RECITATION_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["id"] ?? "";')"
 [[ -n "$RECITATION_ID" ]] || fail "Recitation submission was not persisted"
+RECITATION_TELEMETRY="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  $r=$d["items"][0] ?? [];
+  echo implode("|",[(int)($r["peek_count"]??-1),(int)($r["hidden_mushaf_used"]??-1),(int)($r["hide_percent_used"]??-1),(int)($r["duration_sec"]??-1),(int)($r["file_size_kb"]??-1),($r["audio_source_type"]??"")]);
+')"
+[[ "$RECITATION_TELEMETRY" == "3|1|50|74|164|recorded" ]] || fail "Masking and peek telemetry was not persisted: $RECITATION_TELEMETRY"
 api_request "$USTAD_COOKIE" PATCH "/api/hifz/recitations/$RECITATION_ID" "$ustad_csrf" \
   '{"status":"needs_revision","score":85,"reviewNote":"Correct the marked word","marks":[{"category":"tajwid","ayahNumber":2,"wordPosition":3,"note":"Review madd length"}]}'
 expect_status 200 "Ustad reviews recitation with word mark"
@@ -476,7 +518,7 @@ SIBLING_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
   foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student" && ($item["user_id"] ?? 0) == (int)$argv[1]) { echo $item["id"]; break; }
 ' "$SIBLING_ID")"
 [[ -n "$SIBLING_APPROVAL_ID" ]] || fail "Sibling approval request missing"
-api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$SIBLING_APPROVAL_ID/decision" "$principal_csrf" '{"decision":"approve"}'
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$SIBLING_APPROVAL_ID/decision" "$principal_csrf" "$STUDENT_APPROVAL_BODY"
 expect_status 200 "Principal approves sibling Student"
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$SIBLING_ID" "$principal_csrf" '{"roll":"M003","level":"primary"}'
 expect_status 200 "Principal assigns sibling Student ID"
