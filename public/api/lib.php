@@ -709,7 +709,8 @@ function api_current_user(PDO $db): array {
     }
 
     $stmt = $db->prepare(
-        'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status
+        'SELECT u.*, a.name AS academy_name, a.code AS academy_code, a.status AS academy_status,
+                a.brand_color AS academy_brand_color, a.logo_url AS academy_logo_url
          FROM users u LEFT JOIN academies a ON a.id = u.academy_id WHERE u.id = ?'
     );
     $stmt->execute([$userId]);
