@@ -95,9 +95,9 @@ No production release or cPanel upload until all relevant tests pass and generat
 
 ## Final documentation-head verification
 
-- PR head: `00be4e120b6e120e2ff45b03cd7b3dffe80f07eb` (documentation-only commits after the verified application-code head).
-- Academy CI run `49333909671`: SUCCESS.
-- Academy development verification run `49333909684`: SUCCESS.
-- Final staging artifact ID: `16779876571`, name `academy-enterprise-cpanel-staging`, expires 2026-12-28.
-- Final inner package: `academy-update-staging-cpanel-pr17-final.zip`; SHA-256 `4d026466a8df0decc3dc0d72bab02f623c21041133bb052a22cfe0112e854ba0`.
-- Final ZIP independently verified: 1,185 entries; 19,025,073 bytes; ZIP test PASS; base path `/academy-update/`; Hifz live-room API present; no private DB/config/audio storage included.
+- PR head: `e705863a5906b562b02c132d34ec156bd642b190` (documentation-only commits after the verified application-code head).
+- Academy CI run `49334442863`: SUCCESS.
+- Academy development verification run `49334443043`: SUCCESS.
+- Final staging artifact ID: `16779382540`, name `academy-enterprise-cpanel-staging`, expires 2026-12-28.
+- Final inner package: `academy-update-staging-cpanel-pr17-final.zip`; SHA-256 `bdd90f5051d0d39b5889ccf33ad29cbea8353126c1a34c2da9153bd9d5532e59`.
+- Final ZIP independently verified: 1,185 entries; 19,025,072 bytes; ZIP test PASS; base path `/academy-update/`; Hifz live-room API present; no private DB/config/audio storage included.
