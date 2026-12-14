@@ -465,6 +465,16 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
 );
 SQL);
 
+    // Safe, idempotent migration: add persistent Ustad audio-listened timestamp without replacing data.
+    $recitationColumns = $pdo->query('PRAGMA table_info(hifz_recitations)')->fetchAll();
+    $hasListenedAt = false;
+    foreach ($recitationColumns as $column) {
+        if (($column['name'] ?? '') === 'listened_at') { $hasListenedAt = true; break; }
+    }
+    if (!$hasListenedAt) {
+        $pdo->exec('ALTER TABLE hifz_recitations ADD COLUMN listened_at TEXT');
+    }
+
     // Safe, idempotent migration: make email optional while preserving every user ID and FK.
     // SQLite cannot drop NOT NULL in-place, so rebuild only the users table with FK checks
     // temporarily disabled. Child tables continue to reference the canonical "users" name.
