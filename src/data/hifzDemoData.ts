@@ -48,6 +48,7 @@ export interface HifzSubmission {
   toAyah: number;
   lessonType: HifzLessonType;
   submittedAtLabel: string;
+  listenedAt?: string | null;
   createdAtMs: number;
   durationSec: number;
   fileSizeKb: number;
