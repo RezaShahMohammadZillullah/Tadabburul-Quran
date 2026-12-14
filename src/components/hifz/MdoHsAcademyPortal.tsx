@@ -490,6 +490,21 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   };
 
   const refreshLive = async () => { const [s,a,g]=await Promise.all([request('/live/sessions'),request('/live/attendance'),request('/live/settings')]);setLiveSessions(s.items||[]);setAttendance(a.items||[]);setLiveSettings(g.settings||liveSettings); };
+  useEffect(() => {
+    if (user?.role !== 'principal') return;
+    let active = true;
+    const pollLiveSessions = async () => {
+      try {
+        const result = await request('/live/sessions');
+        if (active) setLiveSessions(result.items || []);
+      } catch {
+        // Keep the last successful live-session status if the network is temporarily unavailable.
+      }
+    };
+    void pollLiveSessions();
+    const timer = window.setInterval(() => { void pollLiveSessions(); }, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id, user?.role]);
   const reportJitsiLeave=async(session:LiveSession)=>{try{await request('/live/sessions/jitsi-leave?sessionId='+session.id,'POST',{},csrf);await refreshLive();}catch{/* connection loss should not block leaving the room */}};
   const reportAttendance = async (session:LiveSession,source:'whatsapp-checkin'|'jitsi-checkin') => {setBusy(true);setError('');setNotice('');try{await request('/live/sessions/'+source+'?sessionId='+session.id,'POST',{},csrf);await refreshLive();setNotice(source==='whatsapp-checkin'?'WhatsApp উপস্থিতির রিপোর্ট জমা হয়েছে; Ustad যাচাই করবেন।':'Jitsi-তে যোগদানের তথ্য Attendance Register-এ পাঠানো হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'উপস্থিতি জমা হয়নি');}finally{setBusy(false);}};
   const verifyAttendance = async (id:number,decision:'verify'|'reject') => {setBusy(true);setError('');try{await request('/live/attendance/'+id,'PATCH',{decision},csrf);await refreshLive();setNotice(decision==='verify'?'উপস্থিতি নিশ্চিত হয়েছে।':'উপস্থিতির রিপোর্ট বাতিল হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'যাচাই করা যায়নি');}finally{setBusy(false);}};
