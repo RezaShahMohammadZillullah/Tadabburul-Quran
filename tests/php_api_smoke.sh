@@ -253,6 +253,36 @@ api_request "$USTAD_COOKIE" POST "/api/auth/login" "$ustad_csrf" \
   '{"email":"ustad@mdohs.test","password":"Ustad1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Ustad login"
 ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Hifz batch live-room state is tenant-scoped and controlled only by the assigned Ustad.
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":true}'
+expect_status 200 "Ustad starts own Hifz live room"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/heartbeat" "$ustad_csrf" '{}'
+expect_status 200 "Ustad sends Hifz live-room heartbeat"
+api_request "$USTAD_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Ustad reads own Hifz live-room status"
+USTAD_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
+USTAD_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$USTAD_ROOM_ID" == "$USTAD_ID" && "$USTAD_ROOM_LIVE" == "1" ]] || fail "Ustad live-room status was not persisted or was not scoped to own room"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$((USTAD_ID + 999999))" "$ustad_csrf" '{"isLive":true}'
+expect_status 403 "Ustad cannot start another Ustad live room"
+api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Principal reads Academy Hifz live-room statuses"
+PRINCIPAL_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$PRINCIPAL_ROOM_LIVE" == "1" ]] || fail "Principal did not see the active Ustad Hifz room"
+
+# A stale Ustad heartbeat must mark the batch room offline.
+php -r '
+  $db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");
+  $stmt=$db->prepare("UPDATE hifz_live_rooms SET last_heartbeat=? WHERE academy_id=1 AND ustad_user_id=?");
+  $stmt->execute([gmdate("Y-m-d\\TH:i:s\\Z",time()-181),(int)$argv[1]]);
+' "$USTAD_ID"
+api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Principal refreshes stale Hifz live-room status"
+STALE_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$STALE_ROOM_LIVE" == "0" ]] || fail "Stale Hifz room heartbeat was not expired"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":true}'
+expect_status 200 "Ustad restarts Hifz live room after stale heartbeat"
 api_request "$USTAD_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Ustad assigned roster access"
 
@@ -260,6 +290,16 @@ api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
   '{"studentId":"M001","identifier":"student@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+api_request "$STUDENT_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Student reads only assigned Ustad Hifz room"
+STUDENT_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
+STUDENT_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$STUDENT_ROOM_ID" == "$USTAD_ID" && "$STUDENT_ROOM_LIVE" == "1" ]] || fail "Student did not receive the assigned Ustad live-room status"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$student_csrf" '{"isLive":false}'
+expect_status 403 "Student cannot change Ustad live-room state"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":false}'
+expect_status 200 "Ustad stops own Hifz live room"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
 expect_status 403 "Student cannot access approval queue"
 api_request "$STUDENT_COOKIE" GET "/api/academy/branding" "" ""
