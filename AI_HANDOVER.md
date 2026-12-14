@@ -75,7 +75,7 @@ A second workflow run #2 is currently queued to generate and verify the Standard
 - Do not claim the frontend is securely connected to the API until end-to-end tests pass.
 
 ## Next AI instructions
-Continue on `Academy`. Read AI_HANDOVER.md, TASK_STATUS.md, CHANGELOG.md and TEST_REPORT.md first. Inspect existing code before editing. Commit focused changes, preserve demo data and functionality, and update the four project documents with actual test results.
+Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open; do not switch to `Academy` or merge without the owner's direction. Read AI_HANDOVER.md, TASK_STATUS.md, CHANGELOG.md and TEST_REPORT.md first. Keep Demo Madrasa as the exact UI/Feature Baseline. Inspect existing code before editing. Commit focused changes, preserve demo data and functionality, and update the four project documents with actual test results. Do not claim full Jitsi mic-control parity; Hifz modal mute-all/per-student controls remain local UI state.
 
 
 ## 2026-12-14 — Current handover: PR #17 Demo baseline parity
