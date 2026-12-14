@@ -518,7 +518,7 @@ SIBLING_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '
   foreach (($d["items"] ?? []) as $item) if (($item["requested_role"] ?? "") === "student" && ($item["user_id"] ?? 0) == (int)$argv[1]) { echo $item["id"]; break; }
 ' "$SIBLING_ID")"
 [[ -n "$SIBLING_APPROVAL_ID" ]] || fail "Sibling approval request missing"
-api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$SIBLING_APPROVAL_ID/decision" "$principal_csrf" '{"decision":"approve"}'
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$SIBLING_APPROVAL_ID/decision" "$principal_csrf" "$STUDENT_APPROVAL_BODY"
 expect_status 200 "Principal approves sibling Student"
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$SIBLING_ID" "$principal_csrf" '{"roll":"M003","level":"primary"}'
 expect_status 200 "Principal assigns sibling Student ID"
