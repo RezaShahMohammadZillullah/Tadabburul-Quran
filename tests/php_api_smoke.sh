@@ -207,6 +207,7 @@ expect_status 200 "Principal assigns phone-only Student ID"
 api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
   '{"studentId":"M002","identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Student ID plus shared mobile login"
+phone_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Principal roster access"
