@@ -109,7 +109,8 @@ export interface DemoSurahInfo {
 export function buildLiveAudioRoomUrl(
   academyCode: string,
   ustadId: string,
-  customVpsDomain = ''
+  customVpsDomain = '',
+  startWithAudioMuted = false
 ): string {
   const host =
     customVpsDomain
@@ -118,7 +119,8 @@ export function buildLiveAudioRoomUrl(
       .replace(/\/.*$/, '') || 'meet.ffmuc.net';
   const safeCode = (academyCode || 'DARUL').replace(/[^a-zA-Z0-9_-]/g, '');
   const safeUstad = ustadId.replace(/[^a-zA-Z0-9_-]/g, '');
-  return `https://${host}/TadabburHifz-${safeCode}-${safeUstad}#config.startAudioOnly=true&config.startWithVideoMuted=true&config.startWithAudioMuted=true&config.prejoinConfig.enabled=false&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
+  const audioMuteConfig = startWithAudioMuted ? '&config.startWithAudioMuted=true' : '';
+  return `https://${host}/TadabburHifz-${safeCode}-${safeUstad}#config.startAudioOnly=true&config.startWithVideoMuted=true${audioMuteConfig}&config.prejoinConfig.enabled=false&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
 }
 
 export function toBnDigits(val: number | string): string {
