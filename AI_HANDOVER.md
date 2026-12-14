@@ -111,4 +111,5 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Authorized staff can individually reset a Student password. API returns a random 12-character temporary password once; audit logs only the actor, Student, Academy and reset policy, never the plaintext.
 - Student must use temporary password then change it before normal API access. Admin min length 8; other roles min length 6.
 - Existing passwords are not altered until an authorized reset. No bulk reset/export of temporary passwords.
-- Automated CI/API smoke results are pending; staging browser tests still required. No PR merge or cPanel deployment authorized.
+- Academy CI run `49363973725` and development verification run `49363973804` both PASS on `42e283f27f90d4ff4b2f465cc4b9d72640dff88c`. TypeScript/builds, PHP syntax, new credential/reset smoke tests, staging ZIP checks and 48-hour audio safety tests passed.
+- Staging artifact ID `16797555037`; inner ZIP SHA-256 `2ffa678772147111db2c76bf7bdb612ee516a6af2bfaff4e2a76b5deee18911e`. Browser acceptance on staging remains. No PR merge or cPanel deployment authorized.
