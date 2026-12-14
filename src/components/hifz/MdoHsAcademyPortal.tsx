@@ -211,6 +211,9 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [contactPhone,setContactPhone] = useState('');
   const [contactApplicantType,setContactApplicantType] = useState<'student'|'guardian'|'ustad'>('student');
   const [contactApplicantName,setContactApplicantName] = useState('');
+  const [brandingName,setBrandingName] = useState('');
+  const [brandingColor,setBrandingColor] = useState('#065F46');
+  const [brandingLogoUrl,setBrandingLogoUrl] = useState('');
 
   const refresh = useCallback(async (role: ApiUser['role']) => {
     if (role === 'vartex_admin') {
@@ -268,6 +271,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   }, [refresh]);
 
   useEffect(() => { loadSession().catch(e=>setError(e.message)); }, [loadSession]);
+  useEffect(() => {
+    if (user?.role === 'principal') {
+      setBrandingName(user.academy_name || '');
+      setBrandingColor(user.academy_brand_color || '#065F46');
+      setBrandingLogoUrl(user.academy_logo_url || '');
+    }
+  }, [user?.id, user?.academy_name, user?.academy_brand_color, user?.academy_logo_url, user?.role]);
 
   useEffect(() => {
     if(user?.role!=='ustad')return;
@@ -470,6 +480,19 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const reportAttendance = async (session:LiveSession,source:'whatsapp-checkin'|'jitsi-checkin') => {setBusy(true);setError('');setNotice('');try{await request('/live/sessions/'+source+'?sessionId='+session.id,'POST',{},csrf);await refreshLive();setNotice(source==='whatsapp-checkin'?'WhatsApp উপস্থিতির রিপোর্ট জমা হয়েছে; Ustad যাচাই করবেন।':'Jitsi-তে যোগদানের তথ্য Attendance Register-এ পাঠানো হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'উপস্থিতি জমা হয়নি');}finally{setBusy(false);}};
   const verifyAttendance = async (id:number,decision:'verify'|'reject') => {setBusy(true);setError('');try{await request('/live/attendance/'+id,'PATCH',{decision},csrf);await refreshLive();setNotice(decision==='verify'?'উপস্থিতি নিশ্চিত হয়েছে।':'উপস্থিতির রিপোর্ট বাতিল হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'যাচাই করা যায়নি');}finally{setBusy(false);}};
   const openJitsi = async (session:LiveSession) => {setBusy(true);setError('');try{const result=await request('/live/sessions/'+session.id);setActiveRoom({sessionId:session.id,roomUrl:result.roomUrl});}catch(e){setError(e instanceof Error?e.message:'Jitsi রুম খোলা যায়নি');}finally{setBusy(false);}};
+  const saveAcademyBranding = async (e:React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await request('/academy/branding','PATCH',{name:brandingName,brandColor:brandingColor,logoUrl:brandingLogoUrl},csrf);
+      setUser(previous => previous ? {
+        ...previous, academy_name:result.branding.name,
+        academy_brand_color:result.branding.brandColor, academy_logo_url:result.branding.logoUrl,
+        academy_code:result.branding.code,
+      } : previous);
+      setNotice('একাডেমির নাম, লোগো ও রঙ সংরক্ষিত হয়েছে।');
+    } catch(err) { setError(err instanceof Error ? err.message : 'Branding settings could not be saved'); }
+    finally { setBusy(false); }
+  };
   const connectGoogleDrive=async()=>{
     setBusy(true);setError('');
     try{const result=await request('/drive/connect-url');if(!result.authUrl)throw new Error('Google Drive OAuth URL unavailable');window.location.assign(result.authUrl);}
@@ -583,6 +606,16 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           </article>)}
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideApproval(Number(a.id),'approve')}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
+        {user.role==='principal' && <form onSubmit={saveAcademyBranding} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
+          <h2 className="font-bold">Academy Branding & Identity</h2>
+          <p className="text-xs text-slate-500">এই প্রতিষ্ঠানের নাম, নিজস্ব লোগো ও accent colour শুধু এই Academy-তেই প্রয়োগ হবে। Vartex Engineering-এর platform identity অপরিবর্তিত থাকবে।</p>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="text-sm">Academy Name<input className={inputClass+' mt-1'} maxLength={150} required value={brandingName} onChange={e=>setBrandingName(e.target.value)}/></label>
+            <label className="text-sm">Accent Colour<div className="mt-1 flex gap-2"><input className="h-10 w-16 rounded border" type="color" value={brandingColor} onChange={e=>setBrandingColor(e.target.value)}/><input className={inputClass} value={brandingColor} pattern="^#[0-9A-Fa-f]{6}$" onChange={e=>setBrandingColor(e.target.value)}/></div></label>
+            <label className="text-sm sm:col-span-2">Public HTTPS Logo URL<input className={inputClass+' mt-1'} type="url" placeholder="https://example.com/academy-logo.png" value={brandingLogoUrl} onChange={e=>setBrandingLogoUrl(e.target.value)}/></label>
+          </div>
+          <div className="flex items-center gap-3"><img src={brandingLogoUrl || '/vartex-icon.png'} alt="Academy logo preview" className="h-12 w-12 rounded-xl border bg-white object-contain p-1"/><span className="text-xs text-slate-500">Preview · Powered by Vartex Engineering</span><button className={buttonClass+' ml-auto'} disabled={busy||!brandingName.trim()}>Save Branding</button></div>
+        </form>}
         {(user.role==='principal'||user.role==='ustad')&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">শিক্ষার্থীদের অগ্রগতি · Hifz Overview</h2><span className="text-xs text-slate-500">{overview.length} students</span></div><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-slate-500"><th className="p-2">Student</th><th className="p-2">Roll</th><th className="p-2">Ustad</th><th className="p-2">Lessons</th><th className="p-2">Submitted</th><th className="p-2">Pending</th><th className="p-2">Avg. score</th></tr></thead><tbody>{overview.map(s=><tr key={s.user_id} className="border-b last:border-0"><td className="p-2">{s.display_name}</td><td className="p-2">{s.roll||'—'}</td><td className="p-2">{s.ustad_name||'—'}</td><td className="p-2">{s.lesson_completed||0}/{s.lesson_total||0}</td><td className="p-2">{s.submission_total||0}</td><td className="p-2">{s.submission_pending||0}</td><td className="p-2">{s.average_score?Number(s.average_score).toFixed(1):'—'}</td></tr>)}</tbody></table></div></section>}
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">নোটিশ ও নির্দেশনা · Notification Inbox</h2><span className="text-xs text-slate-500">{notifications.filter(n=>!n.read_at).length} unread</span></div>
