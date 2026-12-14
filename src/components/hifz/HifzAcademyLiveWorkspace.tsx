@@ -4,6 +4,8 @@ import { HifzStudentView } from './HifzStudentView';
 import { HifzUstadView } from './HifzUstadView';
 import {
   formatSurahRangeBn,
+  loadFullQuranMap,
+  QuranVerseEntry,
   getJuzLabelBn,
   HifzHidePercent,
   HifzLessonType,
@@ -80,6 +82,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
   const academyCode = new URLSearchParams(window.location.search).get('academy') || '';
+  const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState(String(user.id));
   const [activeUstadId, setActiveUstadId] = useState(user.role === 'ustad' ? String(user.id) : 'all');
   const [selectedSubmissionId, setSelectedSubmissionId] = useState('');
@@ -94,6 +97,12 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     liveAudioEngine: 'jitsi-vps',
     customVpsJitsiDomain: '',
   });
+  useEffect(() => {
+    let active = true;
+    loadFullQuranMap().then(map => { if (active) setFullQuranMap(map); });
+    return () => { active = false; };
+  }, []);
+
   const ustadDirectory = useMemo<HifzUstad[]>(() => ustads.map((item, index) => ({
     id: String(item.user_id ?? item.id ?? ''),
     nameBn: item.display_name,
@@ -411,7 +420,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       {user.role === 'student' && (
         <HifzStudentView
           allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
-          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
+          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           selectedStudentId={selectedStudentId} onSelectStudentId={setSelectedStudentId}
           onDismissNotification={id => { void dismissNotification(id); }}
           onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState}
@@ -433,7 +442,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       {user.role === 'principal' && (
         <HifzPrincipalView
           ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
-          storageConfig={storageConfig} liveRooms={liveRooms}
+          storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={setSelectedSubmissionId}
           onSendNotification={payload => { void sendNotification(payload); }}
