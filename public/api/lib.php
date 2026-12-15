@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS users (
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')),
   created_at TEXT NOT NULL,
   approved_at TEXT,
-  approved_by INTEGER REFERENCES users(id),
+  approved_by INTEGER REFERENCES users_email_optional(id),
   last_login TEXT,
   must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1)),
   CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
@@ -472,6 +472,8 @@ SQL);
     $liveSchemaStmt = $pdo->prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='live_sessions'");
     $liveSchemaStmt->execute();
     $liveSchema = (string) $liveSchemaStmt->fetchColumn();
+    $liveSchemaStmt->closeCursor();
+    unset($liveSchemaStmt);
     if ($liveSchema !== '' && !str_contains($liveSchema, "'adhoc'")) {
         $pdo->exec('PRAGMA foreign_keys = OFF');
         try {
