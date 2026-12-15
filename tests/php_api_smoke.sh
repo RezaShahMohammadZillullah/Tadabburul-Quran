@@ -31,6 +31,8 @@ fail() {
   exit 1
 }
 
+php "$ROOT/tests/php_user_contact_migration_smoke.php" "$ROOT" || fail "Legacy shared-Student-contact migration smoke test"
+
 for _ in $(seq 1 40); do
   if curl -fsS "$BASE/api/health" >/dev/null 2>&1; then break; fi
   sleep 0.25
