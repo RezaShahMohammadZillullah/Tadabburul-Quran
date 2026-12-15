@@ -188,3 +188,14 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Shared Student guardian email/mobile support and legacy migration preservation are also covered by passing tests.
 - Still outstanding: authenticated Hifz Live Room attendance integration, real self-hosted WebRTC media/signaling server, certificates, and Main App ↔ User Panel navigation.
 - PR #18 remains Draft/Open. No merge, cPanel upload, deployment or production DB modification.
+
+
+## 2026-12-15 — Attendance implementation audit correction
+
+- Correction: Hifz Live Room presence attendance is already implemented in this branch; do not build a duplicate system.
+- Student identity is taken from the authenticated API session and active `student_profiles` row; no manual name entry or client-supplied student identity is trusted.
+- Join/heartbeat/leave is recorded in tenant-scoped `hifz_live_attendance`; one-open-row uniqueness prevents duplicate active presence. The room must be live with a fresh Ustad heartbeat, and the Student must be assigned to that Ustad.
+- `GET /live/attendance` includes Hifz room presence in the Central Attendance Register, automatically closes stale Student presence after 90 seconds, and limits Student/Ustad/Principal visibility by role and academy. Principal and the assigned Ustad can verify/reject records.
+- Existing API smoke tests on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce` passed the join/heartbeat/leave, wrong-Ustad rejection, authenticated identity, register visibility and Ustad verification flow.
+- Follow-up commit `606d05483538f923e5ee12b177bb663fa66b446e` adds explicit stale Student-presence closure coverage and the production fallback fix preventing a demo “live” state before server status loads. Awaiting its CI result.
+- This attendance is room-presence only; it does not prove audio was heard. The actual self-hosted WebRTC SFU/signaling/media transport remains outstanding. Jitsi is unchanged.
