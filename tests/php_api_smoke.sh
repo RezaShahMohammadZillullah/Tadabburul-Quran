@@ -298,6 +298,33 @@ expect_status 200 "Student reads only assigned Ustad Hifz room"
 STUDENT_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
 STUDENT_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
 [[ "$STUDENT_ROOM_ID" == "$USTAD_ID" && "$STUDENT_ROOM_LIVE" == "1" ]] || fail "Student did not receive the assigned Ustad live-room status"
+
+# The authenticated Student session supplies identity for Hifz room presence.
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/join" "$student_csrf" '{}'
+expect_status 200 "Student joins assigned Hifz room"
+HIFZ_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+[[ -n "$HIFZ_ATTENDANCE_ID" ]] || fail "Hifz room presence record was not created"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$((USTAD_ID + 999999))/presence/join" "$student_csrf" '{}'
+expect_status 403 "Student cannot join another Ustad Hifz room"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/heartbeat" "$student_csrf" '{}'
+expect_status 200 "Student sends Hifz room presence heartbeat"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/leave" "$student_csrf" '{}'
+expect_status 200 "Student leaves Hifz room"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance" "" ""
+expect_status 200 "Principal sees Hifz presence in Attendance Register"
+HIFZ_REGISTER="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live"){echo json_encode($row);break;}')"
+HIFZ_REGISTER_ID="$(printf '%s' "$HIFZ_REGISTER" | json_value id)"
+HIFZ_REGISTER_STUDENT="$(printf '%s' "$HIFZ_REGISTER" | json_value student_user_id)"
+HIFZ_REGISTER_NAME="$(printf '%s' "$HIFZ_REGISTER" | json_value student_name)"
+HIFZ_REGISTER_LEFT="$(printf '%s' "$HIFZ_REGISTER" | json_value left_at)"
+[[ "$HIFZ_REGISTER_ID" == "$HIFZ_ATTENDANCE_ID" && "$HIFZ_REGISTER_STUDENT" == "$STUDENT_ID" && -n "$HIFZ_REGISTER_NAME" && -n "$HIFZ_REGISTER_LEFT" ]] || fail "Hifz Attendance Register did not persist authenticated identity and leave time"
+api_request "$USTAD_COOKIE" PATCH "/api/hifz/live-attendance/$HIFZ_ATTENDANCE_ID" "$ustad_csrf" '{"decision":"verify","note":"Hifz room presence checked"}'
+expect_status 200 "Assigned Ustad verifies Hifz room presence"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance" "" ""
+expect_status 200 "Principal refreshes Hifz Attendance Register"
+HIFZ_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live" && (int)($row["id"]??0)===(int)$argv[1]){echo $row["status"]??"";break;}' "$HIFZ_ATTENDANCE_ID")"
+[[ "$HIFZ_VERIFIED" == "verified" ]] || fail "Hifz room attendance verification was not persisted"
+
 api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$student_csrf" '{"isLive":false}'
 expect_status 403 "Student cannot change Ustad live-room state"
 api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":false}'
