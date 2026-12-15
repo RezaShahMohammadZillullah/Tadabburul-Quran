@@ -839,7 +839,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   Academy-র নিজস্ব অডিও সংযোগ সার্ভার এখনো সংযুক্ত/কনফিগার করা হয়নি। এই রুমের ক্লাস তালিকা ও পাঠ-নিয়ন্ত্রণ দেখা যাবে, কিন্তু এই মুহূর্তে মাইক্রোফোনের শব্দ অন্য অংশগ্রহণকারীর কাছে পৌঁছাবে না। ভবিষ্যতে আমাদের নিজস্ব WebRTC Audio Server/Connecting Software যুক্ত করার জন্য অডিও ইঞ্জিন আলাদা রাখা হবে। Jitsi Room আলাদা জায়গায় থাকবে।
                 </p>
               </div>
-            )}}
+            )}
           </section>
         </div>
 
