@@ -1578,6 +1578,83 @@ try {
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'live.session_ustad_assigned','live_session',$segments[2],['ustadUserId'=>$ustadId?:null]);api_json_response(['ok'=>true]);
     }
 
+    if($method==='GET'&&$path==='certificates'){
+        $user=api_current_user($db);
+        api_require_role($user,['principal','student','ustad','vartex_admin']);
+        $academyId=(int)($user['academy_id']??0);
+        if($user['role']==='vartex_admin'){
+            $code=strtoupper(trim((string)($_GET['academyCode']??'')));
+            if($code==='')api_error('ACADEMY_CODE_REQUIRED',422);
+            $academy=api_get_academy($db,$code);$academyId=(int)$academy['id'];
+        }
+        if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);
+        $where='c.academy_id=?';$params=[$academyId];
+        if($user['role']==='student'){$where.=' AND c.student_user_id=?';$params[]=(int)$user['id'];}
+        elseif($user['role']==='ustad'){$where.=' AND EXISTS(SELECT 1 FROM student_profiles spx WHERE spx.user_id=c.student_user_id AND spx.ustad_user_id=?)';$params[]=(int)$user['id'];}
+        $stmt=$db->prepare("SELECT c.id,c.academy_id,c.student_user_id,c.certificate_no,c.certificate_type,c.issue_date,c.effective_date,c.course_title,c.reason,c.remarks,c.status,c.issued_by,c.revoked_by,c.revoked_at,c.revoke_reason,c.created_at,c.updated_at,s.display_name AS student_name,sp.roll AS student_id,sp.level AS student_level,sp.guardian_name,a.name AS academy_name,issuer.display_name AS issued_by_name,revoker.display_name AS revoked_by_name FROM academy_certificates c JOIN users s ON s.id=c.student_user_id JOIN student_profiles sp ON sp.user_id=s.id JOIN academies a ON a.id=c.academy_id JOIN users issuer ON issuer.id=c.issued_by LEFT JOIN users revoker ON revoker.id=c.revoked_by WHERE ".$where." ORDER BY c.created_at DESC,c.id DESC LIMIT 500");
+        $stmt->execute($params);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if($method==='POST'&&$path==='certificates'){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal']);
+        $body=api_request_json();$academyId=(int)$user['academy_id'];
+        $studentUserId=(int)($body['studentUserId']??0);
+        $type=strtolower(trim((string)($body['certificateType']??'')));
+        if(!in_array($type,['transfer','studentship','completion'],true))api_error('INVALID_CERTIFICATE_TYPE',422);
+        $issueDate=trim((string)($body['issueDate']??gmdate('Y-m-d')));
+        $effectiveDate=trim((string)($body['effectiveDate']??''));
+        $validDate=static function(string $value):bool{
+            if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$value))return false;
+            $date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);
+            return $date instanceof DateTimeImmutable && $date->format('Y-m-d')===$value;
+        };
+        if(!$validDate($issueDate))api_error('INVALID_ISSUE_DATE',422);
+        if($effectiveDate!==''&&!$validDate($effectiveDate))api_error('INVALID_EFFECTIVE_DATE',422);
+        $courseTitle=trim((string)($body['courseTitle']??''));
+        $reason=trim((string)($body['reason']??''));
+        $remarks=trim((string)($body['remarks']??''));
+        if($type==='transfer'&&$reason==='')api_error('TRANSFER_REASON_REQUIRED',422);
+        if($type==='completion'&&$courseTitle==='')api_error('COMPLETION_COURSE_REQUIRED',422);
+        if(api_text_length($courseTitle)>150||api_text_length($reason)>300||api_text_length($remarks)>500)api_error('CERTIFICATE_FIELD_TOO_LONG',422);
+        $studentStmt=$db->prepare("SELECT u.id,u.display_name,sp.roll,sp.level,sp.guardian_name FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='student' AND u.status='approved' AND sp.status='active'");
+        $studentStmt->execute([$studentUserId,$academyId]);$student=$studentStmt->fetch();
+        if(!$student)api_error('ACTIVE_STUDENT_NOT_FOUND',404);
+        $academyStmt=$db->prepare('SELECT code,name FROM academies WHERE id=?');$academyStmt->execute([$academyId]);$academy=$academyStmt->fetch();
+        if(!$academy)api_error('ACADEMY_NOT_FOUND',404);
+        $typeCode=['transfer'=>'TC','studentship'=>'SC','completion'=>'CC'][$type];
+        $now=api_now();$placeholder='TMP-'.bin2hex(random_bytes(10));
+        try{
+            $db->beginTransaction();
+            $insert=$db->prepare("INSERT INTO academy_certificates(academy_id,student_user_id,certificate_no,certificate_type,issue_date,effective_date,course_title,reason,remarks,status,issued_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'issued',?,?,?)");
+            $insert->execute([$academyId,$studentUserId,$placeholder,$type,$issueDate,$effectiveDate!==''?$effectiveDate:null,$courseTitle!==''?$courseTitle:null,$reason!==''?$reason:null,$remarks!==''?$remarks:null,(int)$user['id'],$now,$now]);
+            $certificateId=(int)$db->lastInsertId();
+            $certificateNo=strtoupper((string)$academy['code']).'-'.$typeCode.'-'.substr($issueDate,0,4).'-'.str_pad((string)$certificateId,6,'0',STR_PAD_LEFT);
+            $db->prepare('UPDATE academy_certificates SET certificate_no=?,updated_at=? WHERE id=? AND academy_id=?')->execute([$certificateNo,$now,$certificateId,$academyId]);
+            api_audit($db,$academyId,(int)$user['id'],'academy.certificate_issued','academy_certificate',(string)$certificateId,['certificateNo'=>$certificateNo,'certificateType'=>$type,'studentUserId'=>$studentUserId]);
+            $db->commit();
+            api_json_response(['ok'=>true,'certificate'=>['id'=>$certificateId,'certificateNo'=>$certificateNo,'certificateType'=>$type,'studentUserId'=>$studentUserId,'studentName'=>$student['display_name'],'studentId'=>$student['roll'],'issueDate'=>$issueDate,'status'=>'issued']],201);
+        }catch(Throwable $e){
+            if($db->inTransaction())$db->rollBack();
+            error_log('Academy certificate issue failed: '.$e->getMessage());
+            api_error('CERTIFICATE_ISSUE_FAILED',500);
+        }
+    }
+
+    if($method==='PATCH'&&count($segments)===3&&$segments[0]==='certificates'&&ctype_digit($segments[1])&&$segments[2]==='revoke'){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal']);
+        $body=api_request_json();$reason=trim((string)($body['reason']??''));
+        if($reason==='')api_error('REVOCATION_REASON_REQUIRED',422);
+        if(api_text_length($reason)>500)api_error('REVOCATION_REASON_TOO_LONG',422);
+        $id=(int)$segments[1];$academyId=(int)$user['academy_id'];
+        $find=$db->prepare('SELECT certificate_no,status FROM academy_certificates WHERE id=? AND academy_id=?');$find->execute([$id,$academyId]);$certificate=$find->fetch();
+        if(!$certificate)api_error('CERTIFICATE_NOT_FOUND',404);
+        if($certificate['status']!=='issued')api_error('CERTIFICATE_ALREADY_REVOKED',409);
+        $now=api_now();
+        $db->prepare("UPDATE academy_certificates SET status='revoked',revoked_by=?,revoked_at=?,revoke_reason=?,updated_at=? WHERE id=? AND academy_id=? AND status='issued'")->execute([(int)$user['id'],$now,$reason,$now,$id,$academyId]);
+        api_audit($db,$academyId,(int)$user['id'],'academy.certificate_revoked','academy_certificate',(string)$id,['certificateNo'=>$certificate['certificate_no'],'reason'=>$reason]);
+        api_json_response(['ok'=>true,'status'=>'revoked']);
+    }
+
     if($method==='GET'&&$path==='live/attendance'){
         $user=api_current_user($db);
         $academyId=(int)($user['academy_id']??0);
