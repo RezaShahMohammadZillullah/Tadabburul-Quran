@@ -76,7 +76,6 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   room,
   batchStudents,
   currentStudent,
-  storageConfig,
   fullQuranMap,
   onClose,
   onSwitchBatchForPrincipal,
@@ -87,7 +86,6 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   onSendNotification,
 }) => {
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [ustadMicOn, setUstadMicOn] = useState(true);
   const [micTestActive, setMicTestActive] = useState(false);
   const [micLevel, setMicLevel] = useState(18);
   const [micInfo, setMicInfo] = useState<string | null>(null);
@@ -430,17 +428,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   <button
                     type="button"
                     disabled
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                      ustadMicOn
-                        ? 'bg-emerald-700 text-white'
-                        : 'border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-slate-700 dark:text-slate-200'
-                    }`}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-slate-700 dark:text-slate-200 cursor-not-allowed"
                   >
-                    {ustadMicOn ? (
-                      <Mic className="w-3.5 h-3.5" />
-                    ) : (
-                      <MicOff className="w-3.5 h-3.5" />
-                    )}
+                    <MicOff className="w-3.5 h-3.5" />
                     <span>সার্ভার যুক্ত হলে মাইক চালু হবে</span>
                   </button>
                   {onMuteAllStudents && (
