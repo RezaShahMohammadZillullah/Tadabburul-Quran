@@ -212,3 +212,15 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Shared Student contact/migration tests remain PASS. Jitsi webhook and attendance behavior remain unchanged.
 - Still outstanding: actual self-hosted WebRTC SFU/signaling/media transport, certificate issuance, and Main App ↔ User Panel navigation.
 - PR #18 remains Draft/Open. No merge, cPanel upload, deployment or production DB modification.
+
+
+## 2026-12-15 — Certificates and Main App/User Panel navigation completed
+
+- Added tenant-scoped `academy_certificates` storage and Principal-only issue/revoke API.
+- Added Transfer (TC), Studentship (SC), and Completion (CC) certificates with unique `ACADEMYCODE-TYPE-YYYY-######` numbers, server-resolved Student/Guardian/Academy identity, issue/effective dates, course/reason/remarks, audit logging and revocation history.
+- Principal issues/revokes; Student sees own; Ustad sees currently assigned Students' certificates. Transfer issuance does not automatically alter enrollment status.
+- Added bilingual print layout with browser Print/Save as PDF. See `CERTIFICATE_ISSUANCE_GUIDE.md`; institutional wording/logo/address/seal should be reviewed/provided before official use.
+- Added Main App Settings → Academy User Panel entry using the existing `?academy=CODE` route. Portal “মূল অ্যাপ” closes the panel and removes the query. See `ACADEMY_USER_PANEL_NAVIGATION.md`.
+- Final feature/test commit `726ad70d86f877d86820353de9ff1ebb141c84f9`: Academy CI `49513958668` PASS; Development Verification `49513958712` PASS.
+- Remaining major engineering task: actual self-hosted WebRTC SFU/signaling/media transport. Current LiveAudioEngine remains an interface contract; Hifz attendance records room presence only. Jitsi remains separate.
+- PR #18 remains Draft/Open; no merge, cPanel upload, deployment or production DB modification.
