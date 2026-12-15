@@ -210,3 +210,10 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Passed: TypeScript, Standard/Enterprise builds, PHP syntax, PHP API smoke suite, certificate issue for all three types, unique certificate numbers, Student self-only visibility, assigned-Ustad read-only visibility, Student/Ustad issue denial, Principal revocation, authenticated Hifz attendance, shared contacts, CSV/XLSX import, forced-password-change lifecycle, session-specific attendance filtering, ZIP integrity and audio-retention safety.
 - Navigation code: Main App Settings opens tenant User Panel via Academy Code; Portal “মূল অ্যাপ” returns and clears the query parameter. Navigation and certificate operator guides added.
 - Actual self-hosted WebRTC media/signaling is still not implemented. No merge or deployment.
+
+
+## 2026-12-15 — Audio server deployment boundary
+
+- Added `LIVE_AUDIO_SELF_HOSTED_PLAN.md` with a self-hosted LiveKit SFU proposal, secure token/role model, attendance webhook reconciliation and deployment checklist.
+- LiveKit self-hosting requires public DNS/TLS, a VM/VPS, direct WebRTC UDP media ports and TCP fallback; do not attempt to host the SFU in the current cPanel shared-hosting document root.
+- No server provisioned and no media adapter/token endpoint added pending owner approval of a separate VM/VPS and the proposed LiveKit architecture.
