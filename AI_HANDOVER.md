@@ -148,3 +148,15 @@ Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Acad
 - Commit `939cd35b57c2671288b93aa59b28de446013c7e1`: Academy CI run `49507287375` PASS; Development Verification run `49507287565` PASS.
 - Bulk CSV/Excel roster import is still not implemented. Current Student Credentials screen supports CSV export and one-time password reset only.
 - PR #18 remains Draft/Open; no merge, cPanel deployment or production database change.
+
+
+## 2026-12-15 — Current implementation status update
+
+- Bulk Student/Ustad roster import is now implemented and verified; do not treat the earlier note saying it was pending as current status.
+- Supported files: UTF-8 CSV and `.xlsx` (first worksheet); 100 data rows per batch; 5 MB maximum. XLSX requires PHP `zip` and `xml` extensions on cPanel.
+- Student IDs are supplied or generated as `ACADEMYCODE-S-######`; Ustad IDs are stable `U-######` values derived from user IDs and exposed in the Ustad directory.
+- Imports create pending accounts only. Principal approval remains mandatory; Students must be assigned an active Ustad. Temporary passwords are returned once, never stored in plaintext, and `must_change_password=1` enforces first-login change.
+- Shared Student guardian email/mobile contacts are allowed; Student login remains Student ID + contact. Staff uniqueness and cross-role email collision protection remain enforced.
+- Final tests on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`: Academy CI `49509855103` PASS; Development Verification `49509855060` PASS.
+- Still not implemented: authenticated Hifz Live Room join/leave attendance in the central register; actual self-hosted WebRTC SFU/signaling/media transport; certificate issuance; Main App ↔ User Panel navigation.
+- PR #18 is Draft/Open and has not been merged or deployed. Do not upload to cPanel or modify production DB without explicit approval.
