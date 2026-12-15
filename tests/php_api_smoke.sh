@@ -118,8 +118,22 @@ admin_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 # Reject passwords shorter than 6 characters for student/ustad/principal roles.
 short_password_csrf="$(get_csrf "$TMP/short-password.cookie")"
 api_request "$TMP/short-password.cookie" POST "/api/auth/register" "$short_password_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Short Password","email":"short-password@mdohs.test","password":"12345"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Short Password","email":"short-password@mdohs.test","password":"12345"}'
 expect_status 422 "Reject 5-character student password"
+
+# Student DOB is mandatory and must be a real, non-future calendar date.
+missing_dob_csrf="$(get_csrf "$TMP/missing-dob.cookie")"
+api_request "$TMP/missing-dob.cookie" POST "/api/auth/register" "$missing_dob_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Missing DOB","email":"missing-dob@mdohs.test","password":"Studnt1"}'
+expect_status 422 "Reject Student registration without DOB"
+future_dob_csrf="$(get_csrf "$TMP/future-dob.cookie")"
+api_request "$TMP/future-dob.cookie" POST "/api/auth/register" "$future_dob_csrf" \
+  '{"role":"student","dateOfBirth":"2999-01-01","academyCode":"MDOHS-2026","displayName":"Future DOB","email":"future-dob@mdohs.test","password":"Studnt1"}'
+expect_status 422 "Reject future Student DOB"
+invalid_dob_csrf="$(get_csrf "$TMP/invalid-dob.cookie")"
+api_request "$TMP/invalid-dob.cookie" POST "/api/auth/register" "$invalid_dob_csrf" \
+  '{"role":"student","dateOfBirth":"2015-02-30","academyCode":"MDOHS-2026","displayName":"Invalid DOB","email":"invalid-dob@mdohs.test","password":"Studnt1"}'
+expect_status 422 "Reject invalid calendar DOB"
 
 api_request "$ADMIN_COOKIE" GET "/api/admin/overview" "" ""
 expect_status 200 "Vartex Admin global overview"
@@ -173,20 +187,20 @@ expect_status 200 "Principal Hifz overview"
 PHONE_STUDENT_COOKIE="$TMP/phone-student.cookie"
 phone_student_csrf="$(get_csrf "$PHONE_STUDENT_COOKIE")"
 api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/register" "$phone_student_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Phone Only Student","phone":"+8801712345678","password":"Phone1"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Phone Only Student","phone":"+8801712345678","password":"Phone1"}'
 expect_status 202 "Phone-only Student registration"
 PHONE_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
 SHARED_PHONE_COOKIE="$TMP/shared-phone-student.cookie"
 shared_phone_csrf="$(get_csrf "$SHARED_PHONE_COOKIE")"
 api_request "$SHARED_PHONE_COOKIE" POST "/api/auth/register" "$shared_phone_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Mobile","phone":"+8801712345678","password":"Sibling2"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Mobile","phone":"+8801712345678","password":"Sibling2"}'
 expect_status 202 "Allow shared mobile across Student identities"
 
 NO_CONTACT_COOKIE="$TMP/no-contact.cookie"
 no_contact_csrf="$(get_csrf "$NO_CONTACT_COOKIE")"
 api_request "$NO_CONTACT_COOKIE" POST "/api/auth/register" "$no_contact_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"No Contact Student","password":"NoCont1"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"No Contact Student","password":"NoCont1"}'
 expect_status 422 "Reject registration without email or mobile"
 
 # Ustad and Student registrations are pending until Principal approval.
@@ -201,7 +215,7 @@ USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
 student_csrf="$(get_csrf "$STUDENT_COOKIE")"
 api_request "$STUDENT_COOKIE" POST "/api/auth/register" "$student_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"Studnt1"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"Studnt1"}'
 expect_status 202 "Student registration"
 STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
@@ -209,7 +223,7 @@ STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 SHARED_EMAIL_COOKIE="$TMP/shared-email-student.cookie"
 shared_email_csrf="$(get_csrf "$SHARED_EMAIL_COOKIE")"
 api_request "$SHARED_EMAIL_COOKIE" POST "/api/auth/register" "$shared_email_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Email","email":"student@mdohs.test","password":"Sibling1"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Email","email":"student@mdohs.test","password":"Sibling1"}'
 expect_status 202 "Allow shared email across Student identities"
 SHARED_EMAIL_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 [[ -n "$SHARED_EMAIL_STUDENT_ID" && "$SHARED_EMAIL_STUDENT_ID" != "$STUDENT_ID" ]] || fail "Shared-email Student identity was not created"
@@ -680,7 +694,7 @@ expect_status 403 "Released Student account is blocked"
 DUPLICATE_PHONE_COOKIE="$TMP/duplicate-phone.cookie"
 duplicate_phone_csrf="$(get_csrf "$DUPLICATE_PHONE_COOKIE")"
 api_request "$DUPLICATE_PHONE_COOKIE" POST "/api/auth/register" "$duplicate_phone_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling Student","phone":"+8801712345678","password":"Sibling1"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Sibling Student","phone":"+8801712345678","password":"Sibling1"}'
 expect_status 202 "Sibling registration with shared guardian phone"
 SIBLING_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
@@ -701,7 +715,7 @@ expect_status 200 "Sibling logs in with own Student ID and shared mobile"
 DUPLICATE_COOKIE="$TMP/duplicate.cookie"
 duplicate_csrf="$(get_csrf "$DUPLICATE_COOKIE")"
 api_request "$DUPLICATE_COOKIE" POST "/api/auth/register" "$duplicate_csrf" \
-  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
+  '{"role":"student","dateOfBirth":"2015-04-23","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
 expect_status 409 "Duplicate email registration"
 
 
