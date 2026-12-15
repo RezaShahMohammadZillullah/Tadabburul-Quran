@@ -1430,13 +1430,29 @@ try {
     }
 
     if($method==='GET'&&$path==='live/attendance'){
-        $user=api_current_user($db);$params=[(int)$user['academy_id']];$where='a.academy_id=?';$sessionId=(int)($_GET['sessionId']??0);
-        if($sessionId>0){$where.=' AND a.session_id=?';$params[]=$sessionId;}
-        if($user['role']==='student'){$where.=' AND a.student_user_id=?';$params[]=(int)$user['id'];}
-        elseif($user['role']==='ustad'){$where.=' AND (s.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp WHERE sp.user_id=a.student_user_id AND sp.ustad_user_id=?))';$params[]=(int)$user['id'];$params[]=(int)$user['id'];}
-        elseif(!in_array($user['role'],['principal','vartex_admin'],true))api_error('FORBIDDEN',403);
-        if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$params[0]=(int)$find->fetchColumn();if($params[0]<=0)api_error('ACADEMY_NOT_FOUND',404);}
-        $stmt=$db->prepare('SELECT a.*,u.display_name AS student_name,sp.roll,s.session_date,s.session_type,s.starts_at,s.ends_at FROM live_attendance a JOIN users u ON u.id=a.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN live_sessions s ON s.id=a.session_id WHERE '.$where.' ORDER BY a.checkin_at DESC LIMIT 500');$stmt->execute($params);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+        $user=api_current_user($db);
+        $academyId=(int)($user['academy_id']??0);
+        if($user['role']==='vartex_admin'){
+            $code=strtoupper(trim((string)($_GET['academyCode']??'')));
+            $find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);
+            $academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);
+        } elseif(!in_array($user['role'],['student','ustad','principal'],true)) api_error('FORBIDDEN',403);
+        $sessionId=(int)($_GET['sessionId']??0);
+        $liveWhere='a.academy_id=?';$liveParams=[$academyId];
+        if($sessionId>0){$liveWhere.=' AND a.session_id=?';$liveParams[]=$sessionId;}
+        if($user['role']==='student'){$liveWhere.=' AND a.student_user_id=?';$liveParams[]=(int)$user['id'];}
+        elseif($user['role']==='ustad'){$liveWhere.=' AND (s.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp2 WHERE sp2.user_id=a.student_user_id AND sp2.ustad_user_id=?))';$liveParams[]=(int)$user['id'];$liveParams[]=(int)$user['id'];}
+        $liveStmt=$db->prepare('SELECT a.*,u.display_name AS student_name,sp.roll,s.session_date,s.session_type,s.starts_at,s.ends_at FROM live_attendance a JOIN users u ON u.id=a.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN live_sessions s ON s.id=a.session_id WHERE '.$liveWhere.' ORDER BY a.checkin_at DESC LIMIT 500');
+        $liveStmt->execute($liveParams);$items=$liveStmt->fetchAll();
+        foreach($items as &$item){$item['record_type']='live_session';}unset($item);
+
+        $hifzWhere='ha.academy_id=?';$hifzParams=[$academyId];
+        if($user['role']==='student'){$hifzWhere.=' AND ha.student_user_id=?';$hifzParams[]=(int)$user['id'];}
+        elseif($user['role']==='ustad'){$hifzWhere.=' AND (ha.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp2 WHERE sp2.user_id=ha.student_user_id AND sp2.ustad_user_id=?))';$hifzParams[]=(int)$user['id'];$hifzParams[]=(int)$user['id'];}
+        $hifzStmt=$db->prepare("SELECT ha.id,ha.academy_id,NULL AS session_id,ha.student_user_id,'hifz_live' AS source,ha.status,ha.joined_at AS checkin_at,ha.joined_at,ha.left_at,ha.duration_seconds,ha.verified_by,ha.verified_at,ha.verification_note,ha.created_at,ha.updated_at,u.display_name AS student_name,sp.roll,date(ha.joined_at) AS session_date,'hifz_live' AS session_type,ha.ustad_user_id,ustad.display_name AS ustad_name,'hifz_live' AS record_type FROM hifz_live_attendance ha JOIN users u ON u.id=ha.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN users ustad ON ustad.id=ha.ustad_user_id WHERE ".$hifzWhere." ORDER BY ha.joined_at DESC LIMIT 500");
+        $hifzStmt->execute($hifzParams);$items=array_merge($items,$hifzStmt->fetchAll());
+        usort($items,static fn(array $a,array $b):int=>strcmp((string)$b['checkin_at'],(string)$a['checkin_at']));
+        api_json_response(['ok'=>true,'items'=>array_slice($items,0,500)]);
     }
 
     if($method==='POST'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&in_array($segments[2],['whatsapp-checkin','jitsi-checkin','jitsi-leave'],true)){
@@ -1457,6 +1473,20 @@ try {
         else{$db->prepare('INSERT INTO live_attendance(academy_id,session_id,student_user_id,source,status,checkin_at,joined_at,created_at,updated_at) VALUES(?,?,?,?,\'pending\',?,?,?,?)')->execute([(int)$user['academy_id'],$sessionId,(int)$user['id'],$source,api_now(),api_now(),api_now(),api_now()]);$attendanceId=(int)$db->lastInsertId();}
         $event=$source==='whatsapp'?'student_self_report':'jitsi_client_join_event';$db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')->execute([$attendanceId,$event,api_now(),json_encode(['source'=>$source],JSON_UNESCAPED_SLASHES)]);
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'attendance.'.$source.'_reported','live_attendance',(string)$attendanceId,['sessionId'=>$sessionId]);api_json_response(['ok'=>true,'attendanceId'=>$attendanceId,'status'=>'pending','source'=>$source],$row?200:201);
+    }
+
+    if($method==='PATCH'&&count($segments)===3&&$segments[0]==='hifz'&&$segments[1]==='live-attendance'&&ctype_digit($segments[2])){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal','ustad']);
+        $body=api_request_json();$decision=(string)($body['decision']??'');
+        if(!in_array($decision,['verify','reject'],true))api_error('INVALID_ATTENDANCE_DECISION',422);
+        $stmt=$db->prepare('SELECT * FROM hifz_live_attendance WHERE id=? AND academy_id=?');$stmt->execute([(int)$segments[2],(int)$user['academy_id']]);$row=$stmt->fetch();
+        if(!$row)api_error('ATTENDANCE_NOT_FOUND',404);
+        if($user['role']==='ustad'&&(int)$row['ustad_user_id']!==(int)$user['id'])api_error('FORBIDDEN',403);
+        $status=$decision==='verify'?'verified':'rejected';$now=api_now();
+        $db->prepare('UPDATE hifz_live_attendance SET status=?,verified_by=?,verified_at=?,verification_note=?,updated_at=? WHERE id=?')
+            ->execute([$status,(int)$user['id'],$now,trim((string)($body['note']??''))?:null,$now,(int)$row['id']]);
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'hifz.attendance.'.$decision,'hifz_live_attendance',(string)$row['id'],['studentUserId'=>(int)$row['student_user_id']]);
+        api_json_response(['ok'=>true,'status'=>$status]);
     }
 
     if($method==='PATCH'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='attendance'&&ctype_digit($segments[2])){
@@ -1874,6 +1904,50 @@ try {
             return $row;
         }, $stmt->fetchAll());
         api_json_response(['ok'=>true,'items'=>$items]);
+    }
+
+    if ($method === 'POST' && count($segments) === 5 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' &&
+        ctype_digit($segments[2]) && $segments[3] === 'presence' &&
+        in_array($segments[4], ['join','heartbeat','leave'], true)) {
+        api_require_csrf();
+        $user=api_current_user($db);api_require_role($user,['student']);
+        $ustadId=(int)$segments[2];$action=$segments[4];$academyId=(int)$user['academy_id'];$studentId=(int)$user['id'];$now=api_now();
+        $assignment=$db->prepare("SELECT sp.ustad_user_id FROM student_profiles sp JOIN users su ON su.id=sp.user_id WHERE sp.user_id=? AND su.academy_id=? AND sp.status='active'");
+        $assignment->execute([$studentId,$academyId]);
+        if((int)($assignment->fetchColumn()?:0)!==$ustadId)api_error('HIFZ_ROOM_NOT_ASSIGNED',403);
+        if($action!=='leave'){
+            $room=$db->prepare("SELECT is_live,last_heartbeat FROM hifz_live_rooms WHERE academy_id=? AND ustad_user_id=?");
+            $room->execute([$academyId,$ustadId]);$roomRow=$room->fetch();
+            $freshAfter=gmdate('Y-m-d\\TH:i:s\\Z',time()-180);
+            if(!$roomRow||!(int)$roomRow['is_live']||empty($roomRow['last_heartbeat'])||$roomRow['last_heartbeat']<$freshAfter)api_error('HIFZ_ROOM_NOT_LIVE',409);
+        }
+        if($action==='join'){
+            $existing=$db->prepare('SELECT id FROM hifz_live_attendance WHERE academy_id=? AND ustad_user_id=? AND student_user_id=? AND left_at IS NULL');
+            $existing->execute([$academyId,$ustadId,$studentId]);$row=$existing->fetch();
+            if($row){$attendanceId=(int)$row['id'];$db->prepare('UPDATE hifz_live_attendance SET last_seen_at=?,updated_at=? WHERE id=?')->execute([$now,$now,$attendanceId]);}
+            else{
+                $db->prepare('INSERT INTO hifz_live_attendance(academy_id,ustad_user_id,student_user_id,joined_at,last_seen_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')->execute([$academyId,$ustadId,$studentId,$now,$now,$now,$now]);
+                $existing->execute([$academyId,$ustadId,$studentId]);$row=$existing->fetch();
+                if(!$row)api_error('HIFZ_ATTENDANCE_CREATE_FAILED',500);
+                $attendanceId=(int)$row['id'];
+            }
+            api_audit($db,$academyId,$studentId,'hifz.room_presence_joined','hifz_live_attendance',(string)$attendanceId,['ustadUserId'=>$ustadId]);
+            api_json_response(['ok'=>true,'attendanceId'=>$attendanceId,'presence'=>'joined']);
+        }
+        if($action==='heartbeat'){
+            $stmt=$db->prepare('UPDATE hifz_live_attendance SET last_seen_at=?,updated_at=? WHERE academy_id=? AND ustad_user_id=? AND student_user_id=? AND left_at IS NULL');
+            $stmt->execute([$now,$now,$academyId,$ustadId,$studentId]);
+            if($stmt->rowCount()===0)api_error('HIFZ_ATTENDANCE_JOIN_NOT_FOUND',404);
+            api_json_response(['ok'=>true,'presence'=>'active']);
+        }
+        $existing=$db->prepare('SELECT id,joined_at FROM hifz_live_attendance WHERE academy_id=? AND ustad_user_id=? AND student_user_id=? AND left_at IS NULL');
+        $existing->execute([$academyId,$ustadId,$studentId]);$row=$existing->fetch();
+        if(!$row)api_json_response(['ok'=>true,'alreadyLeft'=>true]);
+        $seconds=max(0,(new DateTimeImmutable($now,new DateTimeZone('UTC')))->getTimestamp()-(new DateTimeImmutable((string)$row['joined_at'],new DateTimeZone('UTC')))->getTimestamp());
+        $db->prepare('UPDATE hifz_live_attendance SET left_at=?,last_seen_at=?,duration_seconds=?,updated_at=? WHERE id=?')->execute([$now,$now,$seconds,$now,(int)$row['id']]);
+        api_audit($db,$academyId,$studentId,'hifz.room_presence_left','hifz_live_attendance',(string)$row['id'],['ustadUserId'=>$ustadId,'durationSeconds'=>$seconds]);
+        api_json_response(['ok'=>true,'presence'=>'left','durationSeconds'=>$seconds]);
     }
 
     if ($method === 'POST' && count($segments) === 4 &&
