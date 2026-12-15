@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { HifzPrincipalView } from './HifzPrincipalView';
 import { HifzStudentView } from './HifzStudentView';
 import { HifzUstadView } from './HifzUstadView';
@@ -442,6 +442,11 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     await refresh();
   };
 
+  const updateHifzRoomPresence = useCallback(async (ustadId: string, action: 'join' | 'heartbeat' | 'leave') => {
+    await request(`/hifz/live-rooms/${ustadId}/presence/${action}`, 'POST', {}, csrf);
+    if (action !== 'heartbeat') await refresh();
+  }, [request, csrf, refresh]);
+
   const toggleRoomLive = async (ustadId: string, isLive: boolean) => {
     if (user.role !== 'ustad' || Number(ustadId) !== Number(user.id)) {
       setLiveRoomNotice('শুধু দায়িত্বপ্রাপ্ত Ustad নিজের Hifz live room চালু বা বন্ধ করতে পারবেন।');
@@ -538,7 +543,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           selectedStudentId={authenticatedStudent.id} onSelectStudentId={() => {}}
           onDismissNotification={id => { void dismissNotification(id); }}
-          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState}
+          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState} onRoomPresenceChange={updateHifzRoomPresence}
         />
       ) : (
         <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
