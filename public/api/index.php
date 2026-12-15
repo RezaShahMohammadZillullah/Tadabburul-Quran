@@ -1152,8 +1152,8 @@ try {
                 $email = $emailRaw !== '' ? strtolower($emailRaw) : null;
                 if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('INVALID_EMAIL');
                 $phoneRaw = trim((string)($row['mobile'] ?? ''));
-                $phone = $phoneRaw !== '' ? api_normalize_phone($phoneRaw) : null;
-                if ($phoneRaw !== '' && $phone === null) throw new RuntimeException('INVALID_MOBILE');
+                $phone = $phoneRaw !== '' ? (preg_replace('/[^0-9+]/', '', $phoneRaw) ?? '') : null;
+                if ($phoneRaw !== '' && ($phone === '' || !preg_match('/^\\+?[0-9]{7,15}$/', $phone))) throw new RuntimeException('INVALID_MOBILE');
                 if ($email === null && $phone === null) throw new RuntimeException('EMAIL_OR_MOBILE_REQUIRED');
 
                 $duplicate = $db->prepare("SELECT id FROM users
@@ -1177,8 +1177,8 @@ try {
                     $guardianName = trim((string)($row['guardian_name'] ?? '')) ?: null;
                     if ($guardianName !== null && api_text_length($guardianName) > 120) throw new RuntimeException('INVALID_GUARDIAN_NAME');
                     $guardianPhoneRaw = trim((string)($row['guardian_mobile'] ?? ''));
-                    $guardianPhone = $guardianPhoneRaw !== '' ? api_normalize_phone($guardianPhoneRaw) : null;
-                    if ($guardianPhoneRaw !== '' && $guardianPhone === null) throw new RuntimeException('INVALID_GUARDIAN_MOBILE');
+                    $guardianPhone = $guardianPhoneRaw !== '' ? (preg_replace('/[^0-9+]/', '', $guardianPhoneRaw) ?? '') : null;
+                    if ($guardianPhoneRaw !== '' && ($guardianPhone === '' || !preg_match('/^\\+?[0-9]{7,15}$/', $guardianPhone))) throw new RuntimeException('INVALID_GUARDIAN_MOBILE');
                     if ($studentId !== '') {
                         $rollCheck = $db->prepare('SELECT 1 FROM student_profiles sp JOIN users u ON u.id=sp.user_id WHERE u.academy_id=? AND sp.roll=? LIMIT 1');
                         $rollCheck->execute([$academyId,$studentId]);
