@@ -96,6 +96,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   const [micLevel, setMicLevel] = useState(18);
   const [micInfo, setMicInfo] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copyLinkError, setCopyLinkError] = useState(false);
   const [showVpsFrame, setShowVpsFrame] = useState(false);
 
   const vpsDomain = storageConfig?.customVpsJitsiDomain?.trim() || '';
@@ -640,7 +641,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                                 : 'bg-emerald-700 text-white'
                             }`}
                           >
-                            {stMic === 'speaking' ? 'মিউট' : 'শুনুন'}
+                            title="এটি অ্যাপের তালিকায় পড়ার পালা চিহ্নিত করে; Jitsi-তে শিক্ষার্থীকে নিজের মাইক চালু করতে হবে।"
+                          >
+                            {stMic === 'speaking' ? 'পালার চিহ্ন সরান' : 'পড়ার পালা দিন'}
                           </button>
                         )}
                       </div>
@@ -930,14 +933,21 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   </a>
                   <button
                     type="button"
-                    onClick={() => {
-                      setCopiedLink(true);
-                      navigator.clipboard?.writeText(roomUrl).catch(() => {});
+                    onClick={async () => {
+                      try {
+                        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                        await navigator.clipboard.writeText(roomUrl);
+                        setCopiedLink(true);
+                        setCopyLinkError(false);
+                      } catch {
+                        setCopiedLink(false);
+                        setCopyLinkError(true);
+                      }
                     }}
                     className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span>{copiedLink ? 'রুম লিংক কপি হয়েছে ✓' : 'রুম লিংক কপি'}</span>
+                    <span>{copiedLink ? 'রুম লিংক কপি হয়েছে ✓' : copyLinkError ? 'কপি হয়নি—লিংকটি খুলে কপি করুন' : 'রুম লিংক কপি'}</span>
                   </button>
                   <a
                     href="https://meet.google.com/new"
