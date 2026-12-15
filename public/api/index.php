@@ -113,7 +113,7 @@ function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null)
 }
 
 function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
-    $sql = 'SELECT u.id AS user_id, ('U-' || printf('%06d',u.id)) AS ustad_id, u.display_name, u.email, u.phone, up.specialty, up.status,
+    $sql = 'SELECT u.id AS user_id, ("U-" || printf("%06d",u.id)) AS ustad_id, u.display_name, u.email, u.phone, up.specialty, up.status,
                    u.status AS account_status
             FROM ustad_profiles up JOIN users u ON u.id = up.user_id';
     $params = [];
