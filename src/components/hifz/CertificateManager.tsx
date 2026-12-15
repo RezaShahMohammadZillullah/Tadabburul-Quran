@@ -40,6 +40,8 @@ const typeLabels: Record<CertificateItem['certificate_type'], string> = {
   completion: 'Certificate of Completion / সমাপনী সনদ',
 };
 
+const localDate = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); };
+
 const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[ch] || ch));
@@ -57,7 +59,7 @@ export const CertificateManager: React.FC<{
   const [notice, setNotice] = useState('');
   const [studentUserId, setStudentUserId] = useState('');
   const [certificateType, setCertificateType] = useState<CertificateItem['certificate_type']>('studentship');
-  const [issueDate, setIssueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [issueDate, setIssueDate] = useState(localDate);
   const [effectiveDate, setEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
   const [courseTitle, setCourseTitle] = useState('');
   const [reason, setReason] = useState('');
@@ -137,7 +139,7 @@ export const CertificateManager: React.FC<{
     const bodyText = item.certificate_type === 'transfer'
       ? 'This is to certify that the student named below was enrolled in this institution. This Transfer Certificate is issued upon request.'
       : item.certificate_type === 'studentship'
-        ? 'This is to certify that the student named below is a bonafide student of this institution.'
+        ? 'This is to certify that the student named below is a bona fide student of this institution.'
         : 'This is to certify that the student named below has successfully completed the course or level stated in this certificate.';
     const bnBody = item.certificate_type === 'transfer'
       ? 'এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, নিম্নে উল্লিখিত শিক্ষার্থী এই প্রতিষ্ঠানে অধ্যয়ন করেছে। আবেদনক্রমে তাকে এই ছাড়পত্র প্রদান করা হলো।'
