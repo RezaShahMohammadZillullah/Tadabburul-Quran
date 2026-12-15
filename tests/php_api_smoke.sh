@@ -551,7 +551,7 @@ api_request "$USTAD_COOKIE" PATCH "/api/live/attendance/$LIVE_ATTENDANCE_ID" "$u
 expect_status 200 "Ustad verifies WhatsApp attendance"
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
 expect_status 200 "Principal reads central attendance register"
-LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
+LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["record_type"]??"")==="live_session" && ($a["source"]??"")==="whatsapp" && (int)($a["id"]??0)===(int)$argv[1]) {echo $a["status"]??"";break;}' "$LIVE_ATTENDANCE_ID")"
 [[ "$LIVE_VERIFIED" == "verified" ]] || fail "Verified WhatsApp attendance was not persisted"
 
 # A signed Jitsi server webhook, not a browser event, verifies actual attendance.
@@ -589,8 +589,10 @@ DUPLICATE_FLAG="$(printf '%s' "$LAST_BODY" | json_value duplicate)"
 [[ "$DUPLICATE_FLAG" == "1" || "$DUPLICATE_FLAG" == "true" ]] || fail "Duplicate webhook was not recognized"
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
 expect_status 200 "Principal reads trusted central attendance register"
-JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["status"];' "$JOIN_ATTENDANCE_ID")"
-JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["duration_seconds"];' "$JOIN_ATTENDANCE_ID")"
+HIFZ_SESSION_ROWS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[], static fn($a)=>($a["record_type"]??"")==="hifz_live"));')"
+[[ "$HIFZ_SESSION_ROWS" == "0" ]] || fail "Session-specific attendance query included unrelated Hifz room presence"
+JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["record_type"]??"")==="live_session" && ($a["source"]??"")==="jitsi" && (int)($a["id"]??0)===(int)$argv[1]) {echo $a["status"]??"";break;}' "$JOIN_ATTENDANCE_ID")"
+JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["record_type"]??"")==="live_session" && ($a["source"]??"")==="jitsi" && (int)($a["id"]??0)===(int)$argv[1]) {echo $a["duration_seconds"]??"";break;}' "$JOIN_ATTENDANCE_ID")"
 [[ "$JITSI_STATUS" == "verified" && "$JITSI_DURATION" -ge 1200 ]] || fail "Trusted Jitsi webhook did not verify 20-minute attendance"
 
 # Guardian applies through the Student login; pending requests do not activate contacts.
