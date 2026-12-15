@@ -212,7 +212,7 @@ CREATE TABLE IF NOT EXISTS academies (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
-  email TEXT UNIQUE,
+  email TEXT,
   phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
