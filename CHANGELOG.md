@@ -102,3 +102,8 @@
 - Added Main App Settings entry for Academy Code → `?academy=CODE` User Panel; Portal back link clears query and returns to Main App. See `ACADEMY_USER_PANEL_NAVIGATION.md`.
 - Verified on `726ad70d86f877d86820353de9ff1ebb141c84f9`: Academy CI `49513958668` PASS; Development Verification `49513958712` PASS.
 - Remaining: actual self-hosted WebRTC SFU/signaling/media transport; Jitsi remains separate.
+
+
+## 2026-12-15 — Self-hosted Live Audio deployment plan
+- Added `LIVE_AUDIO_SELF_HOSTED_PLAN.md` proposing self-hosted LiveKit SFU, separate VM/VPS, public DNS/TLS, UDP/TCP ports, server-issued role-scoped tokens, moderation and webhook-based attendance reconciliation.
+- No server provisioned, no secrets added, and no media transport claimed as operational. Jitsi remains independent.
