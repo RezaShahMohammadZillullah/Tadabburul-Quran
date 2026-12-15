@@ -200,3 +200,13 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Development Verification run `49511218567` — SUCCESS.
 - Passed: TypeScript, Standard/Enterprise builds, PHP syntax, PHP API authorization/persistence smoke tests, Hifz Student authenticated presence lifecycle, stale-presence auto-close, wrong-Ustad join rejection, Principal/Ustad verification, Central Register identity, session-specific attendance filtering, Jitsi trusted webhook 20-minute attendance, shared Student contacts and legacy migration, CSV/XLSX roster import and forced password change, ZIP integrity, audio-retention safety.
 - Session-specific attendance now excludes Hifz rows; unfiltered Central Register continues to show Hifz room presence. No Jitsi implementation was changed.
+
+
+## 2026-12-15 — Final certificate and navigation verification
+
+- Commit `726ad70d86f877d86820353de9ff1ebb141c84f9`.
+- Academy CI `49513958668` — SUCCESS.
+- Development Verification `49513958712` — SUCCESS.
+- Passed: TypeScript, Standard/Enterprise builds, PHP syntax, PHP API smoke suite, certificate issue for all three types, unique certificate numbers, Student self-only visibility, assigned-Ustad read-only visibility, Student/Ustad issue denial, Principal revocation, authenticated Hifz attendance, shared contacts, CSV/XLSX import, forced-password-change lifecycle, session-specific attendance filtering, ZIP integrity and audio-retention safety.
+- Navigation code: Main App Settings opens tenant User Panel via Academy Code; Portal “মূল অ্যাপ” returns and clears the query parameter. Navigation and certificate operator guides added.
+- Actual self-hosted WebRTC media/signaling is still not implemented. No merge or deployment.
