@@ -175,3 +175,16 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - API smoke tests cover duplicate Student email/mobile registration and Principal-approved shared Student email changes.
 - Commit `939cd35b57c2671288b93aa59b28de446013c7e1`: Academy CI run `49507287375` PASS; Development Verification run `49507287565` PASS.
 - PR #18 remains Draft/Open; no merge, cPanel upload or deployment.
+
+
+## 2026-12-15 — Bulk roster import implementation complete
+
+- Added Principal/Vartex Admin-only CSV and XLSX import for Students and Ustads.
+- Limit: 100 data rows and 5 MB per upload; XLSX reads the first worksheet and requires PHP ZipArchive + DOM/XML. See `ROSTER_IMPORT_GUIDE.md`.
+- Blank Student IDs are generated as `ACADEMYCODE-S-######`; Ustad IDs are stable `U-######` values derived from immutable account IDs and shown in the Academy directory.
+- Imported accounts remain pending for Principal approval; Students require active Ustad assignment during approval. Temporary passwords are generated once, returned only in the import response, and `must_change_password=1` is set.
+- Added row-level error reporting and one-time credential CSV download. Existing records are never overwritten.
+- Final verification on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`: Academy CI `49509855103` PASS; Development Verification `49509855060` PASS.
+- Shared Student guardian email/mobile support and legacy migration preservation are also covered by passing tests.
+- Still outstanding: authenticated Hifz Live Room attendance integration, real self-hosted WebRTC media/signaling server, certificates, and Main App ↔ User Panel navigation.
+- PR #18 remains Draft/Open. No merge, cPanel upload, deployment or production DB modification.
