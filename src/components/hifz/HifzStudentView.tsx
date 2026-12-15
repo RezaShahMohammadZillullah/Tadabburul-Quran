@@ -124,9 +124,9 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
   const currentRoom: HifzLiveRoom = liveRooms[currentUstad.id] ?? {
     ustadId: currentUstad.id,
-    isLive: true,
-    startedAtLabel: 'সকাল ০৬:০৫ থেকে চলছে',
-    activeReciterStudentId: batchStudents[0]?.id ?? null,
+    isLive: allowDemoFallback,
+    startedAtLabel: allowDemoFallback ? 'সকাল ০৬:০৫ থেকে চলছে' : 'সেশন এখন বন্ধ',
+    activeReciterStudentId: allowDemoFallback ? batchStudents[0]?.id ?? null : null,
     micStates: {},
   };
 
@@ -137,7 +137,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     const sendPresence = async (action: 'join' | 'heartbeat' | 'leave') => {
       try {
         await onRoomPresenceChange(currentUstad.id, action);
-        if (active && action === 'join') setPresenceNotice(null);
+        if (active && action !== 'leave') setPresenceNotice(null);
       } catch (error) {
         if (active && action !== 'leave') {
           setPresenceNotice(error instanceof Error ? error.message : 'রুমে উপস্থিতি সংরক্ষণ করা যায়নি।');
