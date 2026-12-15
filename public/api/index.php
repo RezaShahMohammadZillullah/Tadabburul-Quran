@@ -1437,6 +1437,9 @@ try {
             $find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);
             $academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);
         } elseif(!in_array($user['role'],['student','ustad','principal'],true)) api_error('FORBIDDEN',403);
+        $staleCutoff=gmdate('Y-m-d\\TH:i:s\\Z',time()-90);
+        $stale=$db->prepare("UPDATE hifz_live_attendance SET left_at=last_seen_at,duration_seconds=MAX(0,CAST(strftime('%s',last_seen_at) AS INTEGER)-CAST(strftime('%s',joined_at) AS INTEGER)),updated_at=? WHERE academy_id=? AND left_at IS NULL AND last_seen_at<?");
+        $stale->execute([api_now(),$academyId,$staleCutoff]);
         $sessionId=(int)($_GET['sessionId']??0);
         $liveWhere='a.academy_id=?';$liveParams=[$academyId];
         if($sessionId>0){$liveWhere.=' AND a.session_id=?';$liveParams[]=$sessionId;}
@@ -2008,6 +2011,14 @@ try {
                updated_at=excluded.updated_at'
         );
         $stmt->execute([(int) $user['academy_id'],$ustadId,$isLive?1:0,$isLive?$now:null,$now,$now]);
+        if(!$isLive){
+            $openRows=$db->prepare('SELECT id,joined_at FROM hifz_live_attendance WHERE academy_id=? AND ustad_user_id=? AND left_at IS NULL');
+            $openRows->execute([(int)$user['academy_id'],$ustadId]);
+            foreach($openRows->fetchAll() as $openRow){
+                $closedAt=$now;$seconds=max(0,(new DateTimeImmutable($closedAt,new DateTimeZone('UTC')))->getTimestamp()-(new DateTimeImmutable((string)$openRow['joined_at'],new DateTimeZone('UTC')))->getTimestamp());
+                $db->prepare('UPDATE hifz_live_attendance SET left_at=?,last_seen_at=?,duration_seconds=?,updated_at=? WHERE id=? AND left_at IS NULL')->execute([$closedAt,$closedAt,$seconds,$closedAt,(int)$openRow['id']]);
+            }
+        }
         api_audit($db,(int) $user['academy_id'],(int) $user['id'],
             $isLive?'hifz.live_room_started':'hifz.live_room_stopped',
             'hifz_live_room',(string) $ustadId,['isLive'=>$isLive]);
