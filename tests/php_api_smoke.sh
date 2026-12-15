@@ -255,6 +255,17 @@ api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf"
 expect_status 200 "Student ID plus shared mobile login"
 phone_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
+# Principal-approved contact changes may reuse an email already assigned to another Student.
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/contact-change-requests" "$phone_student_csrf" \
+  '{"applicantType":"student","email":"student@mdohs.test","phone":""}'
+expect_status 201 "Student requests an email shared with a sibling account"
+SHARED_EMAIL_CHANGE_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
+api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$SHARED_EMAIL_CHANGE_ID" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves shared Student email"
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
+  '{"studentId":"M002","identifier":"student@mdohs.test","password":"Phone1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Student ID plus shared email login"
+
 api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Principal roster access"
 ASSIGNED_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
