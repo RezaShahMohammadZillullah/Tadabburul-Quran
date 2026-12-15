@@ -388,6 +388,7 @@ CREATE TABLE IF NOT EXISTS student_profiles (
   ustad_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   guardian_name TEXT,
   guardian_phone TEXT,
+  date_of_birth TEXT,
   admitted_at TEXT,
   released_at TEXT
 );
@@ -662,6 +663,12 @@ SQL);
         if (!in_array('title', $liveColumns, true)) $pdo->exec('ALTER TABLE live_sessions ADD COLUMN title TEXT');
         if (!in_array('created_by', $liveColumns, true)) $pdo->exec('ALTER TABLE live_sessions ADD COLUMN created_by INTEGER REFERENCES users(id)');
         $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id,session_date,session_type) WHERE session_type IN ('fajr','maghrib')");
+    }
+
+    // Additive, idempotent Student date-of-birth migration; existing records remain NULL until entered by Principal.
+    $studentProfileColumns = $pdo->query('PRAGMA table_info(student_profiles)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('date_of_birth', $studentProfileColumns, true)) {
+        $pdo->exec('ALTER TABLE student_profiles ADD COLUMN date_of_birth TEXT');
     }
 
     // Safe, idempotent migration: add persistent Ustad audio-listened timestamp without replacing data.
