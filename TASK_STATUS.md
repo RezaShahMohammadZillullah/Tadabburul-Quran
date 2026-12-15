@@ -199,3 +199,16 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Existing API smoke tests on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce` passed the join/heartbeat/leave, wrong-Ustad rejection, authenticated identity, register visibility and Ustad verification flow.
 - Follow-up commit `606d05483538f923e5ee12b177bb663fa66b446e` adds explicit stale Student-presence closure coverage and the production fallback fix preventing a demo “live” state before server status loads. Awaiting its CI result.
 - This attendance is room-presence only; it does not prove audio was heard. The actual self-hosted WebRTC SFU/signaling/media transport remains outstanding. Jitsi is unchanged.
+
+
+## 2026-12-15 — Final attendance + roster regression verification
+
+- Final feature commit `f589baba0ad7d9b431853e48920d87c823b68849`.
+- Academy CI run `49511218659` PASS; Development Verification run `49511218567` PASS.
+- Hifz Live Room presence: authenticated Student identity, assigned-Ustad room restriction, join/heartbeat/leave, 90-second stale-presence auto-close, Central Attendance Register, Principal/assigned-Ustad verification.
+- Session-specific `GET /live/attendance?sessionId=...` now excludes Hifz room-presence rows because they are not attached to a scheduled live session. Unfiltered Central Register still merges both record types.
+- Student production view no longer shows a demo-live room before server room status is loaded.
+- CSV/XLSX roster import, generated Student/Ustad IDs, one-time passwords, pending approval and forced first-login password change remain verified.
+- Shared Student contact/migration tests remain PASS. Jitsi webhook and attendance behavior remain unchanged.
+- Still outstanding: actual self-hosted WebRTC SFU/signaling/media transport, certificate issuance, and Main App ↔ User Panel navigation.
+- PR #18 remains Draft/Open. No merge, cPanel upload, deployment or production DB modification.
