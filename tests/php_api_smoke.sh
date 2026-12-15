@@ -767,7 +767,7 @@ expect_status 200 "Imported Student logs in after approval"
 bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 [[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Student temporary password did not force a change"
 api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/change-password" "$bulk_student_csrf" \
-  "{\\"currentPassword\\":\\"$BULK_STUDENT_PASSWORD\\",\\"newPassword\\":\\"BulkStudentNew1\\"}"
+  "{\"currentPassword\":\"$BULK_STUDENT_PASSWORD\",\"newPassword\":\"BulkStudentNew1\"}"
 expect_status 200 "Imported Student completes forced password change"
 bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
@@ -796,7 +796,7 @@ expect_status 200 "Imported Ustad logs in after approval"
 bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 [[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Ustad temporary password did not force a change"
 api_request "$BULK_USTAD_COOKIE" POST "/api/auth/change-password" "$bulk_ustad_csrf" \
-  "{\\"currentPassword\\":\\"$BULK_USTAD_PASSWORD\\",\\"newPassword\\":\\"BulkUstadNew1\\"}"
+  "{\"currentPassword\":\"$BULK_USTAD_PASSWORD\",\"newPassword\":\"BulkUstadNew1\"}"
 expect_status 200 "Imported Ustad completes forced password change"
 bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$PRINCIPAL_COOKIE" GET "/api/ustads" "" ""
