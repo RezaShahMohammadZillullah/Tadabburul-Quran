@@ -526,24 +526,25 @@ SQL);
         $pdo->exec('ALTER TABLE hifz_recitations ADD COLUMN listened_at TEXT');
     }
 
-    // Safe, idempotent migration: make email optional while preserving every user ID and FK.
-    // SQLite cannot drop NOT NULL in-place, so rebuild only the users table with FK checks
-    // temporarily disabled. Child tables continue to reference the canonical "users" name.
+    // Safe, idempotent migration: allow shared Student contacts while keeping staff contacts unique.
+    // Student login always requires Student ID + contact, so duplicate Student emails are unambiguous.
+    // Preserve every user ID, foreign key and existing forced-password-change flag.
     $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll();
+    $userColumnNames = array_map(static fn(array $column): string => (string) $column['name'], $userColumns);
     $emailColumn = null;
     foreach ($userColumns as $column) {
         if (($column['name'] ?? '') === 'email') { $emailColumn = $column; break; }
     }
+    $emailHasUniqueConstraint = false;
     $phoneHasUniqueConstraint = false;
     foreach ($pdo->query('PRAGMA index_list(users)')->fetchAll() as $index) {
-        // Ignore partial unique indexes such as the new non-student phone index.
-        // Only a legacy table-level UNIQUE(phone) constraint requires a table rebuild.
         if ((int) ($index['unique'] ?? 0) !== 1 || (int) ($index['partial'] ?? 0) === 1) continue;
         $indexName = str_replace('"', '""', (string) $index['name']);
         $indexedColumns = $pdo->query('PRAGMA index_info("' . $indexName . '")')->fetchAll(PDO::FETCH_COLUMN, 2);
-        if ($indexedColumns === ['phone']) { $phoneHasUniqueConstraint = true; break; }
+        if ($indexedColumns === ['email']) $emailHasUniqueConstraint = true;
+        if ($indexedColumns === ['phone']) $phoneHasUniqueConstraint = true;
     }
-    if (($emailColumn && (int) $emailColumn['notnull'] === 1) || $phoneHasUniqueConstraint) {
+    if (($emailColumn && (int) $emailColumn['notnull'] === 1) || $emailHasUniqueConstraint || $phoneHasUniqueConstraint) {
         $pdo->exec('PRAGMA foreign_keys = OFF');
         try {
             $pdo->beginTransaction();
@@ -551,7 +552,7 @@ SQL);
 CREATE TABLE users_email_optional (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
-  email TEXT UNIQUE,
+  email TEXT,
   phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
@@ -561,11 +562,13 @@ CREATE TABLE users_email_optional (
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
   last_login TEXT,
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1)),
   CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 )
 SQL);
-            $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login)
-                SELECT id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login FROM users');
+            $mustChangeExpression = in_array('must_change_password', $userColumnNames, true) ? 'must_change_password' : '0';
+            $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login,must_change_password)
+                SELECT id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login,' . $mustChangeExpression . ' FROM users');
             $pdo->exec('DROP TABLE users');
             $pdo->exec('ALTER TABLE users_email_optional RENAME TO users');
             $pdo->commit();
@@ -577,9 +580,35 @@ SQL);
         $pdo->exec('PRAGMA foreign_keys = ON');
     }
 
-    // Only staff contact numbers must be unique. Student accounts may share a parent's phone.
+    // Only staff contact numbers and staff email addresses must be unique.
+    // Student accounts may share a parent's mobile number or email address.
     $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_phone_unique
         ON users(phone) WHERE role <> 'student' AND phone IS NOT NULL");
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_email_unique
+        ON users(email) WHERE role <> 'student' AND email IS NOT NULL");
+    $pdo->exec(<<<'SQL'
+CREATE TRIGGER IF NOT EXISTS trg_users_email_role_unique_insert
+BEFORE INSERT ON users
+WHEN NEW.email IS NOT NULL AND EXISTS (
+    SELECT 1 FROM users existing_user
+    WHERE lower(existing_user.email) = lower(NEW.email)
+      AND (NEW.role <> 'student' OR existing_user.role <> 'student')
+)
+BEGIN
+    SELECT RAISE(ABORT, 'EMAIL_ALREADY_IN_USE');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_users_email_role_unique_update
+BEFORE UPDATE OF email, role ON users
+WHEN NEW.email IS NOT NULL AND EXISTS (
+    SELECT 1 FROM users existing_user
+    WHERE existing_user.id <> NEW.id
+      AND lower(existing_user.email) = lower(NEW.email)
+      AND (NEW.role <> 'student' OR existing_user.role <> 'student')
+)
+BEGIN
+    SELECT RAISE(ABORT, 'EMAIL_ALREADY_IN_USE');
+END;
+SQL);
 
     // Create roll uniqueness triggers only after the users-table rebuild is complete.
     // Otherwise SQLite rejects the temporary period when the old users table is dropped.
