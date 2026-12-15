@@ -498,14 +498,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
               <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    onSetStudentMicState(
-                      ustad.id,
-                      currentStudent.id,
-                      studentMicState === 'hand_raised' ? 'muted' : 'hand_raised',
-                      false
-                    )
-                  }
+                  disabled
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                     studentMicState === 'hand_raised'
                       ? 'bg-amber-600 text-white'
@@ -516,19 +509,12 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   <span>
                     {studentMicState === 'hand_raised'
                       ? 'হাত তোলা হয়েছে ✓'
-                      : 'হাত তুলুন (পড়া শোনাবো)'}
+                      : 'সার্ভার যুক্ত হলে হাত তুলুন'}
                   </span>
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    onSetStudentMicState(
-                      ustad.id,
-                      currentStudent.id,
-                      studentMicState === 'speaking' ? 'muted' : 'speaking',
-                      studentMicState !== 'speaking'
-                    )
-                  }
+                  disabled
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                     studentMicState === 'speaking'
                       ? 'bg-emerald-700 text-white'
@@ -543,7 +529,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   <span>
                     {studentMicState === 'speaking'
                       ? 'তিলাওয়াত চলছে (মিউট করুন)'
-                      : 'মাইক আনমিউট করুন'}
+                      : 'সার্ভার যুক্ত হলে মাইক চালু হবে'}
                   </span>
                 </button>
               </div>
@@ -605,14 +591,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                         {role === 'ustad' && room.isLive && (
                           <button
                             type="button"
-                            onClick={() =>
-                              onSetStudentMicState(
-                                ustad.id,
-                                stu.id,
-                                stMic === 'speaking' ? 'muted' : 'speaking',
-                                stMic !== 'speaking'
-                              )
-                            }
+                            disabled
                             className={`px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
                               stMic === 'speaking'
                                 ? 'bg-slate-200 dark:bg-emerald-900 text-slate-800 dark:text-white'
@@ -620,7 +599,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                             }`}
                             title="এটি অ্যাপের তালিকায় পড়ার পালা চিহ্নিত করে; Jitsi-তে শিক্ষার্থীকে নিজের মাইক চালু করতে হবে।"
                           >
-                            {stMic === 'speaking' ? 'পালার চিহ্ন সরান' : 'পড়ার পালা দিন'}
+                            নিজস্ব অডিও সার্ভার অপেক্ষমাণ
                           </button>
                         )}
                       </div>
@@ -631,7 +610,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
             </div>
           </aside>
 
-          {/* Right Section: Live Lesson + Instant Grading + Principal Note + Jitsi/VPS/Meet */}
+          {/* Right Section: Academy lesson and controls; Jitsi remains separate */}
           <section className="lg:col-span-7 space-y-4">
             {room.isLive ? (
               <div className="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50/60 dark:bg-[#08130F] space-y-3">
