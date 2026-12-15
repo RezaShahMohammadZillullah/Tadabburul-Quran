@@ -1598,11 +1598,14 @@ try {
         $liveStmt->execute($liveParams);$items=$liveStmt->fetchAll();
         foreach($items as &$item){$item['record_type']='live_session';}unset($item);
 
-        $hifzWhere='ha.academy_id=?';$hifzParams=[$academyId];
-        if($user['role']==='student'){$hifzWhere.=' AND ha.student_user_id=?';$hifzParams[]=(int)$user['id'];}
-        elseif($user['role']==='ustad'){$hifzWhere.=' AND (ha.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp2 WHERE sp2.user_id=ha.student_user_id AND sp2.ustad_user_id=?))';$hifzParams[]=(int)$user['id'];$hifzParams[]=(int)$user['id'];}
-        $hifzStmt=$db->prepare("SELECT ha.id,ha.academy_id,NULL AS session_id,ha.student_user_id,'hifz_live' AS source,ha.status,ha.joined_at AS checkin_at,ha.joined_at,ha.left_at,ha.duration_seconds,ha.verified_by,ha.verified_at,ha.verification_note,ha.created_at,ha.updated_at,u.display_name AS student_name,sp.roll,date(ha.joined_at) AS session_date,'hifz_live' AS session_type,ha.ustad_user_id,ustad.display_name AS ustad_name,'hifz_live' AS record_type FROM hifz_live_attendance ha JOIN users u ON u.id=ha.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN users ustad ON ustad.id=ha.ustad_user_id WHERE ".$hifzWhere." ORDER BY ha.joined_at DESC LIMIT 500");
-        $hifzStmt->execute($hifzParams);$items=array_merge($items,$hifzStmt->fetchAll());
+        // Hifz room presence is not attached to a scheduled live_session; omit it from a session-specific query.
+        if ($sessionId <= 0) {
+            $hifzWhere='ha.academy_id=?';$hifzParams=[$academyId];
+            if($user['role']==='student'){$hifzWhere.=' AND ha.student_user_id=?';$hifzParams[]=(int)$user['id'];}
+            elseif($user['role']==='ustad'){$hifzWhere.=' AND (ha.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp2 WHERE sp2.user_id=ha.student_user_id AND sp2.ustad_user_id=?))';$hifzParams[]=(int)$user['id'];$hifzParams[]=(int)$user['id'];}
+            $hifzStmt=$db->prepare("SELECT ha.id,ha.academy_id,NULL AS session_id,ha.student_user_id,'hifz_live' AS source,ha.status,ha.joined_at AS checkin_at,ha.joined_at,ha.left_at,ha.duration_seconds,ha.verified_by,ha.verified_at,ha.verification_note,ha.created_at,ha.updated_at,u.display_name AS student_name,sp.roll,date(ha.joined_at) AS session_date,'hifz_live' AS session_type,ha.ustad_user_id,ustad.display_name AS ustad_name,'hifz_live' AS record_type FROM hifz_live_attendance ha JOIN users u ON u.id=ha.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN users ustad ON ustad.id=ha.ustad_user_id WHERE ".$hifzWhere." ORDER BY ha.joined_at DESC LIMIT 500");
+            $hifzStmt->execute($hifzParams);$items=array_merge($items,$hifzStmt->fetchAll());
+        }
         usort($items,static fn(array $a,array $b):int=>strcmp((string)$b['checkin_at'],(string)$a['checkin_at']));
         api_json_response(['ok'=>true,'items'=>array_slice($items,0,500)]);
     }
