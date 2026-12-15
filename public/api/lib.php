@@ -159,7 +159,7 @@ function api_parse_roster_upload(array $file): array {
         try {
             while (($row = fgetcsv($handle)) !== false) {
                 $matrix[] = array_map(static fn($value): string => trim((string)($value ?? '')), $row);
-                if (count($matrix) > 501) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
+                if (count($matrix) > 101) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
             }
         } finally {
             fclose($handle);
@@ -258,7 +258,7 @@ function api_parse_roster_upload(array $file): array {
                     $row = [];
                     for ($column = 0; $column <= $maxColumn; $column++) $row[] = $cells[$column] ?? '';
                     $matrix[] = $row;
-                    if (count($matrix) > 501) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
+                    if (count($matrix) > 101) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
                 }
             }
         } finally {
