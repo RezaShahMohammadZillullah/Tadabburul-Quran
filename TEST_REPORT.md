@@ -172,3 +172,13 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Migration test confirms legacy Student ID/profile FK and `must_change_password=1` survive; duplicate Student email is allowed; Student/staff email collision is rejected.
 - API tests confirm duplicate Student email/mobile registration and Principal-approved shared Student email changes.
 - PR #18 remains Draft/Open. No merge, cPanel upload, production deployment or live database modification.
+
+
+## 2026-12-15 — Final roster import verification
+
+- Commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`.
+- Academy CI run `49509855103` — SUCCESS.
+- Development Verification run `49509855060` — SUCCESS.
+- Passed: TypeScript check, Standard/Enterprise production builds, PHP syntax checks, PHP API smoke suite, CSV Student import, XLSX Ustad import, row-level partial errors, generated Student/Ustad IDs, pending approval, login blocked before approval, login enabled after approval, forced password-change flag, Ustad directory ID, legacy shared-contact migration, ZIP integrity, and audio-retention safety.
+- Import contract: 100 rows/batch, 5 MB, first XLSX worksheet only; cPanel XLSX requires `zip` and `xml` PHP extensions. Full operator instructions in `ROSTER_IMPORT_GUIDE.md`.
+- No merge/deployment. PR #18 remains Draft/Open.
