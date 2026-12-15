@@ -160,3 +160,14 @@ Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Acad
 - Final tests on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`: Academy CI `49509855103` PASS; Development Verification `49509855060` PASS.
 - Still not implemented: authenticated Hifz Live Room join/leave attendance in the central register; actual self-hosted WebRTC SFU/signaling/media transport; certificate issuance; Main App ↔ User Panel navigation.
 - PR #18 is Draft/Open and has not been merged or deployed. Do not upload to cPanel or modify production DB without explicit approval.
+
+
+## 2026-12-15 — Attendance implementation audit correction
+
+- Correction to the earlier handover note: Hifz Live Room attendance is already implemented. Do **not** create a second attendance system.
+- API: `POST /hifz/live-rooms/{ustadId}/presence/{join|heartbeat|leave}`; identity comes from `api_current_user()` and the active Student profile. The server validates academy, assigned Ustad, and fresh live-room heartbeat.
+- Storage: additive `hifz_live_attendance` table with tenant/user foreign keys and a partial unique index allowing one open row per room/Student.
+- Central register: `GET /live/attendance` merges Hifz room-presence rows (`record_type=hifz_live`), closes stale Student heartbeats after 90 seconds, and scopes Student/Ustad/Principal access. `PATCH /hifz/live-attendance/{id}` allows Principal or the assigned Ustad to verify/reject.
+- UI: `HifzStudentView` joins when the Student opens the live room, heartbeats every 30 seconds, and leaves on close/unmount. Central register labels it “Hifz Live Room · room presence” and explicitly says audio transport is not connected.
+- Existing API tests passed on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`. Commit `606d05483538f923e5ee12b177bb663fa66b446e` adds stale Student-presence closure test and removes the production fallback that could show a demo-live room before server status loads; check its CI before claiming the latest changes are verified.
+- Actual self-hosted WebRTC SFU/signaling/media transport remains outstanding. Jitsi remains separate and unchanged.
