@@ -74,8 +74,8 @@ A second workflow run #2 is currently queued to generate and verify the Standard
 - Do not distribute a package until its contents and behavior have been inspected.
 - Do not claim the frontend is securely connected to the API until end-to-end tests pass.
 
-## Next AI instructions
-Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open; do not switch to `Academy` or merge without the owner's direction. Read AI_HANDOVER.md, TASK_STATUS.md, CHANGELOG.md and TEST_REPORT.md first. Keep Demo Madrasa as the exact UI/Feature Baseline. Inspect existing code before editing. Commit focused changes, preserve demo data and functionality, and update the four project documents with actual test results. Do not claim full Jitsi mic-control parity; Hifz modal mute-all/per-student controls remain local UI state.
+## Next AI instructions (updated 2026-12-15)
+Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Academy`). PR #17 remains separate and open; do not merge either PR or deploy without the owner's explicit direction. Read AI_HANDOVER.md, TASK_STATUS.md, CHANGELOG.md and TEST_REPORT.md first. Keep Demo Madrasa as the exact UI/Feature Baseline. Inspect existing code before editing. Commit focused changes, preserve demo data and functionality, and update the project documents with actual test results. Do not claim first-party audio transmission: the WebRTC media server is not implemented.
 
 
 ## 2026-12-14 — Current handover: PR #17 Demo baseline parity
@@ -122,3 +122,18 @@ Continue on `fix/principal-demo-parity-and-roster-csv` while PR #17 remains open
 - Migration preserves existing session IDs, attendance, and audio references; multiple extra sessions per day allowed.
 - Academy CI `49365784717` and development verification `49365784656` PASS. TypeScript/builds, PHP syntax/API smoke, staging ZIP integrity, 48-hour audio safety, and Principal/Ustad on-demand session creation/attendance tests passed. Old-schema migration was independently simulated with existing attendance/audio foreign keys preserved.
 - Staging artifact ID `16796636812`; inner ZIP SHA-256 `2bd1e63011ea519ef2d0e6a06de5838744122dc49bfb54c7b5ee034210531c83`. Actual Jitsi/audio provider connection and student participation still need the user's real-class test. PR #17 remains open/unmerged; no deployment.
+
+
+## 2026-12-15 — PR #18 authenticated Hifz room presence
+
+- Active branch: `fix/academy-pilot-followup-features`; PR #18 is Draft/Open against `Academy`, not merged or deployed.
+- New additive table: `hifz_live_attendance`; it does not rebuild or modify legacy `live_attendance`, Jitsi attendance or existing user/student rows.
+- Student room presence endpoints: `POST /hifz/live-rooms/{ustadId}/presence/join`, `heartbeat`, and `leave`. Identity and Academy are taken from the authenticated server session; no client-provided Student name/user ID is trusted.
+- Join is allowed only for the Student's assigned Primary Ustad while that Ustad's Hifz room is live and heartbeat is fresh. Duplicate active joins are idempotent; stale presence is closed; stopping the Ustad room closes open presence records.
+- `GET /live/attendance` now combines existing live-session records with Hifz room presence. Student sees own records; Ustad sees own/assigned records; Principal sees their Academy. `PATCH /hifz/live-attendance/{id}` allows Principal or the responsible Ustad to verify/reject.
+- Attendance Register labels this as “Hifz Live Room · room presence” and discloses that audio transport is not yet connected. It must not be described as actual audio participation or auto-verified attendance.
+- Jitsi remains separate and unchanged.
+- PHP smoke tests cover authenticated join/heartbeat/leave, assigned-Ustad restriction, central register identity, and Ustad verification.
+- Commit `9da8d8d48eb923b9c4d69760e67a7e93b4f780f0`: Academy CI run `49505789156` PASS; Development Verification run `49505789180` PASS.
+- Follow-up commit `33c748049885ebce8b77cc00d34aa208f9439d4d` keeps the presence callback stable across parent refreshes; Academy CI run `49505970579` PASS. Development Verification and documentation-triggered runs must be checked for their final conclusion before release.
+- No cPanel upload, deployment, merge, production database change or live audio server deployment has been performed.
