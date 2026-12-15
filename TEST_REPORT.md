@@ -161,3 +161,14 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Development verification additionally passed Standard/Enterprise/MDOHS ZIP generation, edition separation, staging PWA/API path checks, API authorization/persistence tests and 48-hour audio cleanup safety tests.
 - Follow-up commit `33c748049885ebce8b77cc00d34aa208f9439d4d` stabilizes the room-presence callback across parent refreshes; its CI runs are in progress and must pass before this follow-up is fully verified.
 - PR #18 remains Draft/Open. No merge, cPanel upload, production deployment or live database modification.
+
+
+## 2026-12-15 — Shared Student contact and migration regression suite
+
+- Commit: `939cd35b57c2671288b93aa59b28de446013c7e1`.
+- Academy CI run `49507287375` — SUCCESS.
+- Development Verification run `49507287565` — SUCCESS.
+- Passed: voice parser tests; TypeScript check; Standard/Enterprise production builds; PHP syntax checks; PHP API smoke tests; legacy SQLite user-contact migration smoke test; Academy staging cPanel ZIP integrity; API authorization/persistence; 48-hour audio retention and permanent-audio safety.
+- Migration test confirms legacy Student ID/profile FK and `must_change_password=1` survive; duplicate Student email is allowed; Student/staff email collision is rejected.
+- API tests confirm duplicate Student email/mobile registration and Principal-approved shared Student email changes.
+- PR #18 remains Draft/Open. No merge, cPanel upload, production deployment or live database modification.
