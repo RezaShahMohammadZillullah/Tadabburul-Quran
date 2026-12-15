@@ -80,3 +80,10 @@
 - Added bounded first-sheet XLSX parser using PHP ZipArchive and DOM/XML; max 100 rows and 5 MB. See `ROSTER_IMPORT_GUIDE.md` for cPanel requirements.
 - Verified on `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`: Academy CI `49509855103` PASS; Development Verification `49509855060` PASS.
 - Hifz Live Room attendance integration, actual WebRTC media server, certificates and Main App ↔ User Panel navigation remain outstanding.
+
+
+## 2026-12-15 — Hifz Live Room attendance
+- Hifz Live Room join/heartbeat/leave presence is recorded from the authenticated Student session, tenant-scoped and assigned-Ustad scoped; no manual name entry.
+- Central Attendance Register displays room presence, stale records close automatically after 90 seconds, and Principal/assigned Ustad can verify/reject.
+- Jitsi attendance remains separate and unchanged. Hifz presence is not proof of audio participation; actual self-hosted WebRTC media/signaling remains outstanding.
+- Existing API tests passed on `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`; follow-up stale-presence test and production room-status fallback fix are in `606d05483538f923e5ee12b177bb663fa66b446e` pending CI.
