@@ -193,3 +193,12 @@ Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Acad
 - Final verification commit `726ad70d86f877d86820353de9ff1ebb141c84f9`: Academy CI `49513958668` PASS; Development Verification `49513958712` PASS.
 - Still outstanding: actual self-hosted WebRTC SFU/signaling/media transport and actual participant audio. Jitsi remains independent and unchanged.
 - PR #18 remains Draft/Open. No merge, cPanel upload or production DB change.
+
+
+## 2026-12-15 — First-party Live Audio remaining blocker
+
+- Added `LIVE_AUDIO_SELF_HOSTED_PLAN.md`. Proposed default is a self-hosted LiveKit SFU on a separate institution-controlled VM/VPS; cPanel remains the Academy web/API host.
+- LiveKit requires direct WebRTC UDP media ports (default 50000–60000), TCP fallback 7881, secure WebSocket/API behind TLS, public DNS and trusted certificates. Ordinary shared cPanel hosting is not an appropriate SFU host.
+- Do not add a LiveKit client dependency, token endpoint, server credentials or “connected” UI until the owner approves the separate VM/VPS and architecture. No credentials are requested from the owner in chat.
+- After infrastructure approval: provision server, add short-lived tenant/role-scoped tokens, implement the LiveKitAudioEngine adapter, server-side moderation and signed webhook reconciliation with Hifz attendance.
+- Current Hifz attendance records authenticated room presence only; it does not prove audible participation. Jitsi remains separate and unchanged.
