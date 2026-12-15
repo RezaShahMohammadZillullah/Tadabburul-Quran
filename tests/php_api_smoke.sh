@@ -58,6 +58,17 @@ api_request() {
   LAST_BODY="$(cat "$output")"
 }
 
+api_request_file() {
+  local cookie="$1" path="$2" csrf="$3" file="$4" roster_role="$5" academy_code="$6"
+  touch "$cookie"
+  local output="$TMP/upload-response.json"
+  LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X POST \
+    -H "X-CSRF-Token: $csrf" \
+    -F "file=@$file" -F "rosterRole=$roster_role" -F "academyCode=$academy_code" \
+    "$BASE$path")"
+  LAST_BODY="$(cat "$output")"
+}
+
 json_value() {
   local key="$1"
   php -r '
@@ -708,4 +719,55 @@ expect_status 200 "Student normal access resumes after password change"
 api_request "$ADMIN_COOKIE" POST "/api/student-credentials/$SIBLING_ID/reset-password" "$admin_csrf" '{}'
 expect_status 200 "Vartex Admin resets Student password"
 
-echo "PASS: PHP API auth, credential export and password reset, approvals, contact-change requests, Guardian identity, Student/Ustad contact activation, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
+# Bulk CSV import creates pending Student accounts with generated IDs and one-time passwords.
+printf 'student_id,full_name,email,mobile,guardian_name,guardian_mobile,level\\n,Imported CSV Student,bulk.student@mdohs.test,,CSV Guardian,+8801712345688,primary\\n, ,bad-row@mdohs.test,,Guardian,,primary\\n' > "$TMP/student-roster.csv"
+api_request_file "$PRINCIPAL_COOKIE" "/api/student-credentials/import" "$principal_csrf" "$TMP/student-roster.csv" student "MDOHS-2026"
+expect_status 200 "Principal imports Student CSV roster"
+[[ "$(printf '%s' "$LAST_BODY" | json_value created)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value failed)" == "1" ]] || fail "Student CSV import did not report row-level success and failure"
+BULK_STUDENT_USER_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.userId)"
+BULK_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.loginId)"
+BULK_STUDENT_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.temporaryPassword)"
+[[ "$BULK_STUDENT_ID" == MDOHS-2026-S-* && ${#BULK_STUDENT_PASSWORD} -eq 12 ]] || fail "Student CSV import did not generate Student ID and temporary password"
+[[ "$(printf '%s' "$LAST_BODY" | json_value approvalRequired)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value mustChangePassword)" == "1" ]] || fail "Imported Student did not require approval and forced password change"
+BULK_STUDENT_COOKIE="$TMP/bulk-student.cookie"
+bulk_student_csrf="$(get_csrf "$BULK_STUDENT_COOKIE")"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
+  "{\\"studentId\\":\\"$BULK_STUDENT_ID\\",\\"identifier\\":\\"bulk.student@mdohs.test\\",\\"password\\":\\"$BULK_STUDENT_PASSWORD\\",\\"academyCode\\":\\"MDOHS-2026\\"}"
+expect_status 401 "Imported Student cannot log in before Principal approval"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+BULK_STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$BULK_STUDENT_USER_ID")"
+[[ -n "$BULK_STUDENT_APPROVAL_ID" ]] || fail "Imported Student approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$BULK_STUDENT_APPROVAL_ID/decision" "$principal_csrf" "{\\"decision\\":\\"approve\\",\\"ustadUserId\\":$USTAD_ID}"
+expect_status 200 "Principal approves imported Student"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
+  "{\\"studentId\\":\\"$BULK_STUDENT_ID\\",\\"identifier\\":\\"bulk.student@mdohs.test\\",\\"password\\":\\"$BULK_STUDENT_PASSWORD\\",\\"academyCode\\":\\"MDOHS-2026\\"}"
+expect_status 200 "Imported Student logs in after approval"
+bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+[[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Student temporary password did not force a change"
+
+# XLSX import exercises the first-sheet workbook parser and generated Ustad ID.
+php "$ROOT/tests/create_xlsx_roster_fixture.php" "$TMP/ustad-roster.xlsx" ustad
+BULK_USTAD_COOKIE="$TMP/bulk-ustad.cookie"
+bulk_ustad_csrf="$(get_csrf "$BULK_USTAD_COOKIE")"
+api_request_file "$PRINCIPAL_COOKIE" "/api/student-credentials/import" "$principal_csrf" "$TMP/ustad-roster.xlsx" ustad "MDOHS-2026"
+expect_status 200 "Principal imports Ustad XLSX roster"
+[[ "$(printf '%s' "$LAST_BODY" | json_value created)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value failed)" == "0" ]] || fail "Ustad XLSX import did not create exactly one account"
+BULK_USTAD_USER_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.userId)"
+BULK_USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.loginId)"
+BULK_USTAD_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.temporaryPassword)"
+[[ "$BULK_USTAD_ID" == U-* && ${#BULK_USTAD_PASSWORD} -eq 12 ]] || fail "Ustad XLSX import did not generate Ustad ID and temporary password"
+api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
+  "{\\"identifier\\":\\"xlsx.ustad@mdohs.test\\",\\"password\\":\\"$BULK_USTAD_PASSWORD\\",\\"academyCode\\":\\"MDOHS-2026\\"}"
+expect_status 401 "Imported Ustad cannot log in before Principal approval"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+BULK_USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$BULK_USTAD_USER_ID")"
+[[ -n "$BULK_USTAD_APPROVAL_ID" ]] || fail "Imported Ustad approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$BULK_USTAD_APPROVAL_ID/decision" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves imported Ustad"
+api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
+  "{\\"identifier\\":\\"xlsx.ustad@mdohs.test\\",\\"password\\":\\"$BULK_USTAD_PASSWORD\\",\\"academyCode\\":\\"MDOHS-2026\\"}"
+expect_status 200 "Imported Ustad logs in after approval"
+bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+[[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Ustad temporary password did not force a change"
+
+echo "PASS: PHP API auth, credential export/reset, CSV/XLSX roster import, generated Student/Ustad IDs, one-time passwords, approval and forced password change, contact-change requests, Guardian identity, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
