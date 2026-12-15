@@ -640,7 +640,6 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                                 ? 'bg-slate-200 dark:bg-emerald-900 text-slate-800 dark:text-white'
                                 : 'bg-emerald-700 text-white'
                             }`}
-                          >
                             title="এটি অ্যাপের তালিকায় পড়ার পালা চিহ্নিত করে; Jitsi-তে শিক্ষার্থীকে নিজের মাইক চালু করতে হবে।"
                           >
                             {stMic === 'speaking' ? 'পালার চিহ্ন সরান' : 'পড়ার পালা দিন'}
