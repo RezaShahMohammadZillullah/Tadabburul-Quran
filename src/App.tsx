@@ -202,6 +202,23 @@ export default function App() {
       import.meta.env.VITE_EDITION === 'enterprise'
     );
   });
+
+  const handleOpenAcademyPortal = useCallback((academyCode: string) => {
+    const normalized = academyCode.trim().toUpperCase();
+    if (!/^[A-Z0-9-]{3,40}$/.test(normalized)) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('academy', normalized);
+    window.history.pushState({ academyPortal: true }, '', url.pathname + url.search + url.hash);
+    setShowAcademyModal(true);
+  }, []);
+
+  const handleCloseAcademyPortal = useCallback(() => {
+    setShowAcademyModal(false);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('academy');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  }, []);
   const [showDownloadCenter, setShowDownloadCenter] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
@@ -968,6 +985,7 @@ export default function App() {
             voiceAssistantEnabled={voiceAssistantEnabled}
             onChangeVoiceAssistantEnabled={setVoiceAssistantEnabled}
             onOpenEnterpriseDemo={() => setShowAcademyModal(true)}
+            onOpenAcademyPortal={IS_ENTERPRISE_EDITION ? handleOpenAcademyPortal : undefined}
             onOpenDownloadCenter={() => setShowDownloadCenter(true)}
             onRequestExit={handleDirectExit}
           />
@@ -994,7 +1012,7 @@ export default function App() {
           open={showAcademyModal}
           forcePortal={import.meta.env.VITE_STAGING_DEPLOYMENT === 'true'}
           onOpen={() => setShowAcademyModal(true)}
-          onClose={() => setShowAcademyModal(false)}
+          onClose={handleCloseAcademyPortal}
         />
       )}
 
