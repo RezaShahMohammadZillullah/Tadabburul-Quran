@@ -8,7 +8,6 @@ import {
   Mic,
   MicOff,
   Pause,
-  PhoneCall,
   PhoneOff,
   Play,
   Radio,
@@ -414,15 +413,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     }`}
                   >
                     {room.isLive ? (
-                      ustadMicOn ? (
-                        <>
-                          <Mic className="w-3.5 h-3.5" /> কথা বলছেন
-                        </>
-                      ) : (
-                        <>
-                          <MicOff className="w-3.5 h-3.5" /> নীরব
-                        </>
-                      )
+                      <>
+                        <MicOff className="w-3.5 h-3.5" /> নিজস্ব অডিও সার্ভার সংযুক্ত নয়
+                      </>
                     ) : (
                       <>
                         <MicOff className="w-3.5 h-3.5" /> সেশন এখন বন্ধ
@@ -436,7 +429,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setUstadMicOn((prev) => !prev)}
+                    disabled
                     className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
                       ustadMicOn
                         ? 'bg-emerald-700 text-white'
@@ -448,16 +441,16 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     ) : (
                       <MicOff className="w-3.5 h-3.5" />
                     )}
-                    <span>{ustadMicOn ? 'নিজের মাইক চালু' : 'নিজের মাইক মিউট'}</span>
+                    <span>সার্ভার যুক্ত হলে মাইক চালু হবে</span>
                   </button>
                   {onMuteAllStudents && (
                     <button
                       type="button"
-                      onClick={() => onMuteAllStudents(ustad.id)}
+                      disabled
                       className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <VolumeX className="w-3.5 h-3.5" />
-                      <span>সব ছাত্র মিউট করুন</span>
+                      <span>সার্ভার যুক্ত হলে ছাত্রদের মাইক নিয়ন্ত্রণ</span>
                     </button>
                   )}
                 </div>
