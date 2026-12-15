@@ -139,6 +139,152 @@ function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payl
     }
 }
 
+/**
+ * Parse a UTF-8 CSV or first-sheet XLSX roster into header/value rows.
+ * Upload size and expanded ZIP size are bounded to reduce memory/zip-bomb risk.
+ */
+function api_parse_roster_upload(array $file): array {
+    if (!isset($file['error'], $file['tmp_name'], $file['name']) || (int)$file['error'] !== UPLOAD_ERR_OK) {
+        throw new InvalidArgumentException('ROSTER_FILE_UPLOAD_FAILED');
+    }
+    $tmp = (string)$file['tmp_name'];
+    $size = is_file($tmp) ? (int)filesize($tmp) : 0;
+    if ($size <= 0 || $size > 5 * 1024 * 1024) throw new InvalidArgumentException('ROSTER_FILE_SIZE_INVALID');
+    $extension = strtolower(pathinfo((string)$file['name'], PATHINFO_EXTENSION));
+    $matrix = [];
+
+    if ($extension === 'csv') {
+        $handle = fopen($tmp, 'rb');
+        if ($handle === false) throw new InvalidArgumentException('ROSTER_CSV_UNREADABLE');
+        try {
+            while (($row = fgetcsv($handle)) !== false) {
+                $matrix[] = array_map(static fn($value): string => trim((string)($value ?? '')), $row);
+                if (count($matrix) > 501) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
+            }
+        } finally {
+            fclose($handle);
+        }
+    } elseif ($extension === 'xlsx') {
+        if (!class_exists(ZipArchive::class) || !class_exists(DOMDocument::class)) {
+            throw new RuntimeException('XLSX_IMPORT_UNAVAILABLE');
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($tmp) !== true) throw new InvalidArgumentException('ROSTER_XLSX_INVALID');
+        try {
+            $expandedBytes = 0;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $stat = $zip->statIndex($i);
+                $expandedBytes += (int)($stat['size'] ?? 0);
+                if ($expandedBytes > 15 * 1024 * 1024) throw new InvalidArgumentException('ROSTER_XLSX_EXPANDED_SIZE_INVALID');
+            }
+
+            $sheetPath = '';
+            $workbookXml = $zip->getFromName('xl/workbook.xml');
+            $relationshipsXml = $zip->getFromName('xl/_rels/workbook.xml.rels');
+            if ($workbookXml !== false && $relationshipsXml !== false) {
+                $workbookDom = new DOMDocument();
+                if ($workbookDom->loadXML($workbookXml, LIBXML_NONET | LIBXML_NOBLANKS)) {
+                    $workbookXpath = new DOMXPath($workbookDom);
+                    $workbookXpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                    $firstSheet = $workbookXpath->query('//x:sheets/x:sheet')->item(0);
+                    $relationshipId = $firstSheet instanceof DOMElement
+                        ? $firstSheet->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')
+                        : '';
+                    if ($relationshipId !== '') {
+                        $relationshipsDom = new DOMDocument();
+                        if ($relationshipsDom->loadXML($relationshipsXml, LIBXML_NONET | LIBXML_NOBLANKS)) {
+                            foreach ($relationshipsDom->getElementsByTagName('Relationship') as $relationship) {
+                                if ($relationship instanceof DOMElement && $relationship->getAttribute('Id') === $relationshipId) {
+                                    $target = ltrim($relationship->getAttribute('Target'), '/');
+                                    if ($target !== '' && !str_contains($target, '..')) {
+                                        $sheetPath = str_starts_with($target, 'xl/') ? $target : 'xl/' . $target;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if ($sheetPath === '') {
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $name = (string)$zip->getNameIndex($i);
+                    if (preg_match('#^xl/worksheets/sheet[0-9]+\.xml$#', $name)) { $sheetPath = $name; break; }
+                }
+            }
+            if ($sheetPath === '') throw new InvalidArgumentException('ROSTER_XLSX_SHEET_NOT_FOUND');
+            $sheetXml = $zip->getFromName($sheetPath);
+            if ($sheetXml === false) throw new InvalidArgumentException('ROSTER_XLSX_SHEET_NOT_FOUND');
+
+            $shared = [];
+            $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+            if ($sharedXml !== false) {
+                $sharedDom = new DOMDocument();
+                if (!$sharedDom->loadXML($sharedXml, LIBXML_NONET | LIBXML_NOBLANKS)) throw new InvalidArgumentException('ROSTER_XLSX_SHARED_STRINGS_INVALID');
+                $sharedXpath = new DOMXPath($sharedDom);
+                $sharedXpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                foreach ($sharedXpath->query('//x:si') as $sharedItem) {
+                    $value = '';
+                    foreach ($sharedXpath->query('.//x:t', $sharedItem) as $textNode) $value .= $textNode->textContent;
+                    $shared[] = $value;
+                }
+            }
+
+            $sheetDom = new DOMDocument();
+            if (!$sheetDom->loadXML($sheetXml, LIBXML_NONET | LIBXML_NOBLANKS)) throw new InvalidArgumentException('ROSTER_XLSX_SHEET_INVALID');
+            $sheetXpath = new DOMXPath($sheetDom);
+            $sheetXpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            foreach ($sheetXpath->query('//x:sheetData/x:row') as $rowNode) {
+                $cells = [];
+                foreach ($sheetXpath->query('./x:c', $rowNode) as $cell) {
+                    if (!$cell instanceof DOMElement) continue;
+                    $reference = $cell->getAttribute('r');
+                    if (!preg_match('/^([A-Z]+)/i', $reference, $match)) continue;
+                    $columnIndex = 0;
+                    foreach (str_split(strtoupper($match[1])) as $letter) $columnIndex = $columnIndex * 26 + ord($letter) - 64;
+                    $columnIndex--;
+                    $type = $cell->getAttribute('t');
+                    $valueNode = $sheetXpath->query('./x:v', $cell)->item(0);
+                    $value = $valueNode ? $valueNode->textContent : '';
+                    if ($type === 's') $value = $shared[(int)$value] ?? '';
+                    elseif ($type === 'inlineStr') {
+                        $value = '';
+                        foreach ($sheetXpath->query('./x:is//x:t', $cell) as $textNode) $value .= $textNode->textContent;
+                    }
+                    $cells[$columnIndex] = trim((string)$value);
+                }
+                if ($cells) {
+                    $maxColumn = max(array_keys($cells));
+                    $row = [];
+                    for ($column = 0; $column <= $maxColumn; $column++) $row[] = $cells[$column] ?? '';
+                    $matrix[] = $row;
+                    if (count($matrix) > 501) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+    } else {
+        throw new InvalidArgumentException('ROSTER_FILE_TYPE_UNSUPPORTED');
+    }
+
+    while ($matrix && count(array_filter($matrix[0], static fn($value): bool => trim((string)$value) !== '')) === 0) array_shift($matrix);
+    if (count($matrix) < 2) throw new InvalidArgumentException('ROSTER_FILE_HAS_NO_DATA');
+    if (isset($matrix[0][0])) $matrix[0][0] = preg_replace('/^\xEF\xBB\xBF/', '', (string)$matrix[0][0]) ?? (string)$matrix[0][0];
+    $headers = array_map(static fn($value): string => strtolower(trim((string)$value)), $matrix[0]);
+    $rows = [];
+    foreach (array_slice($matrix, 1) as $row) {
+        if (count(array_filter($row, static fn($value): bool => trim((string)$value) !== '')) === 0) continue;
+        $mapped = [];
+        foreach ($headers as $index => $header) {
+            if ($header !== '') $mapped[$header] = trim((string)($row[$index] ?? ''));
+        }
+        $rows[] = $mapped;
+    }
+    if (!$rows) throw new InvalidArgumentException('ROSTER_FILE_HAS_NO_DATA');
+    return ['headers' => $headers, 'rows' => $rows];
+}
+
 function api_json_response(array $payload, int $status = 200): never {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
