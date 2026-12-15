@@ -137,3 +137,14 @@ Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Acad
 - Commit `9da8d8d48eb923b9c4d69760e67a7e93b4f780f0`: Academy CI run `49505789156` PASS; Development Verification run `49505789180` PASS.
 - Follow-up commit `33c748049885ebce8b77cc00d34aa208f9439d4d` keeps the presence callback stable across parent refreshes; Academy CI run `49505970579` PASS. Development Verification and documentation-triggered runs must be checked for their final conclusion before release.
 - No cPanel upload, deployment, merge, production database change or live audio server deployment has been performed.
+
+
+## 2026-12-15 — Shared Student contacts and migration verification
+
+- Student accounts may share guardian email/mobile. Student authentication remains uniquely identified by Student ID + contact.
+- Staff email/mobile uniqueness remains enforced. Email collisions between Student and staff accounts are rejected.
+- Legacy SQLite migration removes the global Student email uniqueness constraint and preserves existing IDs, Student profile foreign keys and `must_change_password` flags.
+- Dedicated migration smoke test plus API tests cover duplicate Student email/mobile registration and Principal-approved shared email contact changes.
+- Commit `939cd35b57c2671288b93aa59b28de446013c7e1`: Academy CI run `49507287375` PASS; Development Verification run `49507287565` PASS.
+- Bulk CSV/Excel roster import is still not implemented. Current Student Credentials screen supports CSV export and one-time password reset only.
+- PR #18 remains Draft/Open; no merge, cPanel deployment or production database change.
