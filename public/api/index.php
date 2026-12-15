@@ -1615,6 +1615,7 @@ try {
         $remarks=trim((string)($body['remarks']??''));
         if($type==='transfer'&&$reason==='')api_error('TRANSFER_REASON_REQUIRED',422);
         if($type==='completion'&&$courseTitle==='')api_error('COMPLETION_COURSE_REQUIRED',422);
+        if($type==='completion'&&$effectiveDate==='')api_error('COMPLETION_DATE_REQUIRED',422);
         if(api_text_length($courseTitle)>150||api_text_length($reason)>300||api_text_length($remarks)>500)api_error('CERTIFICATE_FIELD_TOO_LONG',422);
         $studentStmt=$db->prepare("SELECT u.id,u.display_name,sp.roll,sp.level,sp.guardian_name FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='student' AND u.status='approved' AND sp.status='active'");
         $studentStmt->execute([$studentUserId,$academyId]);$student=$studentStmt->fetch();
@@ -1650,8 +1651,18 @@ try {
         if(!$certificate)api_error('CERTIFICATE_NOT_FOUND',404);
         if($certificate['status']!=='issued')api_error('CERTIFICATE_ALREADY_REVOKED',409);
         $now=api_now();
-        $db->prepare("UPDATE academy_certificates SET status='revoked',revoked_by=?,revoked_at=?,revoke_reason=?,updated_at=? WHERE id=? AND academy_id=? AND status='issued'")->execute([(int)$user['id'],$now,$reason,$now,$id,$academyId]);
-        api_audit($db,$academyId,(int)$user['id'],'academy.certificate_revoked','academy_certificate',(string)$id,['certificateNo'=>$certificate['certificate_no'],'reason'=>$reason]);
+        try{
+            $db->beginTransaction();
+            $update=$db->prepare("UPDATE academy_certificates SET status='revoked',revoked_by=?,revoked_at=?,revoke_reason=?,updated_at=? WHERE id=? AND academy_id=? AND status='issued'");
+            $update->execute([(int)$user['id'],$now,$reason,$now,$id,$academyId]);
+            if($update->rowCount()!==1){$db->rollBack();api_error('CERTIFICATE_ALREADY_REVOKED',409);}
+            api_audit($db,$academyId,(int)$user['id'],'academy.certificate_revoked','academy_certificate',(string)$id,['certificateNo'=>$certificate['certificate_no'],'reason'=>$reason]);
+            $db->commit();
+        }catch(Throwable $e){
+            if($db->inTransaction())$db->rollBack();
+            error_log('Academy certificate revoke failed: '.$e->getMessage());
+            api_error('CERTIFICATE_REVOKE_FAILED',500);
+        }
         api_json_response(['ok'=>true,'status'=>'revoked']);
     }
 
