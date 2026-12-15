@@ -63,7 +63,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     const sample = rosterRole === 'student'
       ? ['','Student Name','parent@example.com','+8801XXXXXXXXX','Guardian Name','+8801XXXXXXXXX','primary']
       : ['Ustad Name','ustad@example.com','+8801XXXXXXXXX','Quran / Hifz'];
-    const csv = '\\uFEFF' + [headers,sample].map(line => line.map(csvCell).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + [headers,sample].map(line => line.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
     const anchor = document.createElement('a'); anchor.href = url;
     anchor.download = rosterRole === 'student' ? 'academy-student-import-template.csv' : 'academy-ustad-import-template.csv';
@@ -93,7 +93,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     if (!credentials.length) return;
     const header = ['Role','Name','Student ID / Ustad ID','Email','Mobile','One-time Temporary Password'];
     const data = credentials.map((row:any) => [row.role,row.name,row.loginId,row.email,row.mobile,row.temporaryPassword]);
-    const csv = '\\uFEFF' + [header,...data].map(line => line.map(csvCell).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + [header,...data].map(line => line.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'academy-one-time-import-credentials.csv';
     anchor.click(); URL.revokeObjectURL(url);
