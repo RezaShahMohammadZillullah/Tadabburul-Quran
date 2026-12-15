@@ -852,6 +852,7 @@ USTAD_BULK_CERT_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(strea
 api_request "$USTAD_COOKIE" POST "/api/certificates" "$ustad_csrf" \
   "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
 expect_status 403 "Ustad cannot issue certificates"
+bulk_student_csrf="$(get_csrf "$BULK_STUDENT_COOKIE")"
 api_request "$BULK_STUDENT_COOKIE" POST "/api/certificates" "$bulk_student_csrf" \
   "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
 expect_status 403 "Student cannot issue certificates"
