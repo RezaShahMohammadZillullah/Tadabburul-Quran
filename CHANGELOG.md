@@ -64,3 +64,11 @@
 - Added stale-presence cleanup and automatic closure when an Ustad stops the room.
 - Added PHP API smoke tests for the authenticated Hifz attendance lifecycle. Runs `49505789156` and `49505789180` passed on `9da8d8d4`; callback-stability follow-up `33c7480` is being re-tested.
 - PR #18 remains Draft; no merge or cPanel deployment.
+
+
+## 2026-12-15 — Shared Student contacts and safe legacy migration
+- Student accounts may share guardian email/mobile; Student login still requires the unique Student ID plus contact.
+- Staff email/mobile uniqueness and Student/staff cross-role email collision checks remain enforced.
+- Legacy users-table migration removes the old global email uniqueness constraint while preserving user IDs, Student profile foreign keys and `must_change_password` flags.
+- Added legacy migration smoke test and API tests for shared Student contacts and Principal-approved shared-email changes.
+- Commit `939cd35b57c2671288b93aa59b28de446013c7e1`: Academy CI `49507287375` PASS; Development Verification `49507287565` PASS.
