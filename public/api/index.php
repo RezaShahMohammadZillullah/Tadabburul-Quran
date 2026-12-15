@@ -393,10 +393,10 @@ try {
         }
 
         $duplicate = $db->prepare("SELECT id FROM users
-            WHERE (? IS NOT NULL AND email = ?)
+            WHERE (? IS NOT NULL AND lower(email) = lower(?) AND (? <> 'student' OR role <> 'student'))
                OR (? IS NOT NULL AND role <> 'student' AND phone = ?)
             LIMIT 1");
-        $duplicate->execute([$email, $email, $phone, $phone]);
+        $duplicate->execute([$email, $email, $role, $phone, $phone]);
         if ($duplicate->fetchColumn()) {
             $db->rollBack();
             api_error('EMAIL_OR_PHONE_ALREADY_REGISTERED', 409);
@@ -924,8 +924,8 @@ try {
             $email = $request['requested_email'];
             $phone = $request['requested_phone'];
             if ($email !== null) {
-                $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
-                $check->execute([$email, (int) $request['user_id']]);
+                $check = $db->prepare("SELECT id FROM users WHERE lower(email)=lower(?) AND id<>? AND (? <> 'student' OR role <> 'student')");
+                $check->execute([$email, (int) $request['user_id'], (string) $request['account_role']]);
                 if ($check->fetchColumn()) { $db->rollBack(); api_error('EMAIL_ALREADY_IN_USE', 409); }
             }
             if ($request['account_role'] !== 'student' && $phone !== null) {
