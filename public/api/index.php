@@ -1089,6 +1089,155 @@ try {
         api_json_response(['ok' => true, 'academy' => api_get_academy($db, (int) $user['academy_id'])]);
     }
 
+    if ($method === 'POST' && $path === 'student-credentials/import') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'vartex_admin']);
+        $rosterRole = strtolower(trim((string)($_POST['rosterRole'] ?? 'student')));
+        if (!in_array($rosterRole, ['student','ustad'], true)) api_error('INVALID_ROSTER_ROLE', 422);
+
+        if ($user['role'] === 'principal') {
+            $academyId = (int)$user['academy_id'];
+        } else {
+            $academyCode = strtoupper(trim((string)($_POST['academyCode'] ?? '')));
+            if ($academyCode === '') api_error('ACADEMY_CODE_REQUIRED', 422);
+            $academyLookup = $db->prepare("SELECT id FROM academies WHERE code=? AND status='approved'");
+            $academyLookup->execute([$academyCode]);
+            $academyId = (int)$academyLookup->fetchColumn();
+            if ($academyId <= 0) api_error('ACADEMY_NOT_FOUND_OR_NOT_APPROVED', 404);
+        }
+        $academy = api_get_academy($db, $academyId);
+        if (!isset($_FILES['file'])) api_error('ROSTER_FILE_REQUIRED', 422);
+        try {
+            $parsed = api_parse_roster_upload($_FILES['file']);
+        } catch (Throwable $e) {
+            $reason = $e->getMessage();
+            if ($reason === 'XLSX_IMPORT_UNAVAILABLE') api_error('XLSX_IMPORT_UNAVAILABLE', 503);
+            api_error('INVALID_ROSTER_FILE', 422, ['reason' => $reason]);
+        }
+
+        $headerAliases = [
+            'student_id' => ['student_id','studentid','roll','roll_no','roll_number'],
+            'full_name' => ['full_name','fullname','name','student_name','ustad_name','display_name'],
+            'email' => ['email','email_address'],
+            'mobile' => ['mobile','phone','mobile_no','mobile_number','phone_number'],
+            'guardian_name' => ['guardian_name','guardian'],
+            'guardian_mobile' => ['guardian_mobile','guardian_phone','guardian_mobile_no'],
+            'level' => ['level','class','student_level'],
+            'specialty' => ['specialty','subject','expertise'],
+        ];
+        $normalizedRows = [];
+        foreach ($parsed['rows'] as $row) {
+            $normalized = [];
+            foreach ($row as $header => $value) {
+                $key = strtolower(trim((string)$header));
+                $key = trim(preg_replace('/[^a-z0-9]+/', '_', $key) ?? $key, '_');
+                foreach ($headerAliases as $field => $aliases) {
+                    if (in_array($key, $aliases, true)) { $normalized[$field] = trim((string)$value); break; }
+                }
+            }
+            $normalizedRows[] = $normalized;
+        }
+        if (count($normalizedRows) > 500) api_error('ROSTER_ROW_LIMIT_EXCEEDED', 422);
+
+        $createdItems = [];
+        $credentials = [];
+        $errors = [];
+        foreach ($normalizedRows as $index => $row) {
+            $rowNumber = $index + 2;
+            try {
+                $name = trim((string)($row['full_name'] ?? ''));
+                if ($name === '' || api_text_length($name) > 120) throw new RuntimeException('INVALID_NAME');
+                $emailRaw = trim((string)($row['email'] ?? ''));
+                $email = $emailRaw !== '' ? strtolower($emailRaw) : null;
+                if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('INVALID_EMAIL');
+                $phoneRaw = trim((string)($row['mobile'] ?? ''));
+                $phone = $phoneRaw !== '' ? api_normalize_phone($phoneRaw) : null;
+                if ($phoneRaw !== '' && $phone === null) throw new RuntimeException('INVALID_MOBILE');
+                if ($email === null && $phone === null) throw new RuntimeException('EMAIL_OR_MOBILE_REQUIRED');
+
+                $duplicate = $db->prepare("SELECT id FROM users
+                    WHERE (? IS NOT NULL AND lower(email)=lower(?) AND (? <> 'student' OR role <> 'student'))
+                       OR (? IS NOT NULL AND role <> 'student' AND phone=?)
+                    LIMIT 1");
+                $duplicate->execute([$email,$email,$rosterRole,$phone,$phone]);
+                if ($duplicate->fetchColumn()) throw new RuntimeException('EMAIL_OR_MOBILE_ALREADY_IN_USE');
+
+                $studentId = '';
+                $level = null;
+                $guardianName = null;
+                $guardianPhone = null;
+                $specialty = null;
+                if ($rosterRole === 'student') {
+                    $studentId = trim((string)($row['student_id'] ?? ''));
+                    if ($studentId !== '' && api_text_length($studentId) > 50) throw new RuntimeException('INVALID_STUDENT_ID');
+                    $levelRaw = strtolower(trim((string)($row['level'] ?? '')));
+                    $level = $levelRaw !== '' ? $levelRaw : null;
+                    if ($level !== null && !in_array($level, ['primary','mid','pro'], true)) throw new RuntimeException('INVALID_STUDENT_LEVEL');
+                    $guardianName = trim((string)($row['guardian_name'] ?? '')) ?: null;
+                    if ($guardianName !== null && api_text_length($guardianName) > 120) throw new RuntimeException('INVALID_GUARDIAN_NAME');
+                    $guardianPhoneRaw = trim((string)($row['guardian_mobile'] ?? ''));
+                    $guardianPhone = $guardianPhoneRaw !== '' ? api_normalize_phone($guardianPhoneRaw) : null;
+                    if ($guardianPhoneRaw !== '' && $guardianPhone === null) throw new RuntimeException('INVALID_GUARDIAN_MOBILE');
+                    if ($studentId !== '') {
+                        $rollCheck = $db->prepare('SELECT 1 FROM student_profiles sp JOIN users u ON u.id=sp.user_id WHERE u.academy_id=? AND sp.roll=? LIMIT 1');
+                        $rollCheck->execute([$academyId,$studentId]);
+                        if ($rollCheck->fetchColumn()) throw new RuntimeException('STUDENT_ID_ALREADY_EXISTS');
+                    }
+                } else {
+                    $specialty = trim((string)($row['specialty'] ?? '')) ?: null;
+                    if ($specialty !== null && api_text_length($specialty) > 120) throw new RuntimeException('INVALID_SPECIALTY');
+                }
+
+                $db->beginTransaction();
+                $temporaryPassword = api_generate_temporary_password(12);
+                $now = api_now();
+                $insertUser = $db->prepare("INSERT INTO users(academy_id,email,phone,display_name,password_hash,role,status,created_at,must_change_password)
+                    VALUES(?,?,?,?,?,?, 'pending', ?,1)");
+                $insertUser->execute([$academyId,$email,$phone,$name,password_hash($temporaryPassword,PASSWORD_DEFAULT),$rosterRole,$now]);
+                $userId = (int)$db->lastInsertId();
+
+                if ($rosterRole === 'student') {
+                    if ($studentId === '') $studentId = (string)$academy['code'] . '-S-' . str_pad((string)$userId, 6, '0', STR_PAD_LEFT);
+                    $db->prepare("INSERT INTO student_profiles(user_id,roll,level,status,guardian_name,guardian_phone)
+                        VALUES(?,?,?,'pending',?,?)")->execute([$userId,$studentId,$level,$guardianName,$guardianPhone]);
+                    $loginId = $studentId;
+                } else {
+                    $db->prepare("INSERT INTO ustad_profiles(user_id,specialty,status) VALUES(?,?,'pending')")
+                        ->execute([$userId,$specialty]);
+                    $loginId = 'U-' . str_pad((string)$userId, 6, '0', STR_PAD_LEFT);
+                }
+
+                $db->prepare("INSERT INTO approval_requests(academy_id,user_id,requested_role,status,requested_at)
+                    VALUES(?,?,?,'pending',?)")->execute([$academyId,$userId,$rosterRole,$now]);
+                api_audit($db,$academyId,(int)$user['id'],'roster.imported','user',(string)$userId,[
+                    'role'=>$rosterRole,'rowNumber'=>$rowNumber,'loginId'=>$loginId,'mustChangePassword'=>true
+                ]);
+                $db->commit();
+
+                $createdItems[] = ['rowNumber'=>$rowNumber,'userId'=>$userId,'role'=>$rosterRole,'name'=>$name,'loginId'=>$loginId,'status'=>'pending'];
+                $credentials[] = ['rowNumber'=>$rowNumber,'role'=>$rosterRole,'name'=>$name,'loginId'=>$loginId,'email'=>$email,'mobile'=>$phone,'temporaryPassword'=>$temporaryPassword];
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) $db->rollBack();
+                $errors[] = ['rowNumber'=>$rowNumber,'name'=>trim((string)($row['full_name']??'')),'error'=>$e->getMessage()];
+            }
+        }
+
+        api_json_response([
+            'ok'=>true,
+            'academyCode'=>$academy['code'],
+            'role'=>$rosterRole,
+            'created'=>count($createdItems),
+            'failed'=>count($errors),
+            'approvalRequired'=>true,
+            'mustChangePassword'=>true,
+            'credentialsShownOnce'=>true,
+            'items'=>$createdItems,
+            'credentials'=>$credentials,
+            'errors'=>$errors,
+        ]);
+    }
+
     if ($method === 'GET' && $path === 'student-credentials') {
         $user = api_current_user($db);
         api_require_role($user, ['principal', 'vartex_admin']);
