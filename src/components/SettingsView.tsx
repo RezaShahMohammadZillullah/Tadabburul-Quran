@@ -80,6 +80,7 @@ interface SettingsViewProps {
   voiceAssistantEnabled?: boolean;
   onChangeVoiceAssistantEnabled?: (enabled: boolean) => void;
   onOpenEnterpriseDemo?: () => void;
+  onOpenAcademyPortal?: (academyCode: string) => void;
   onOpenDownloadCenter?: () => void;
   onRequestExit?: () => void;
 }
@@ -116,6 +117,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   voiceAssistantEnabled = false,
   onChangeVoiceAssistantEnabled,
   onOpenEnterpriseDemo,
+  onOpenAcademyPortal,
   onOpenDownloadCenter,
   onRequestExit,
 }) => {
@@ -139,6 +141,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [prayerTestNotice, setPrayerTestNotice] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<'copied' | 'manual' | null>(null);
+  const [academyCodeInput, setAcademyCodeInput] = useState('');
   const PRODUCTION_APP_URL = 'https://tadabbur.vartexengg.com';
   const isPreviewOrLocalOrigin =
     typeof window !== 'undefined' &&
@@ -1307,6 +1310,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : 'Preview Academy Demo'}
                 </span>
               </button>
+            )}
+            {onOpenAcademyPortal && (
+              <div className="w-full rounded-2xl border border-emerald-700/20 dark:border-amber-300/20 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 space-y-2">
+                <div className="text-sm font-bold text-emerald-950 dark:text-amber-200">
+                  {lang === 'bn' ? 'Academy User Panel / একাডেমি লগইন' : 'Academy User Panel'}
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  {lang === 'bn'
+                    ? 'আপনার প্রতিষ্ঠানের দেওয়া Academy Code লিখে Student, Ustad বা Principal প্যানেলে প্রবেশ করুন।'
+                    : 'Enter the Academy Code provided by your institution to open its Student, Ustad or Principal panel.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-emerald-700/25 bg-white px-3 py-2 text-sm uppercase text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                    value={academyCodeInput}
+                    onChange={e => setAcademyCodeInput(e.target.value.toUpperCase())}
+                    maxLength={40}
+                    autoComplete="off"
+                    placeholder="MDOHS-2026"
+                    aria-label={lang === 'bn' ? 'Academy Code' : 'Academy Code'}
+                  />
+                  <button
+                    type="button"
+                    disabled={!/^[A-Z0-9-]{3,40}$/.test(academyCodeInput.trim())}
+                    onClick={() => onOpenAcademyPortal(academyCodeInput.trim().toUpperCase())}
+                    className="min-h-[44px] rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white disabled:opacity-40"
+                  >
+                    {lang === 'bn' ? 'User Panel খুলুন' : 'Open User Panel'}
+                  </button>
+                </div>
+              </div>
             )}
 
             {isPreviewOrLocalOrigin && (
