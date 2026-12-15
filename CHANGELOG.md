@@ -54,3 +54,13 @@
 - Principal may assign an active Ustad; Ustad-created classes are automatically assigned to their creator.
 - Students see new sessions immediately and use the existing join and attendance workflow.
 - Added additive SQLite migration preserving existing scheduled classes, attendance and linked recordings while allowing multiple ad-hoc sessions.
+
+
+## 2026-12-15 — Authenticated Hifz room presence (PR #18)
+- Added additive tenant-scoped `hifz_live_attendance` storage without altering legacy Jitsi/WhatsApp attendance records.
+- Student room join/heartbeat/leave derives identity from the authenticated server session; the client cannot choose the recorded name or user ID.
+- Principal and assigned Ustad can view and verify/reject Hifz room presence within their Academy scope.
+- Central Attendance Register includes Hifz room presence with a clear disclosure that this is room presence, not verified audio transmission while the first-party audio server is unavailable.
+- Added stale-presence cleanup and automatic closure when an Ustad stops the room.
+- Added PHP API smoke tests for the authenticated Hifz attendance lifecycle. Runs `49505789156` and `49505789180` passed on `9da8d8d4`; callback-stability follow-up `33c7480` is being re-tested.
+- PR #18 remains Draft; no merge or cPanel deployment.
