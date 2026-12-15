@@ -254,6 +254,11 @@ ASSIGNABLE_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
   echo "missing";
 ' "$USTAD_ID")"
 [[ "$ASSIGNABLE_USTAD" == "yes" ]] || fail "Approved active Ustad status was not exposed for assignment"
+USTAD_DISPLAY_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if ((int)($item["user_id"] ?? 0) === (int)$argv[1]) { echo $item["ustad_id"] ?? ""; break; }
+' "$USTAD_ID")"
+[[ "$USTAD_DISPLAY_ID" == U-* ]] || fail "Generated Ustad ID was not exposed in the Ustad directory"
 
 # Principal assigns Student IDs (Roll Nos); student login requires ID + registered contact.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
@@ -769,5 +774,12 @@ api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
 expect_status 200 "Imported Ustad logs in after approval"
 bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 [[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Ustad temporary password did not force a change"
+api_request "$PRINCIPAL_COOKIE" GET "/api/ustads" "" ""
+expect_status 200 "Principal refreshes Ustad directory after XLSX import"
+BULK_USTAD_DIRECTORY_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if ((int)($item["user_id"] ?? 0) === (int)$argv[1]) { echo $item["ustad_id"] ?? ""; break; }
+' "$BULK_USTAD_USER_ID")"
+[[ "$BULK_USTAD_DIRECTORY_ID" == "$BULK_USTAD_ID" ]] || fail "Imported Ustad ID did not match the generated directory ID"
 
 echo "PASS: PHP API auth, credential export/reset, CSV/XLSX roster import, generated Student/Ustad IDs, one-time passwords, approval and forced password change, contact-change requests, Guardian identity, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
