@@ -72,3 +72,11 @@
 - Legacy users-table migration removes the old global email uniqueness constraint while preserving user IDs, Student profile foreign keys and `must_change_password` flags.
 - Added legacy migration smoke test and API tests for shared Student contacts and Principal-approved shared-email changes.
 - Commit `939cd35b57c2671288b93aa59b28de446013c7e1`: Academy CI `49507287375` PASS; Development Verification `49507287565` PASS.
+
+
+## 2026-12-15 — CSV/XLSX bulk roster import
+- Added Principal/Vartex Admin-only CSV and XLSX roster import for Students and Ustads.
+- Added generated Student IDs (`ACADEMYCODE-S-######`), stable Ustad IDs (`U-######`), one-time temporary passwords, forced password change, pending approval, row-level errors and downloadable one-time credentials.
+- Added bounded first-sheet XLSX parser using PHP ZipArchive and DOM/XML; max 100 rows and 5 MB. See `ROSTER_IMPORT_GUIDE.md` for cPanel requirements.
+- Verified on `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`: Academy CI `49509855103` PASS; Development Verification `49509855060` PASS.
+- Hifz Live Room attendance integration, actual WebRTC media server, certificates and Main App ↔ User Panel navigation remain outstanding.
