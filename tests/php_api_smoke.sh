@@ -370,6 +370,21 @@ expect_status 200 "Principal refreshes Hifz Attendance Register"
 HIFZ_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live" && (int)($row["id"]??0)===(int)$argv[1]){echo $row["status"]??"";break;}' "$HIFZ_ATTENDANCE_ID")"
 [[ "$HIFZ_VERIFIED" == "verified" ]] || fail "Hifz room attendance verification was not persisted"
 
+# Missing Student heartbeats must close stale presence at the last confirmed time.
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/join" "$student_csrf" '{}'
+expect_status 200 "Student reconnects to Hifz room for stale-presence test"
+HIFZ_STALE_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+php -r '
+  $db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");
+  $joined=gmdate("Y-m-d\\TH:i:s\\Z",time()-300);
+  $seen=gmdate("Y-m-d\\TH:i:s\\Z",time()-120);
+  $db->prepare("UPDATE hifz_live_attendance SET joined_at=?,last_seen_at=? WHERE id=?")->execute([$joined,$seen,(int)$argv[1]]);
+' "$HIFZ_STALE_ATTENDANCE_ID"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance" "" ""
+expect_status 200 "Attendance Register closes stale Hifz presence"
+HIFZ_STALE_LEFT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live" && (int)($row["id"]??0)===(int)$argv[1]){echo $row["left_at"]??"";break;}' "$HIFZ_STALE_ATTENDANCE_ID")"
+[[ -n "$HIFZ_STALE_LEFT" ]] || fail "Stale Hifz presence was not automatically closed"
+
 api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$student_csrf" '{"isLive":false}'
 expect_status 403 "Student cannot change Ustad live-room state"
 api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":false}'
