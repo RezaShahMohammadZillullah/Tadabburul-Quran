@@ -609,6 +609,32 @@ BEGIN
 END;
 SQL);
 
+    // Hifz room presence: additive, tenant-scoped attendance without altering legacy live_attendance.
+    $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS hifz_live_attendance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  ustad_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  left_at TEXT,
+  duration_seconds INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','verified','rejected')),
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  verification_note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hifz_live_attendance_academy_joined
+  ON hifz_live_attendance(academy_id, joined_at DESC);
+CREATE INDEX IF NOT EXISTS idx_hifz_live_attendance_ustad
+  ON hifz_live_attendance(academy_id, ustad_user_id, joined_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hifz_live_attendance_one_open
+  ON hifz_live_attendance(academy_id, ustad_user_id, student_user_id) WHERE left_at IS NULL;
+SQL);
+
     // Additive migrations for existing cPanel SQLite databases.
     $audioColumns = $pdo->query('PRAGMA table_info(audio_files)')->fetchAll(PDO::FETCH_COLUMN, 1);
     if (!in_array('purpose', $audioColumns, true)) {
