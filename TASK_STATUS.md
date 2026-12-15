@@ -1,7 +1,7 @@
 # Task Status — Tadabburul Quran
 
-Updated: 2026-12-14  
-Active branch: `fix/principal-demo-parity-and-roster-csv` (PR #17; base `Academy`)  
+Updated: 2026-12-15  
+Active branch: `fix/academy-pilot-followup-features` (PR #18 Draft; base `Academy`)  
 Production branch: `main` (must remain untouched)  
 MDOHS roster configuration: committed; current Academy HEAD checked 2026-12-12
 
@@ -153,3 +153,14 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Newly created sessions are immediately `live`, use a unique room name, appear in the Academy's live-session list for Students, and reuse existing attendance/recording pipeline.
 - SQLite migration rebuilds `live_sessions` transactionally, preserves existing IDs/rows and child references from attendance/audio. Multiple on-demand sessions per date are allowed; Fajr/Maghrib uniqueness remains enforced.
 - API smoke coverage PASS: Principal/Ustad creation, creator assignment, Student denial, Student attendance + Ustad verification. Academy CI and development verification both passed. Real class-time audio/provider test remains with user.
+
+
+## PR #18 follow-up status (2026-12-15)
+
+- PR #18 remains Draft/Open against `Academy`; it is not merged or deployed.
+- Added tenant-scoped `hifz_live_attendance` with authenticated room presence, heartbeat, leave duration, stale cleanup and staff verification.
+- Central Attendance Register now includes Hifz room presence while retaining existing Jitsi/WhatsApp records and workflows.
+- Added regression tests for Student identity, assigned-Ustad restriction, join/heartbeat/leave, register display and Ustad verification.
+- CI runs `49505789156` (Academy CI) and `49505789180` (Development Verification) passed on `9da8d8d48eb923b9c4d69760e67a7e93b4f780f0`.
+- Follow-up callback-stability commit `33c748049885ebce8b77cc00d34aa208f9439d4d` is being re-tested.
+- No cPanel upload, deployment, merge or production database change was performed.
