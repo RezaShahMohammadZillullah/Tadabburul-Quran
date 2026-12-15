@@ -849,6 +849,7 @@ expect_status 200 "Assigned Ustad lists Student certificates"
 USTAD_BULK_CERT_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[],static fn($x)=>(int)($x["student_user_id"]??0)===(int)$argv[1]));' "$BULK_STUDENT_USER_ID")"
 [[ "$USTAD_BULK_CERT_COUNT" == "3" ]] || fail "Assigned Ustad could not view the Student's certificates"
 
+ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
 api_request "$USTAD_COOKIE" POST "/api/certificates" "$ustad_csrf" \
   "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
 expect_status 403 "Ustad cannot issue certificates"
