@@ -171,3 +171,14 @@ Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Acad
 - UI: `HifzStudentView` joins when the Student opens the live room, heartbeats every 30 seconds, and leaves on close/unmount. Central register labels it “Hifz Live Room · room presence” and explicitly says audio transport is not connected.
 - Existing API tests passed on commit `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`. Commit `606d05483538f923e5ee12b177bb663fa66b446e` adds stale Student-presence closure test and removes the production fallback that could show a demo-live room before server status loads; check its CI before claiming the latest changes are verified.
 - Actual self-hosted WebRTC SFU/signaling/media transport remains outstanding. Jitsi remains separate and unchanged.
+
+
+## 2026-12-15 — Final attendance and roster verification
+
+- Correction/final state: Hifz Live Room attendance is implemented and verified. Student identity is server-derived; join/heartbeat/leave, assigned-Ustad restriction, stale closure, central register display and Principal/Ustad verification all pass.
+- Session-specific attendance query now excludes Hifz room presence; the unfiltered Central Register includes it. Tests identify rows by record type/source so overlapping table-local IDs cannot cross-match.
+- Production Student view no longer assumes a room is live while server status is still loading.
+- Bulk CSV/XLSX import is implemented and verified, including generated IDs, one-time temporary passwords, pending approval and forced password change.
+- Final commit `f589baba0ad7d9b431853e48920d87c823b68849`: Academy CI `49511218659` PASS; Development Verification `49511218567` PASS.
+- Remaining: actual self-hosted WebRTC media/signaling service, certificate issuance, Main App ↔ User Panel navigation. Jitsi remains separate and unchanged.
+- PR #18 remains Draft/Open; no merge, cPanel upload or production DB change.
