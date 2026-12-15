@@ -7,6 +7,7 @@ type CredentialRow = {
   academy_name: string; academy_code: string;
 };
 type RequestFn = (path: string, method?: string, body?: unknown, csrf?: string) => Promise<any>;
+type UploadFn = (path: string, file: File, fields: Record<string,string>, csrf: string) => Promise<any>;
 
 const csvCell = (value: unknown) => {
   const text = String(value ?? '');
@@ -14,7 +15,7 @@ const csvCell = (value: unknown) => {
   return '"' + safe.replace(/"/g, '""') + '"';
 };
 
-export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: string; request: RequestFn}> = ({ role, csrf, request }) => {
+export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: string; request: RequestFn; upload: UploadFn; defaultAcademyCode?: string}> = ({ role, csrf, request, upload, defaultAcademyCode = '' }) => {
   const [rows, setRows] = useState<CredentialRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -22,6 +23,12 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
   const [query, setQuery] = useState('');
   const [resettingId, setResettingId] = useState<number | null>(null);
   const [oneTimeCredential, setOneTimeCredential] = useState<{name:string;academy:string;password:string}|null>(null);
+  const [rosterRole, setRosterRole] = useState<'student'|'ustad'>('student');
+  const [rosterFile, setRosterFile] = useState<File|null>(null);
+  const [targetAcademyCode, setTargetAcademyCode] = useState(defaultAcademyCode);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importResult, setImportResult] = useState<any|null>(null);
+  useEffect(() => { if (defaultAcademyCode) setTargetAcademyCode(defaultAcademyCode); }, [defaultAcademyCode]);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -49,6 +56,49 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     setNotice('CSV ফাইল তৈরি হয়েছে। নিরাপদ স্থানে সংরক্ষণ করুন।');
   };
 
+  const downloadTemplate = () => {
+    const headers = rosterRole === 'student'
+      ? ['student_id','full_name','email','mobile','guardian_name','guardian_mobile','level']
+      : ['full_name','email','mobile','specialty'];
+    const sample = rosterRole === 'student'
+      ? ['','Student Name','parent@example.com','+8801XXXXXXXXX','Guardian Name','+8801XXXXXXXXX','primary']
+      : ['Ustad Name','ustad@example.com','+8801XXXXXXXXX','Quran / Hifz'];
+    const csv = '\\uFEFF' + [headers,sample].map(line => line.map(csvCell).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+    const anchor = document.createElement('a'); anchor.href = url;
+    anchor.download = rosterRole === 'student' ? 'academy-student-import-template.csv' : 'academy-ustad-import-template.csv';
+    anchor.click(); URL.revokeObjectURL(url);
+  };
+
+  const importRoster = async () => {
+    if (!rosterFile) { setError('প্রথমে CSV বা Excel ফাইল নির্বাচন করুন।'); return; }
+    if (role === 'vartex_admin' && !targetAcademyCode.trim()) { setError('Import-এর জন্য Academy Code লিখুন।'); return; }
+    setImportBusy(true); setError(''); setNotice(''); setImportResult(null);
+    try {
+      const result = await upload('/student-credentials/import', rosterFile, {
+        rosterRole,
+        academyCode: targetAcademyCode.trim().toUpperCase(),
+      }, csrf);
+      setImportResult(result);
+      setRosterFile(null);
+      setNotice(result.created + 'টি account তৈরি হয়েছে; ' + result.failed + 'টি row গ্রহণ করা যায়নি। সব account Principal approval-এর অপেক্ষায় আছে।');
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Roster Import সম্পন্ন হয়নি');
+    } finally { setImportBusy(false); }
+  };
+
+  const downloadImportCredentials = () => {
+    const credentials = importResult?.credentials || [];
+    if (!credentials.length) return;
+    const header = ['Role','Name','Student ID / Ustad ID','Email','Mobile','One-time Temporary Password'];
+    const data = credentials.map((row:any) => [row.role,row.name,row.loginId,row.email,row.mobile,row.temporaryPassword]);
+    const csv = '\\uFEFF' + [header,...data].map(line => line.map(csvCell).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'academy-one-time-import-credentials.csv';
+    anchor.click(); URL.revokeObjectURL(url);
+  };
+
   const resetPassword = async (row: CredentialRow) => {
     if (!window.confirm(row.display_name + ' (' + (row.student_id || 'Student ID নেই') + ')-এর Password বদলে নতুন Temporary Password তৈরি হবে। পরবর্তী Login-এ Password পরিবর্তন বাধ্যতামূলক। এগোবেন?')) return;
     setResettingId(row.user_id); setError(''); setNotice(''); setOneTimeCredential(null);
@@ -64,6 +114,25 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h2 className="font-bold">Student Credentials Management</h2><p className="text-xs text-slate-500">{role === 'vartex_admin' ? 'সব Academy-এর শিক্ষার্থী' : 'শুধু আপনার Academy-এর শিক্ষার্থী'} · {filtered.length} / {rows.length} জন</p></div>
       <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={() => void load()} disabled={loading}>Refresh</button><button type="button" className="rounded-lg border border-emerald-700 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200" onClick={exportCsv} disabled={loading || filtered.length === 0}>Excel / CSV Export</button></div>
+    </div>
+    <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+      <div><h3 className="font-semibold">Bulk Student / Ustad Import</h3><p className="text-xs text-slate-500">CSV অথবা Excel (.xlsx) থেকে সর্বোচ্চ 500টি row Import করুন। নতুন account pending থাকবে এবং Principal approval-এর পর সক্রিয় হবে।</p></div>
+      <div className="flex flex-wrap gap-2 items-end">
+        <label className="block text-xs">কোন roster Import করবেন?<select className="mt-1 block rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={rosterRole} onChange={e=>{setRosterRole(e.target.value as 'student'|'ustad');setImportResult(null);}}><option value="student">Student</option><option value="ustad">Ustad</option></select></label>
+        {role === 'vartex_admin' && <label className="block text-xs">Target Academy Code<input className="mt-1 block rounded-lg border px-3 py-2 text-sm uppercase dark:bg-slate-800" value={targetAcademyCode} onChange={e=>setTargetAcademyCode(e.target.value.toUpperCase())} placeholder="MDOHS-2026"/></label>}
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={downloadTemplate}>Download CSV Template</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e=>{setRosterFile(e.target.files?.[0]||null);setImportResult(null);}} className="min-w-0 flex-1 text-sm"/>
+        <button type="button" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm text-white disabled:opacity-50" disabled={!rosterFile||importBusy} onClick={()=>void importRoster()}>{importBusy?'Import হচ্ছে…':'Import Roster'}</button>
+      </div>
+      <p className="text-xs text-slate-500">{rosterRole==='student'?'Student columns: student_id (optional; blank হলে auto-generate), full_name, email, mobile, guardian_name, guardian_mobile, level (primary / mid / pro).':'Ustad columns: full_name, email, mobile, specialty. Ustad ID স্বয়ংক্রিয়ভাবে তৈরি হবে।'} Email অথবা Mobile—অন্তত একটি দিতে হবে। Student accounts একই অভিভাবকের Email/Mobile share করতে পারবে।</p>
+      {importResult && <div className="space-y-2 rounded-lg bg-slate-50 dark:bg-slate-800 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><strong>Import Result: {importResult.created} Created · {importResult.failed} Failed</strong><button type="button" className="rounded-lg border px-3 py-1.5 text-xs" disabled={!importResult.credentials?.length} onClick={downloadImportCredentials}>Download one-time credentials</button></div>
+        {!!importResult.credentials?.length && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="p-1 text-left">Name</th><th className="p-1 text-left">Student / Ustad ID</th><th className="p-1 text-left">Temporary Password</th></tr></thead><tbody>{importResult.credentials.map((row:any,i:number)=><tr key={row.loginId+'-'+i} className="border-t"><td className="p-1">{row.name}</td><td className="p-1 font-mono">{row.loginId}</td><td className="p-1 font-mono select-all">{row.temporaryPassword}</td></tr>)}</tbody></table></div>}
+        {!!importResult.errors?.length && <div className="space-y-1 text-xs text-red-700 dark:text-red-300">{importResult.errors.map((row:any,i:number)=><p key={row.rowNumber+'-'+i}>Row {row.rowNumber} · {row.name || '—'}: {row.error}</p>)}</div>}
+        <p className="text-xs text-amber-800 dark:text-amber-200">Temporary Password শুধু এই ফলাফলে একবার দেখানো হয়। নিরাপদে সংরক্ষণ করুন। Approval-এর আগে account-এ Login করা যাবে না; প্রথম Login-এ Password পরিবর্তন বাধ্যতামূলক।</p>
+      </div>}
     </div>
     <input className="w-full rounded-xl border px-3 py-2 text-sm dark:bg-slate-800" value={query} onChange={e=>setQuery(e.target.value)} placeholder="নাম, Student ID, মোবাইল, Email বা Academy দিয়ে খুঁজুন"/>
     {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
