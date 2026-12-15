@@ -182,3 +182,12 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Passed: TypeScript check, Standard/Enterprise production builds, PHP syntax checks, PHP API smoke suite, CSV Student import, XLSX Ustad import, row-level partial errors, generated Student/Ustad IDs, pending approval, login blocked before approval, login enabled after approval, forced password-change flag, Ustad directory ID, legacy shared-contact migration, ZIP integrity, and audio-retention safety.
 - Import contract: 100 rows/batch, 5 MB, first XLSX worksheet only; cPanel XLSX requires `zip` and `xml` PHP extensions. Full operator instructions in `ROSTER_IMPORT_GUIDE.md`.
 - No merge/deployment. PR #18 remains Draft/Open.
+
+
+## 2026-12-15 — Hifz Live Room attendance verification correction
+
+- Hifz Live Room attendance integration is implemented; earlier notes describing it as not implemented are superseded.
+- Existing API tests passed: Student join/heartbeat/leave, rejection of another Ustad's room, authenticated `student_user_id`/server-resolved name, Central Attendance Register visibility, and assigned Ustad verification.
+- Additive `hifz_live_attendance` schema has tenant/Student/Ustad foreign keys and a partial unique index for one open presence per room/Student.
+- Added a new stale Student-presence test (90-second timeout) and fixed production Student-view fallback to show no live room until the server reports one; commit `606d05483538f923e5ee12b177bb663fa66b446e` is awaiting CI.
+- Room presence is not evidence of audible participation; actual self-hosted media transport remains unimplemented.
