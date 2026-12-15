@@ -149,3 +149,15 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Inner package SHA-256: `2bd1e63011ea519ef2d0e6a06de5838744122dc49bfb54c7b5ee034210531c83`.
 - Live class audio/provider connection and actual student join during a real class remain unverified by CI; user will test during class.
 - PR #17 remains open and unmerged; no cPanel upload or production deployment was performed.
+
+
+## 2026-12-15 — Authenticated Hifz room presence and Attendance Register (PR #18)
+
+- Test commit: `9da8d8d48eb923b9c4d69760e67a7e93b4f780f0`.
+- Academy CI run `49505789156` — SUCCESS.
+- Academy Development Verification run `49505789180` — SUCCESS.
+- Passed: voice parser tests; TypeScript check; Standard and Enterprise production builds; PHP 8.3 syntax checks; PHP API smoke tests; Academy staging cPanel ZIP build and integrity check; artifact upload.
+- PHP API smoke coverage includes authenticated Hifz room join/heartbeat/leave, assigned-Ustad access restriction, Student identity in the central Attendance Register, and Ustad verification.
+- Development verification additionally passed Standard/Enterprise/MDOHS ZIP generation, edition separation, staging PWA/API path checks, API authorization/persistence tests and 48-hour audio cleanup safety tests.
+- Follow-up commit `33c748049885ebce8b77cc00d34aa208f9439d4d` stabilizes the room-presence callback across parent refreshes; its CI runs are in progress and must pass before this follow-up is fully verified.
+- PR #18 remains Draft/Open. No merge, cPanel upload, production deployment or live database modification.
