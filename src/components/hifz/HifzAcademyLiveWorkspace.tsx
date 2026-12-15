@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HifzPrincipalView } from './HifzPrincipalView';
 import { HifzStudentView } from './HifzStudentView';
 import { HifzUstadView } from './HifzUstadView';
@@ -81,6 +81,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   user, students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
   csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
+  const refreshRef = useRef(refresh);
+  useEffect(() => { refreshRef.current = refresh; }, [refresh]);
   const academyCode = user.academy_code || new URLSearchParams(window.location.search).get('academy') || '';
   const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState(String(user.id));
@@ -444,8 +446,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const updateHifzRoomPresence = useCallback(async (ustadId: string, action: 'join' | 'heartbeat' | 'leave') => {
     await request(`/hifz/live-rooms/${ustadId}/presence/${action}`, 'POST', {}, csrf);
-    if (action !== 'heartbeat') await refresh();
-  }, [request, csrf, refresh]);
+    if (action !== 'heartbeat') await refreshRef.current();
+  }, [request, csrf]);
 
   const toggleRoomLive = async (ustadId: string, isLive: boolean) => {
     if (user.role !== 'ustad' || Number(ustadId) !== Number(user.id)) {
