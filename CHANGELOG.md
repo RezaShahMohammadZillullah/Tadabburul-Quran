@@ -94,3 +94,11 @@
 - Hardened tests to identify attendance by `record_type` and `source`, preventing independent Hifz/live-session row IDs from being confused.
 - Added stale Student heartbeat auto-close regression coverage and corrected production room-status fallback.
 - Commit `f589baba0ad7d9b431853e48920d87c823b68849`: Academy CI `49511218659` PASS; Development Verification `49511218567` PASS.
+
+
+## 2026-12-15 — Academy certificates and User Panel navigation
+- Added tenant-scoped Transfer, Studentship and Completion certificate records and APIs; Principal-only issue/revoke with audit reason; Student self-only and assigned-Ustad read-only visibility.
+- Added unique certificate numbers, bilingual browser-print template, and Print/Save as PDF. See `CERTIFICATE_ISSUANCE_GUIDE.md`.
+- Added Main App Settings entry for Academy Code → `?academy=CODE` User Panel; Portal back link clears query and returns to Main App. See `ACADEMY_USER_PANEL_NAVIGATION.md`.
+- Verified on `726ad70d86f877d86820353de9ff1ebb141c84f9`: Academy CI `49513958668` PASS; Development Verification `49513958712` PASS.
+- Remaining: actual self-hosted WebRTC SFU/signaling/media transport; Jitsi remains separate.
