@@ -190,7 +190,10 @@ api_request "$NO_CONTACT_COOKIE" POST "/api/auth/register" "$no_contact_csrf" \
 expect_status 422 "Reject registration without email or mobile"
 
 # Ustad and Student registrations are pending until Principal approval.
-ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
+api_request "$USTAD_COOKIE" GET "/api/auth/me" "" ""
+expect_status 200 "Ustad refreshes authenticated CSRF context"
+ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+[[ -n "$ustad_csrf" ]] || fail "Ustad CSRF token is empty"
 api_request "$USTAD_COOKIE" POST "/api/auth/register" "$ustad_csrf" \
   '{"role":"ustad","academyCode":"MDOHS-2026","displayName":"Test Ustad","email":"ustad@mdohs.test","password":"Ustad1"}'
 expect_status 202 "Ustad registration"
@@ -752,7 +755,10 @@ BULK_STUDENT_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.tem
 [[ "$BULK_STUDENT_ID" == MDOHS-2026-S-* && ${#BULK_STUDENT_PASSWORD} -eq 12 ]] || fail "Student CSV import did not generate Student ID and temporary password"
 [[ "$(printf '%s' "$LAST_BODY" | json_value approvalRequired)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value mustChangePassword)" == "1" ]] || fail "Imported Student did not require approval and forced password change"
 BULK_STUDENT_COOKIE="$TMP/bulk-student.cookie"
-bulk_student_csrf="$(get_csrf "$BULK_STUDENT_COOKIE")"
+api_request "$BULK_STUDENT_COOKIE" GET "/api/auth/me" "" ""
+expect_status 200 "Student refreshes authenticated CSRF context"
+bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+[[ -n "$bulk_student_csrf" ]] || fail "Student CSRF token is empty"
 api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
   "{\"studentId\":\"$BULK_STUDENT_ID\",\"identifier\":\"bulk.student@mdohs.test\",\"password\":\"$BULK_STUDENT_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
 expect_status 403 "Imported Student cannot log in before Principal approval"
