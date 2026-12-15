@@ -267,6 +267,7 @@ expect_status 200 "Principal approves shared Student email"
 api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
   '{"studentId":"M002","identifier":"student@mdohs.test","password":"Phone1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Student ID plus shared email login"
+phone_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Principal roster access"
