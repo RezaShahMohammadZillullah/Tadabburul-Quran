@@ -61,8 +61,8 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       ? ['student_id','full_name','email','mobile','guardian_name','guardian_mobile','level']
       : ['full_name','email','mobile','specialty'];
     const sample = rosterRole === 'student'
-      ? ['','Student Name','parent@example.com','+8801XXXXXXXXX','Guardian Name','+8801XXXXXXXXX','primary']
-      : ['Ustad Name','ustad@example.com','+8801XXXXXXXXX','Quran / Hifz'];
+      ? ['','Student Name','parent@example.com','','Guardian Name','','primary']
+      : ['Ustad Name','ustad@example.com','','Quran / Hifz'];
     const csv = '\uFEFF' + [headers,sample].map(line => line.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
     const anchor = document.createElement('a'); anchor.href = url;
@@ -84,7 +84,10 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       setNotice(result.created + 'টি account তৈরি হয়েছে; ' + result.failed + 'টি row গ্রহণ করা যায়নি। সব account Principal approval-এর অপেক্ষায় আছে।');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Roster Import সম্পন্ন হয়নি');
+      const message = e instanceof Error ? e.message : 'Roster Import সম্পন্ন হয়নি';
+      setError(message === 'XLSX_IMPORT_UNAVAILABLE'
+        ? 'এই cPanel PHP-তে ZIP/XML extension চালু নেই। cPanel → Select PHP Version → Extensions থেকে zip ও xml চালু করুন, অথবা CSV Import করুন।'
+        : message);
     } finally { setImportBusy(false); }
   };
 
