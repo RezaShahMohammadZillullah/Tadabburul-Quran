@@ -85,7 +85,7 @@ function api_get_academy(PDO $db, int $academyId): array {
 function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
     $sql = 'SELECT sp.user_id, u.display_name, u.email, u.phone, sp.roll, sp.level, sp.status,
                    sp.ustad_user_id, ustad.display_name AS ustad_name,
-                   sp.guardian_name, sp.guardian_phone, sp.admitted_at, sp.released_at
+                   sp.guardian_name, sp.guardian_phone, sp.date_of_birth, sp.admitted_at, sp.released_at
             FROM student_profiles sp
             JOIN users u ON u.id = sp.user_id
             LEFT JOIN users ustad ON ustad.id = sp.ustad_user_id';
@@ -110,6 +110,22 @@ function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null)
     $stmt = $db->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
+}
+
+function api_validate_date_of_birth($value, bool $required = true): ?string {
+    $date = trim((string) ($value ?? ''));
+    if ($date === '') {
+        if ($required) api_error('STUDENT_DATE_OF_BIRTH_REQUIRED', 422);
+        return null;
+    }
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    $errors = DateTimeImmutable::getLastErrors();
+    if (!$parsed || ($errors && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) ||
+        $parsed->format('Y-m-d') !== $date ||
+        $parsed > new DateTimeImmutable('today')) {
+        api_error('INVALID_DATE_OF_BIRTH', 422);
+    }
+    return $date;
 }
 
 function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
@@ -344,6 +360,10 @@ try {
             api_error('INVALID_REGISTRATION_ROLE', 422);
         }
 
+        $dateOfBirth = $role === 'student'
+            ? api_validate_date_of_birth($body['dateOfBirth'] ?? null, true)
+            : null;
+
         $academyCode = strtoupper(trim((string) ($body['academyCode'] ?? '')));
         $db->beginTransaction();
 
@@ -426,12 +446,13 @@ try {
                 ->execute([$userId, trim((string) ($body['specialty'] ?? '')) ?: null, 'pending']);
         } else {
             $db->prepare(
-                'INSERT INTO student_profiles(user_id, status, guardian_name, guardian_phone) VALUES(?,?,?,?)'
+                'INSERT INTO student_profiles(user_id, status, guardian_name, guardian_phone, date_of_birth) VALUES(?,?,?,?,?)'
             )->execute([
                 $userId,
                 'pending',
                 trim((string) ($body['guardianName'] ?? '')) ?: null,
                 api_normalize_phone(isset($body['guardianPhone']) ? (string) $body['guardianPhone'] : null),
+                $dateOfBirth,
             ]);
         }
 
@@ -1333,6 +1354,9 @@ try {
         $guardianPhone = array_key_exists('guardianPhone', $body)
             ? api_normalize_phone((string) $body['guardianPhone'])
             : $student['guardian_phone'];
+        $dateOfBirth = array_key_exists('dateOfBirth', $body)
+            ? api_validate_date_of_birth($body['dateOfBirth'], false)
+            : $student['date_of_birth'];
         $ustadId = array_key_exists('ustadUserId', $body)
             ? ($body['ustadUserId'] === null || $body['ustadUserId'] === '' ? null : (int) $body['ustadUserId'])
             : ($student['ustad_user_id'] !== null ? (int) $student['ustad_user_id'] : null);
@@ -1352,8 +1376,8 @@ try {
             $db->prepare('UPDATE users SET display_name = ? WHERE id = ?')->execute([$name, $studentId]);
         }
         $db->prepare(
-            'UPDATE student_profiles SET roll = ?, level = ?, ustad_user_id = ?, guardian_phone = ? WHERE user_id = ?'
-        )->execute([$roll !== '' ? $roll : null, $level, $ustadId, $guardianPhone, $studentId]);
+            'UPDATE student_profiles SET roll = ?, level = ?, ustad_user_id = ?, guardian_phone = ?, date_of_birth = ? WHERE user_id = ?'
+        )->execute([$roll !== '' ? $roll : null, $level, $ustadId, $guardianPhone, $dateOfBirth, $studentId]);
 
         $oldUstad = $student['ustad_user_id'] !== null ? (int) $student['ustad_user_id'] : null;
         $oldLevel = $student['level'];
@@ -1372,6 +1396,7 @@ try {
             'roll' => $roll,
             'level' => $level,
             'ustadUserId' => $ustadId,
+            'dateOfBirthUpdated' => array_key_exists('dateOfBirth', $body),
         ]);
         $db->commit();
         api_json_response(['ok' => true, 'studentUserId' => $studentId]);
