@@ -87,3 +87,10 @@
 - Central Attendance Register displays room presence, stale records close automatically after 90 seconds, and Principal/assigned Ustad can verify/reject.
 - Jitsi attendance remains separate and unchanged. Hifz presence is not proof of audio participation; actual self-hosted WebRTC media/signaling remains outstanding.
 - Existing API tests passed on `5f4b61ab4e9888815d788212a7a3f7aeef81c5ce`; follow-up stale-presence test and production room-status fallback fix are in `606d05483538f923e5ee12b177bb663fa66b446e` pending CI.
+
+
+## 2026-12-15 — Attendance session filter and final verification
+- Fixed `GET /live/attendance?sessionId=...` to return only scheduled-session attendance; Hifz room-presence rows have no `session_id` and remain in the unfiltered Central Register.
+- Hardened tests to identify attendance by `record_type` and `source`, preventing independent Hifz/live-session row IDs from being confused.
+- Added stale Student heartbeat auto-close regression coverage and corrected production room-status fallback.
+- Commit `f589baba0ad7d9b431853e48920d87c823b68849`: Academy CI `49511218659` PASS; Development Verification `49511218567` PASS.
