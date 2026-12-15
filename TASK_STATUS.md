@@ -224,3 +224,12 @@ A direct inspection of `public/api/index.php` and `public/api/lib.php` confirms 
 - Final feature/test commit `726ad70d86f877d86820353de9ff1ebb141c84f9`: Academy CI `49513958668` PASS; Development Verification `49513958712` PASS.
 - Remaining major engineering task: actual self-hosted WebRTC SFU/signaling/media transport. Current LiveAudioEngine remains an interface contract; Hifz attendance records room presence only. Jitsi remains separate.
 - PR #18 remains Draft/Open; no merge, cPanel upload, deployment or production DB modification.
+
+
+## 2026-12-15 — First-party audio server boundary
+
+- Added `LIVE_AUDIO_SELF_HOSTED_PLAN.md` proposing a self-hosted LiveKit SFU as the default architecture, pending owner approval.
+- The existing cPanel PHP API can continue handling Academy authentication, tenant rules, room permissions and signed attendance; the SFU itself needs a separate VM/VPS with public DNS/TLS, persistent service and direct UDP/TCP firewall access.
+- Official LiveKit defaults include TCP 7880/7881 and UDP 50000–60000, with optional TURN ports. This is not suitable to host inside the existing shared cPanel document root.
+- No VM/VPS was purchased or provisioned. No LiveKit SDK/dependency, credentials, token endpoint or media transport was added. Current LiveAudioEngine remains an interface contract and the room must stay visibly unconfigured.
+- Actual media transport is the only major remaining engineering blocker; it requires the owner's infrastructure decision. Jitsi remains separate.
