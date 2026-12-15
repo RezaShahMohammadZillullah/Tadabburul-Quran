@@ -182,3 +182,14 @@ Continue on `fix/academy-pilot-followup-features` (PR #18 Draft/Open, base `Acad
 - Final commit `f589baba0ad7d9b431853e48920d87c823b68849`: Academy CI `49511218659` PASS; Development Verification `49511218567` PASS.
 - Remaining: actual self-hosted WebRTC media/signaling service, certificate issuance, Main App ↔ User Panel navigation. Jitsi remains separate and unchanged.
 - PR #18 remains Draft/Open; no merge, cPanel upload or production DB change.
+
+
+## 2026-12-15 — Certificate and navigation implementation status correction
+
+- Correction: Certificates and Main App ↔ Academy User Panel navigation are now implemented; earlier roadmap notes listing them as outstanding are superseded.
+- API/table: `academy_certificates`; Principal-only issue/revoke, tenant-scoped; Student reads own records, Ustad reads assigned Students' records. Server resolves identity and generates unique certificate numbers.
+- Certificate types: Transfer, Studentship, Completion. Browser print/save-as-PDF template is bilingual. Issuing a Transfer Certificate does not automatically deactivate a Student. See `CERTIFICATE_ISSUANCE_GUIDE.md`.
+- Main App Settings now opens the tenant portal through `?academy=CODE`; Portal “মূল অ্যাপ” returns to the Main App and removes the query. See `ACADEMY_USER_PANEL_NAVIGATION.md`.
+- Final verification commit `726ad70d86f877d86820353de9ff1ebb141c84f9`: Academy CI `49513958668` PASS; Development Verification `49513958712` PASS.
+- Still outstanding: actual self-hosted WebRTC SFU/signaling/media transport and actual participant audio. Jitsi remains independent and unchanged.
+- PR #18 remains Draft/Open. No merge, cPanel upload or production DB change.
