@@ -149,6 +149,20 @@ async function request(path: string, method = 'GET', body?: unknown, csrf?: stri
   return data;
 }
 
+async function uploadRequest(path: string, file: File, fields: Record<string,string>, csrf: string) {
+  const form = new FormData();
+  form.append('file', file);
+  Object.entries(fields).forEach(([key,value]) => form.append(key,value));
+  const response = await fetch(apiUrl(path), {
+    method: 'POST', credentials: 'same-origin',
+    headers: csrf ? {'X-CSRF-Token':csrf} : {},
+    body: form,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || 'ফাইল Import সম্পন্ন হয়নি (' + response.status + ')');
+  return data;
+}
+
 export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => {
   const [csrf,setCsrf] = useState('');
   const [user,setUser] = useState<ApiUser|null>(null);
@@ -648,7 +662,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
       /> : <>
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}{user.role==='student' && students[0]?.roll ? <span className="ml-2 text-sm font-medium text-slate-500">· Roll No: {students[0].roll}</span> : null}</div><div className="text-sm text-slate-500">{user.role==='principal'?'Principal':user.role==='ustad'?'Ustad':user.role==='vartex_admin'?'Vartex Administrator':'Student'} · সার্ভার-সংরক্ষিত ডেটা</div></div><div className="text-sm text-slate-500">{students.length} শিক্ষার্থী · {lessons.length} পাঠ · {recitations.length} জমা</div></section>
         {user.role==='vartex_admin'&&adminOverview&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">Vartex Global Overview</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">{[['Academies',adminOverview.academies],['Approved',adminOverview.approved_academies],['Users',adminOverview.users],['Stored Audio',adminOverview.audio_mb+' MB']].map(([k,v])=><div key={String(k)} className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><div className="text-xs text-slate-500">{k}</div><div className="text-xl font-bold">{v}</div></div>)}</div><div className="text-xs text-slate-500">Global counts only. Tenant records remain isolated; no student recitation content is exposed in this summary.</div></section>}
-        {(user.role==='principal'||user.role==='vartex_admin') && <StudentCredentialsManager role={user.role} csrf={csrf} request={request} />}
+        {(user.role==='principal'||user.role==='vartex_admin') && <StudentCredentialsManager role={user.role} csrf={csrf} request={request} upload={uploadRequest} defaultAcademyCode={user.academy_code || academyCodeInput} />}
         {user.role==='vartex_admin' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">নতুন মাদরাসা / একাডেমি যুক্ত করুন</h2>
           <form onSubmit={createAcademy} className="flex flex-wrap gap-2">
