@@ -872,8 +872,8 @@ try {
         if ($email === null && $phone === null) api_error('CONTACT_REQUIRED', 422);
         if ($email === ($user['email'] ?: null) && $phone === ($user['phone'] ?: null)) api_error('CONTACT_UNCHANGED', 422);
         if ($email !== null) {
-            $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
-            $check->execute([$email, (int) $user['id']]);
+            $check = $db->prepare("SELECT id FROM users WHERE lower(email)=lower(?) AND id<>? AND (? <> 'student' OR role <> 'student')");
+            $check->execute([$email, (int) $user['id'], (string) $user['role']]);
             if ($check->fetchColumn()) api_error('EMAIL_ALREADY_IN_USE', 409);
         }
         if ($user['role'] === 'ustad' && $phone !== null) {
