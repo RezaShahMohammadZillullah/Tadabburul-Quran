@@ -158,6 +158,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
   const [loginRole,setLoginRole] = useState<'principal'|'ustad'|'student'|'vartex_admin'>('student');
   const [academyCodeInput,setAcademyCodeInput] = useState(ACADEMY_CODE);
   const [password,setPassword] = useState('');
+  const [showPassword,setShowPassword] = useState(false);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
@@ -613,10 +614,10 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           {loginRole === 'student' && <label className="block text-sm">Student ID / Roll No<input className={inputClass+' mt-1'} type="text" autoComplete="username" required value={loginStudentId} onChange={e=>setLoginStudentId(e.target.value)} placeholder="শিক্ষার্থীর নির্ধারিত Student ID"/></label>}
           <label className="block text-sm">{loginRole==='vartex_admin'?'Admin Email':'নিবন্ধিত ইমেইল অথবা মোবাইল নম্বর'}<input className={inputClass+' mt-1'} type="text" inputMode="text" autoComplete="username" required value={loginIdentifier} onChange={e=>setLoginIdentifier(e.target.value)}/></label>
           <p className="text-xs text-slate-500">{loginRole==='student'?'Student: Student ID + নিবন্ধিত Email অথবা Mobile।':loginRole==='vartex_admin'?'Vartex Admin: Email দিয়ে Login করুন।':'Principal/Ustad: নিবন্ধিত Email অথবা Mobile দিয়ে Login করুন।'}</p>
-          <label className="block text-sm">পাসওয়ার্ড<input className={inputClass+' mt-1'} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          <label className="block text-sm">পাসওয়ার্ড<div className="mt-1 flex gap-2"><input className={inputClass+' min-w-0 flex-1'} type={showPassword?'text':'password'} autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="rounded-lg border px-3 text-xs font-semibold" aria-label={showPassword?'পাসওয়ার্ড লুকান':'পাসওয়ার্ড দেখান'} aria-pressed={showPassword} onClick={()=>setShowPassword(value=>!value)}>{showPassword?'লুকান':'দেখান'}</button></div></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'অপেক্ষা করুন…':'লগইন'}</button>
           <p className="text-xs text-slate-500">এখানে কোনো ডিফল্ট পাসওয়ার্ড নেই। অনুমোদিত অ্যাকাউন্ট ব্যবহার করুন।</p>
-          <button type="button" className="w-full rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800" onClick={()=>{setRegisterMode(true);setError('');}}>নতুন অ্যাকাউন্টের আবেদন</button>
+          <button type="button" className="w-full rounded-xl border border-emerald-700 px-4 py-2.5 text-sm font-semibold text-emerald-800" onClick={()=>{setRegisterMode(true);setShowPassword(false);setError('');}}>নতুন অ্যাকাউন্টের আবেদন</button>
         </form> : <form onSubmit={register} className="space-y-4">
           <h2 className="text-lg font-bold">একাডেমি অ্যাকাউন্টের আবেদন</h2>
           <p className="text-xs text-slate-500">Principal-এর আবেদন Vartex Admin অনুমোদন করবেন। Ustad ও Student-এর আবেদন Principal অনুমোদন করবেন।</p>
@@ -627,9 +628,9 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
           <label className="block text-sm">ইমেইল (ঐচ্ছিক)<input className={inputClass+' mt-1'} type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
           <label className="block text-sm">মোবাইল নম্বর (ইমেইল না দিলে আবশ্যক)<input className={inputClass+' mt-1'} type="tel" autoComplete="tel" value={registerPhone} onChange={e=>setRegisterPhone(e.target.value)}/></label>
           <p className="text-xs text-slate-500">ইমেইল অথবা মোবাইল নম্বর—অন্তত একটি দিতে হবে।</p>
-          <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)<input className={inputClass+' mt-1'} type="password" autoComplete="new-password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+          <label className="block text-sm">নিজস্ব পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)<div className="mt-1 flex gap-2"><input className={inputClass+' min-w-0 flex-1'} type={showPassword?'text':'password'} autoComplete="new-password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)}/><button type="button" className="rounded-lg border px-3 text-xs font-semibold" aria-label={showPassword?'পাসওয়ার্ড লুকান':'পাসওয়ার্ড দেখান'} aria-pressed={showPassword} onClick={()=>setShowPassword(value=>!value)}>{showPassword?'লুকান':'দেখান'}</button></div></label>
           <button className={buttonClass+' w-full'} disabled={busy}>{busy?'জমা হচ্ছে…':'আবেদন জমা দিন'}</button>
-          <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setError('');}}>লগইনে ফিরে যান</button>
+          <button type="button" className="w-full rounded-xl border px-4 py-2.5 text-sm" onClick={()=>{setRegisterMode(false);setShowPassword(false);setError('');}}>লগইনে ফিরে যান</button>
         </form>}
         </div>
       </div> : user.must_change_password ? <ForcedPasswordChange
