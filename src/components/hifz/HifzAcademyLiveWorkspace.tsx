@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HifzPrincipalView } from './HifzPrincipalView';
 import { HifzStudentView } from './HifzStudentView';
 import { HifzUstadView } from './HifzUstadView';
 import {
   formatSurahRangeBn,
+  loadFullQuranMap,
+  QuranVerseEntry,
   getJuzLabelBn,
   HifzHidePercent,
   HifzLessonType,
@@ -19,7 +21,7 @@ import {
 } from '../../data/hifzDemoData';
 
 type AcademyRole = 'principal' | 'ustad' | 'student' | 'vartex_admin';
-type AcademyUser = { id: number; role: AcademyRole; display_name: string; academy_id: number };
+type AcademyUser = { id: number; role: AcademyRole; display_name: string; academy_id: number; academy_name?: string; academy_code?: string };
 type RosterItem = {
   id?: number; user_id?: number; display_name: string; email?: string | null; phone?: string | null;
   roll?: string | null; level?: string | null; status?: string; account_status?: string;
@@ -35,7 +37,7 @@ type Recitation = {
   id: number; audio_id?: string | null; lesson_id: number; student_user_id: number;
   student_name: string; student_roll?: string | null; lesson_type: string; surah_id: number;
   from_ayah: number; to_ayah: number; status: string; score?: number | null;
-  review_note?: string | null; submitted_at: string;
+  review_note?: string | null; submitted_at: string; listened_at?: string | null;
   peek_count?: number; hidden_mushaf_used?: number; hide_percent_used?: number;
   duration_sec?: number; file_size_kb?: number; audio_source_type?: 'recorded' | 'sample';
   marks?: Array<{ category: string; ayah_number?: number; word_position?: number; note: string }>;
@@ -79,12 +81,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   user, students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
   csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
-  const academyCode = new URLSearchParams(window.location.search).get('academy') || '';
+  const refreshRef = useRef(refresh);
+  useEffect(() => { refreshRef.current = refresh; }, [refresh]);
+  const academyCode = user.academy_code || new URLSearchParams(window.location.search).get('academy') || '';
+  const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState(String(user.id));
   const [activeUstadId, setActiveUstadId] = useState(user.role === 'ustad' ? String(user.id) : 'all');
   const [selectedSubmissionId, setSelectedSubmissionId] = useState('');
   const [localStorageConfig, setLocalStorageConfig] = useState<HifzStorageConfig>({
-    academyNameBn: 'তাদাব্বুরুল কুরআন একাডেমি',
+    academyNameBn: user.academy_name || 'তাদাব্বুরুল কুরআন একাডেমি',
     academyCode,
     storageMode: driveStatus?.connected ? 'gdrive' : 'server',
     retentionHours: 48,
@@ -94,6 +99,12 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     liveAudioEngine: 'jitsi-vps',
     customVpsJitsiDomain: '',
   });
+  useEffect(() => {
+    let active = true;
+    loadFullQuranMap().then(map => { if (active) setFullQuranMap(map); });
+    return () => { active = false; };
+  }, []);
+
   const ustadDirectory = useMemo<HifzUstad[]>(() => ustads.map((item, index) => ({
     id: String(item.user_id ?? item.id ?? ''),
     nameBn: item.display_name,
@@ -164,6 +175,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       toAyah: Number(item.to_ayah),
       lessonType: lessonTypeFromApi(item.lesson_type),
       submittedAtLabel: dateLabel(submitted),
+      listenedAt: item.listened_at || null,
       createdAtMs: Date.parse(submitted) || 0,
       durationSec: Number(item.duration_sec || 0),
       fileSizeKb: Number(item.file_size_kb || 0),
@@ -192,6 +204,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   })), [notifications, user.id, user.role]);
 
   const [liveRooms, setLiveRooms] = useState<Record<string, HifzLiveRoom>>({});
+  const [liveRoomNotice, setLiveRoomNotice] = useState('');
   useEffect(() => {
     setLiveRooms(previous => {
       const next = { ...previous };
@@ -204,6 +217,59 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       return next;
     });
   }, [ustadDirectory]);
+  useEffect(() => {
+    let active = true;
+    const refreshHifzRooms = async () => {
+      try {
+        const result = await request('/hifz/live-rooms');
+        if (!active) return;
+        const items = Array.isArray(result.items) ? result.items : [];
+        setLiveRooms(previous => {
+          const next = { ...previous };
+          for (const item of items) {
+            const ustadId = String(item.ustad_user_id);
+            const isLive = Boolean(item.is_live);
+            next[ustadId] = {
+              ...(previous[ustadId] || { ustadId, activeReciterStudentId: null, micStates: {} }),
+              ustadId,
+              isLive,
+              startedAtLabel: isLive && item.started_at ? `লাইভ শুরু · ${dateLabel(item.started_at)}` : 'সেশন এখন বন্ধ',
+            };
+          }
+          if (user.role === 'principal') {
+            for (const ustad of ustadDirectory) {
+              if (!items.some((item: any) => String(item.ustad_user_id) === ustad.id)) {
+                next[ustad.id] = {
+                  ...(previous[ustad.id] || { ustadId: ustad.id, activeReciterStudentId: null, micStates: {} }),
+                  ustadId: ustad.id, isLive: false, startedAtLabel: 'সেশন এখন বন্ধ',
+                };
+              }
+            }
+          }
+          return next;
+        });
+      } catch {
+        // Keep the last successful room status if the network is temporarily unavailable.
+      }
+    };
+    void refreshHifzRooms();
+    const timer = window.setInterval(() => { void refreshHifzRooms(); }, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user.id, user.role]);
+
+  useEffect(() => {
+    if (user.role !== 'ustad' || !liveRooms[String(user.id)]?.isLive) return;
+    const heartbeat = async () => {
+      try {
+        await request(`/hifz/live-rooms/${user.id}/heartbeat`, 'POST', {}, csrf);
+      } catch {
+        // A later heartbeat can recover a temporary network interruption.
+      }
+    };
+    void heartbeat();
+    const timer = window.setInterval(() => { void heartbeat(); }, 30000);
+    return () => window.clearInterval(timer);
+  }, [user.id, user.role, liveRooms[String(user.id)]?.isLive, csrf]);
 
   useEffect(() => {
     if (user.role === 'student') setSelectedStudentId(String(user.id));
@@ -219,13 +285,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   useEffect(() => {
     setLocalStorageConfig(previous => ({
       ...previous,
+      academyNameBn: user.academy_name || previous.academyNameBn,
+      academyCode: user.academy_code || previous.academyCode,
       storageMode: driveStatus?.connected ? 'gdrive' : 'server',
       gdriveConnected: Boolean(driveStatus?.connected),
       gdriveEmail: driveStatus?.connectedEmail || '',
       retentionHours: storageSummary?.retention_hours === 24 || storageSummary?.retention_hours === 72
         ? storageSummary.retention_hours : 48,
     }));
-  }, [driveStatus, storageSummary]);
+  }, [driveStatus, storageSummary, user.academy_name, user.academy_code]);
 
   const submitRecitation = async (payload: {
     studentId: string; surahId: number; fromAyah: number; toAyah: number; lessonType: HifzLessonType;
@@ -247,8 +315,9 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     let audioId = '';
     if (payload.audioBlob && payload.audioSourceType === 'recorded') {
       const form = new FormData();
-      const extension = payload.audioBlob.type.includes('ogg') ? 'ogg' :
-        payload.audioBlob.type.includes('mp4') ? 'm4a' : 'webm';
+      const recordedMime = payload.audioBlob.type.toLowerCase();
+      const extension = recordedMime.includes('ogg') ? 'ogg' :
+        recordedMime.includes('mp4') ? 'm4a' : 'webm';
       form.append('audio', payload.audioBlob, 'hifz-recitation.' + extension);
       const response = await fetch(apiUrl('/audio'), {
         method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf }, body: form,
@@ -264,6 +333,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       fileSizeKb: payload.fileSizeKb, audioSourceType: payload.audioSourceType,
     }, csrf);
     await refresh();
+  };
+
+  const markRecitationListened = async (submissionId: string) => {
+    try {
+      await request(`/hifz/recitations/${submissionId}/listened`, 'POST', {}, csrf);
+      await refresh();
+    } catch (error) {
+      console.error('Could not save completed listening status', error);
+    }
   };
 
   const saveReview = async (submissionId: string, review: {
@@ -302,6 +380,16 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const updateStudentLesson = async (studentId: string, patch: Partial<HifzStudent>) => {
     const studentUserId = Number(studentId);
+    const currentStudent = hifzStudents.find(student => student.id === String(studentId));
+    if (user.role === 'ustad' && currentStudent && (
+      (patch.nameBn !== undefined && patch.nameBn !== currentStudent.nameBn) ||
+      (patch.roll !== undefined && patch.roll !== currentStudent.roll) ||
+      (patch.paraBn !== undefined && patch.paraBn !== currentStudent.paraBn) ||
+      (patch.guardianPhone !== undefined && patch.guardianPhone !== currentStudent.guardianPhone) ||
+      (patch.ustadId !== undefined && patch.ustadId !== currentStudent.ustadId)
+    )) {
+      throw new Error('নাম, রোল, অভিভাবকের যোগাযোগ ও Ustad assignment Principal-এর অনুমোদিত কাজ।');
+    }
     if (patch.ustadId && user.role === 'ustad' && patch.ustadId !== String(user.id)) {
       throw new Error('ওস্তাদ অন্য ওস্তাদের শিক্ষার্থী পুনর্বণ্টন করতে পারবেন না।');
     }
@@ -356,11 +444,30 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     await refresh();
   };
 
-  const toggleRoomLive = (ustadId: string, isLive: boolean) => {
-    setLiveRooms(previous => ({
-      ...previous,
-      [ustadId]: { ...(previous[ustadId] || { ustadId, startedAtLabel: 'সেশন এখন বন্ধ', activeReciterStudentId: null, micStates: {} }), isLive },
-    }));
+  const updateHifzRoomPresence = useCallback(async (ustadId: string, action: 'join' | 'heartbeat' | 'leave') => {
+    await request(`/hifz/live-rooms/${ustadId}/presence/${action}`, 'POST', {}, csrf);
+    if (action !== 'heartbeat') await refreshRef.current();
+  }, [request, csrf]);
+
+  const toggleRoomLive = async (ustadId: string, isLive: boolean) => {
+    if (user.role !== 'ustad' || Number(ustadId) !== Number(user.id)) {
+      setLiveRoomNotice('শুধু দায়িত্বপ্রাপ্ত Ustad নিজের Hifz live room চালু বা বন্ধ করতে পারবেন।');
+      return;
+    }
+    try {
+      await request(`/hifz/live-rooms/${ustadId}`, 'POST', { isLive }, csrf);
+      setLiveRooms(previous => ({
+        ...previous,
+        [ustadId]: {
+          ...(previous[ustadId] || { ustadId, activeReciterStudentId: null, micStates: {} }),
+          ustadId, isLive,
+          startedAtLabel: isLive ? 'লাইভ ক্লাস' : 'সেশন এখন বন্ধ',
+        },
+      }));
+      setLiveRoomNotice('');
+    } catch (error) {
+      setLiveRoomNotice(error instanceof Error ? error.message : 'লাইভ রুমের অবস্থা সংরক্ষণ হয়নি।');
+    }
   };
   const muteAllStudents = (ustadId: string) => {
     setLiveRooms(previous => ({
@@ -378,6 +485,23 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         activeReciterStudentId: makeActiveReciter ? studentId : previous[ustadId]?.activeReciterStudentId ?? null,
       },
     }));
+  };
+
+  const openSubmissionInUstad = async (submissionId: string) => {
+    const submission = hifzSubmissions.find(item => item.id === submissionId);
+    if (!submission) throw new Error('জমাটি আর পাওয়া যাচ্ছে না; তালিকা Refresh করুন।');
+    const student = hifzStudents.find(item => item.id === submission.studentId);
+    if (!student?.ustadId) throw new Error('এই শিক্ষার্থীর সক্রিয় Primary Ustad নির্ধারিত নেই।');
+    const ustad = ustadDirectory.find(item => item.id === student.ustadId);
+    if (!ustad) throw new Error('দায়িত্বপ্রাপ্ত Ustad-এর account পাওয়া যায়নি।');
+    await sendNotification({
+      targetType: 'ustad',
+      targetId: ustad.id,
+      senderRole: 'principal',
+      senderNameBn: 'প্রিন্সিপাল',
+      messageBn: `প্রিন্সিপাল এই জমাটি পর্যালোচনার অনুরোধ পাঠিয়েছেন: ${student.nameBn} — ${formatSurahRangeBn(submission.surahId, submission.fromAyah, submission.toAyah)}। জমার ID: ${submission.id}`,
+      cascadeScope: 'ustad-only',
+    });
   };
 
   const completeLivePass = async (payload: {
@@ -399,6 +523,12 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   );
 
   const storageConfig = localStorageConfig;
+  // Never render a student's dashboard until the authenticated student's own
+  // tenant-scoped profile has loaded. This also prevents another roster row
+  // from being used as a fallback during the first render after login.
+  const authenticatedStudent = user.role === 'student'
+    ? hifzStudents.find(item => item.id === String(user.id))
+    : undefined;
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -408,23 +538,28 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         </div>
         <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Demo feature interface · Live tenant data</span>
       </div>
-      {user.role === 'student' && (
+      {liveRoomNotice && <div role="status" className="rounded-xl bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{liveRoomNotice}</div>}
+      {user.role === 'student' && (authenticatedStudent ? (
         <HifzStudentView
-          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
-          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
-          selectedStudentId={selectedStudentId} onSelectStudentId={setSelectedStudentId}
+          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={[authenticatedStudent]} submissions={hifzSubmissions}
+          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
+          selectedStudentId={authenticatedStudent.id} onSelectStudentId={() => {}}
           onDismissNotification={id => { void dismissNotification(id); }}
-          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState}
+          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState} onRoomPresenceChange={updateHifzRoomPresence}
         />
-      )}
+      ) : (
+        <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          আপনার Student profile লোড হচ্ছে অথবা Academy roster-এর সঙ্গে মিলছে না। অনুগ্রহ করে কিছুক্ষণ পর Refresh করুন। সমস্যা থাকলে Principal-এর সঙ্গে যোগাযোগ করুন। অন্য কোনো শিক্ষার্থীর তথ্য দেখানো হবে না।
+        </div>
+      ))}
       {user.role === 'ustad' && (
         <HifzUstadView
           ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
-          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms}
-          allowDemoFallback={false} canAddStudent={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
+          notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
+          allowDemoFallback={false} canAddStudent={false} canEditStudentProfile={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
-          onSaveReview={saveReview} onUpdateStudent={updateStudentLesson}
-          onAddStudent={() => ''} onSendNotification={payload => { void sendNotification(payload); }}
+          onSaveReview={saveReview} onMarkListened={markRecitationListened} onUpdateStudent={updateStudentLesson}
+          onAddStudent={() => ''} onSendNotification={sendNotification}
           onDismissNotification={id => { void dismissNotification(id); }}
           onToggleRoomLive={toggleRoomLive} onMuteAllStudents={muteAllStudents}
           onSetStudentMicState={setStudentMicState} onCompleteLivePass={completeLivePass}
@@ -432,11 +567,11 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       )}
       {user.role === 'principal' && (
         <HifzPrincipalView
-          ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={false} students={hifzStudents} submissions={hifzSubmissions}
-          storageConfig={storageConfig} liveRooms={liveRooms}
+          ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
+          storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap} storageSummary={storageSummary}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
-          onOpenSubmissionInUstad={setSelectedSubmissionId}
-          onSendNotification={payload => { void sendNotification(payload); }}
+          onOpenSubmissionInUstad={openSubmissionInUstad} openSubmissionActionLabel="ওস্তাদকে রিভিউ অনুরোধ পাঠান"
+          onSendNotification={sendNotification}
           onSetStudentMicState={setStudentMicState}
         />
       )}

@@ -57,6 +57,7 @@ interface HifzUstadViewProps {
   ustads?: HifzUstad[];
   allowDemoFallback?: boolean;
   canAddStudent?: boolean;
+  canEditStudentProfile?: boolean;
   students: HifzStudent[];
   submissions: HifzSubmission[];
   notifications: HifzNotification[];
@@ -67,6 +68,7 @@ interface HifzUstadViewProps {
   onChangeActiveUstadId: (id: string) => void;
   selectedSubmissionId: string;
   onSelectSubmissionId: (id: string) => void;
+  onMarkListened?: (subId: string) => void | Promise<void>;
   onSaveReview: (
     subId: string,
     review: {
@@ -87,7 +89,7 @@ interface HifzUstadViewProps {
     senderNameBn: string;
     messageBn: string;
     cascadeScope?: 'cascade' | 'ustad-only';
-  }) => void;
+  }) => void | Promise<void>;
   onDismissNotification: (id: string) => void;
   onToggleRoomLive: (ustadId: string, isLive: boolean) => void;
   onMuteAllStudents: (ustadId: string) => void;
@@ -109,6 +111,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   ustads,
   allowDemoFallback = true,
   canAddStudent = true,
+  canEditStudentProfile = true,
   students,
   submissions,
   notifications,
@@ -120,6 +123,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   selectedSubmissionId,
   onSelectSubmissionId,
   onSaveReview,
+  onMarkListened,
   onUpdateStudent,
   onAddStudent,
   onSendNotification,
@@ -156,6 +160,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editPhone, setEditPhone] = useState('+88017');
   const [assignSavedMsg, setAssignSavedMsg] = useState<string | null>(null);
   const [remindedStudents, setRemindedStudents] = useState<Record<string, boolean>>({});
+  const [reminderErrors, setReminderErrors] = useState<Record<string, string>>({});
 
   const editingStudent = useMemo(() => {
     const pool =
@@ -277,6 +282,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const listenedSubmissionIdRef = useRef('');
 
   useEffect(() => {
     if (!activeSub) return;
@@ -355,7 +361,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const pendingCount = useMemo(
     () =>
       submissions.filter((sub) => {
-        if (sub.status !== 'pending') return false;
+        if (sub.status !== 'pending' || sub.listenedAt) return false;
         if (activeUstadId === 'all') return true;
         return students.find((s) => s.id === sub.studentId)?.ustadId === activeUstadId;
       }).length,
@@ -701,6 +707,11 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </p>
                 </div>
               </div>
+              {!canEditStudentProfile && !isAddingStudent && (
+                <p className="rounded-lg bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                  নাম, রোল, অভিভাবকের যোগাযোগ ও Ustad assignment Principal-এর মাধ্যমে পরিবর্তন করতে হবে। এখানে শুধু পাঠ/সবকের সীমা পরিবর্তন করা যাবে।
+                </p>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -711,6 +722,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     type="text"
                     required
                     value={editName}
+                    disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditName(e.target.value)}
                     placeholder="ছাত্রের পূর্ণ নাম"
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
@@ -725,6 +737,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                       type="number"
                       min={1}
                       value={editRoll}
+                      disabled={!canEditStudentProfile && !isAddingStudent}
                       onChange={(e) => setEditRoll(Math.max(1, Number(e.target.value) || 1))}
                       className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white tabular-nums"
                     />
@@ -736,6 +749,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     <input
                       type="text"
                       value={editPara}
+                      disabled={!canEditStudentProfile && !isAddingStudent}
                       onChange={(e) => setEditPara(e.target.value)}
                       className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                     />
@@ -748,6 +762,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </label>
                   <select
                     value={editUstadId}
+                    disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditUstadId(e.target.value)}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                   >
@@ -766,6 +781,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   <input
                     type="text"
                     value={editPhone}
+                    disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditPhone(e.target.value)}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white tabular-nums"
                   />
@@ -983,19 +999,27 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => {
-                              onSendNotification({
-                                targetType: 'student',
-                                targetId: stu.id,
-                                senderRole: 'ustad',
-                                senderNameBn: currentUstadName,
-                                messageBn: `আজকের নির্ধারিত সবক (${formatSurahRangeBn(
-                                  stu.assignedSurahId,
-                                  stu.assignedFromAyah,
-                                  stu.assignedToAyah
-                                )}) এখনো জমা হয়নি। দ্রুত রেকর্ড করে পাঠিয়ে দিন।`,
-                              });
-                              setRemindedStudents((prev) => ({ ...prev, [stu.id]: true }));
+                            onClick={async () => {
+                              try {
+                                await onSendNotification({
+                                  targetType: 'student',
+                                  targetId: stu.id,
+                                  senderRole: 'ustad',
+                                  senderNameBn: currentUstadName,
+                                  messageBn: `আজকের নির্ধারিত সবক (${formatSurahRangeBn(
+                                    stu.assignedSurahId,
+                                    stu.assignedFromAyah,
+                                    stu.assignedToAyah
+                                  )}) এখনো জমা হয়নি। দ্রুত রেকর্ড করে পাঠিয়ে দিন।`,
+                                });
+                                setRemindedStudents((prev) => ({ ...prev, [stu.id]: true }));
+                                setReminderErrors((prev) => ({ ...prev, [stu.id]: '' }));
+                              } catch (error) {
+                                setReminderErrors((prev) => ({
+                                  ...prev,
+                                  [stu.id]: error instanceof Error ? error.message : 'তাগাদা পাঠানো যায়নি',
+                                }));
+                              }
                             }}
                             className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                           >
@@ -1004,6 +1028,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                               {reminded ? 'তাগাদা পাঠানো হয়েছে ✓' : 'অ্যাপে তাগাদা পাঠান'}
                             </span>
                           </button>
+                          {reminderErrors[stu.id] && <p className="w-full text-xs text-red-600">{reminderErrors[stu.id]}</p>}
                           <a
                             href={`https://wa.me/${stu.guardianPhone.replace(/[^0-9]/g, '')}`}
                             target="_blank"
@@ -1047,12 +1072,15 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                               : sub.studentId}
                           </span>
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap shrink-0">
-                            {sub.status === 'pending' ? (
+                            {sub.status === 'pending' && sub.listenedAt ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 text-sky-600" />
+                                <span className="text-sky-700 dark:text-sky-300">শোনা হয়েছে · মূল্যায়ন বাকি</span>
+                              </>
+                            ) : sub.status === 'pending' ? (
                               <>
                                 <Clock className="w-3.5 h-3.5 text-amber-600" />
-                                <span className="text-amber-700 dark:text-amber-300">
-                                  শোনার বাকি
-                                </span>
+                                <span className="text-amber-700 dark:text-amber-300">শোনার বাকি</span>
                               </>
                             ) : sub.status === 'retry' ? (
                               <>
@@ -1189,7 +1217,20 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   <audio
                     ref={audioRef}
                     src={activeSub.audioUrl}
-                    onEnded={() => setIsPlaying(false)}
+                    onEnded={() => {
+                      setIsPlaying(false);
+                      const audio = audioRef.current;
+                      if (!audio || !activeSub?.audioUrl || !onMarkListened || activeSub.listenedAt || listenedSubmissionIdRef.current === activeSub.id) return;
+                      let playedSeconds = 0;
+                      for (let index = 0; index < audio.played.length; index += 1) {
+                        playedSeconds += audio.played.end(index) - audio.played.start(index);
+                      }
+                      // Do not count a user dragging the playhead straight to the end as listening.
+                      if (audio.duration > 0 && playedSeconds / audio.duration >= 0.9) {
+                        listenedSubmissionIdRef.current = activeSub.id;
+                        void onMarkListened(activeSub.id);
+                      }
+                    }}
                     onPause={() => setIsPlaying(false)}
                     onPlay={() => setIsPlaying(true)}
                   />

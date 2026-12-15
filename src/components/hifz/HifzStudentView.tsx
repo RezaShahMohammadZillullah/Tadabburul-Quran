@@ -81,6 +81,7 @@ interface HifzStudentViewProps {
     state: MicStateKind,
     makeActiveReciter?: boolean
   ) => void;
+  onRoomPresenceChange?: (ustadId: string, action: 'join' | 'heartbeat' | 'leave') => Promise<void>;
 }
 
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
@@ -99,6 +100,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   onDismissNotification,
   onSubmitRecitation,
   onSetStudentMicState,
+  onRoomPresenceChange,
 }) => {
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
@@ -122,11 +124,34 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
   const currentRoom: HifzLiveRoom = liveRooms[currentUstad.id] ?? {
     ustadId: currentUstad.id,
-    isLive: true,
-    startedAtLabel: 'সকাল ০৬:০৫ থেকে চলছে',
-    activeReciterStudentId: batchStudents[0]?.id ?? null,
+    isLive: allowDemoFallback,
+    startedAtLabel: allowDemoFallback ? 'সকাল ০৬:০৫ থেকে চলছে' : 'সেশন এখন বন্ধ',
+    activeReciterStudentId: allowDemoFallback ? batchStudents[0]?.id ?? null : null,
     micStates: {},
   };
+
+  const [presenceNotice, setPresenceNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showLiveRoom || !currentRoom.isLive || !onRoomPresenceChange) return;
+    let active = true;
+    const sendPresence = async (action: 'join' | 'heartbeat' | 'leave') => {
+      try {
+        await onRoomPresenceChange(currentUstad.id, action);
+        if (active && action !== 'leave') setPresenceNotice(null);
+      } catch (error) {
+        if (active && action !== 'leave') {
+          setPresenceNotice(error instanceof Error ? error.message : 'রুমে উপস্থিতি সংরক্ষণ করা যায়নি।');
+        }
+      }
+    };
+    void sendPresence('join');
+    const timer = window.setInterval(() => { void sendPresence('heartbeat'); }, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      void onRoomPresenceChange(currentUstad.id, 'leave').catch(() => {});
+    };
+  }, [showLiveRoom, currentRoom.isLive, currentUstad.id, onRoomPresenceChange]);
 
   const [surahId, setSurahId] = useState<number>(currentStudent.assignedSurahId);
   const [fromAyah, setFromAyah] = useState<number>(currentStudent.assignedFromAyah);
@@ -1294,6 +1319,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         </aside>
       </div>
 
+      {presenceNotice && <div role="status" className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">{presenceNotice}</div>}
       {showLiveRoom && (
         <VartexAudioRoomModal
           role="student"

@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Copy,
-  ExternalLink,
   Eye,
   EyeOff,
   Hand,
@@ -10,7 +8,6 @@ import {
   Mic,
   MicOff,
   Pause,
-  PhoneCall,
   PhoneOff,
   Play,
   Radio,
@@ -21,7 +18,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  buildLiveAudioRoomUrl,
   DEMO_USTADS,
   formatSurahRangeBn,
   getDemoSurah,
@@ -80,7 +76,6 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   room,
   batchStudents,
   currentStudent,
-  storageConfig,
   fullQuranMap,
   onClose,
   onSwitchBatchForPrincipal,
@@ -91,20 +86,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   onSendNotification,
 }) => {
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [ustadMicOn, setUstadMicOn] = useState(true);
   const [micTestActive, setMicTestActive] = useState(false);
   const [micLevel, setMicLevel] = useState(18);
   const [micInfo, setMicInfo] = useState<string | null>(null);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [showVpsFrame, setShowVpsFrame] = useState(false);
-
-  const vpsDomain = storageConfig?.customVpsJitsiDomain?.trim() || '';
-  const roomUrl = buildLiveAudioRoomUrl(
-    storageConfig?.academyCode || 'DARUL-2026',
-    ustad.id,
-    vpsDomain
-  );
-
   const [hiddenExamMode, setHiddenExamMode] = useState(true);
   const [peekTimer, setPeekTimer] = useState(0);
 
@@ -332,7 +316,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
 
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-xs text-emerald-300 font-medium tabular-nums hidden sm:inline">
-              {room.isLive ? `লাইভ ${formattedTimer} · ~১৬ kbps Opus` : 'সেশন এখন বন্ধ'}
+              {room.isLive ? `ক্লাস চলছে ${formattedTimer}` : 'সেশন এখন বন্ধ'}
             </span>
             <button
               type="button"
@@ -357,12 +341,12 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>
                   {room.isLive
-                    ? 'নীরব পর্যবেক্ষণ মোড · কোনো অনুমতি বা নক ছাড়াই যুক্ত হয়েছেন · ওস্তাদ বা ছাত্র আপনার উপস্থিতি দেখতে পাবেন না'
+                    ? 'নীরব পর্যবেক্ষণ মোড · প্রিন্সিপাল মাইক বন্ধ রেখে একই Hifz রুমে যোগ দেবেন; ওস্তাদ ও ছাত্ররা উপস্থিতি দেখতে পাবেন'
                     : `এই ব্যাচের সেশন এখন বন্ধ (${ustad.batchScheduleBn}) · কেবল এনলিস্টেড ছাত্র তালিকা দেখা যাচ্ছে`}
                 </span>
               </div>
               <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-medium">
-                {room.isLive ? 'মাইক স্থায়ীভাবে মিউট (শুধু শোনা যাচ্ছে)' : 'অফলাইন / প্রাক-সেশন তালিকা'}
+                {room.isLive ? 'মাইক শুরুতে মিউট থাকবে' : 'অফলাইন / প্রাক-সেশন তালিকা'}
               </span>
             </div>
 
@@ -427,15 +411,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     }`}
                   >
                     {room.isLive ? (
-                      ustadMicOn ? (
-                        <>
-                          <Mic className="w-3.5 h-3.5" /> কথা বলছেন
-                        </>
-                      ) : (
-                        <>
-                          <MicOff className="w-3.5 h-3.5" /> নীরব
-                        </>
-                      )
+                      <>
+                        <MicOff className="w-3.5 h-3.5" /> নিজস্ব অডিও সার্ভার সংযুক্ত নয়
+                      </>
                     ) : (
                       <>
                         <MicOff className="w-3.5 h-3.5" /> সেশন এখন বন্ধ
@@ -449,28 +427,20 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setUstadMicOn((prev) => !prev)}
-                    className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                      ustadMicOn
-                        ? 'bg-emerald-700 text-white'
-                        : 'border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-slate-700 dark:text-slate-200'
-                    }`}
+                    disabled
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-slate-700 dark:text-slate-200 cursor-not-allowed"
                   >
-                    {ustadMicOn ? (
-                      <Mic className="w-3.5 h-3.5" />
-                    ) : (
-                      <MicOff className="w-3.5 h-3.5" />
-                    )}
-                    <span>{ustadMicOn ? 'নিজের মাইক চালু' : 'নিজের মাইক মিউট'}</span>
+                    <MicOff className="w-3.5 h-3.5" />
+                    <span>সার্ভার যুক্ত হলে মাইক চালু হবে</span>
                   </button>
                   {onMuteAllStudents && (
                     <button
                       type="button"
-                      onClick={() => onMuteAllStudents(ustad.id)}
+                      disabled
                       className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <VolumeX className="w-3.5 h-3.5" />
-                      <span>সব ছাত্র মিউট করুন</span>
+                      <span>সার্ভার যুক্ত হলে ছাত্রদের মাইক নিয়ন্ত্রণ</span>
                     </button>
                   )}
                 </div>
@@ -481,7 +451,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
               <div className="p-3.5 rounded-xl border border-slate-200 dark:border-emerald-950 bg-white dark:bg-[#0C1B16] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    ব্রাউজার মাইক্রোফোন অডিও সিগন্যাল (পর্দা ও অডিও-অনলি)
+                    শুধু এই ডিভাইসের মাইক্রোফোন পরীক্ষা (অন্যদের কাছে অডিও যায় না)
                   </span>
                   <button
                     type="button"
@@ -497,7 +467,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     ) : (
                       <MicOff className="w-3 h-3" />
                     )}
-                    <span>{micTestActive ? 'মাইক সচল ✓' : 'মাইক টেস্ট চালু'}</span>
+                    <span>{micTestActive ? 'লোকাল মাইক পরীক্ষা চলছে' : 'লোকাল মাইক পরীক্ষা'}</span>
                   </button>
                 </div>
                 <div className="h-2 w-full bg-slate-100 dark:bg-emerald-950 rounded-full overflow-hidden">
@@ -518,14 +488,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
               <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    onSetStudentMicState(
-                      ustad.id,
-                      currentStudent.id,
-                      studentMicState === 'hand_raised' ? 'muted' : 'hand_raised',
-                      false
-                    )
-                  }
+                  disabled
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                     studentMicState === 'hand_raised'
                       ? 'bg-amber-600 text-white'
@@ -536,19 +499,12 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   <span>
                     {studentMicState === 'hand_raised'
                       ? 'হাত তোলা হয়েছে ✓'
-                      : 'হাত তুলুন (পড়া শোনাবো)'}
+                      : 'সার্ভার যুক্ত হলে হাত তুলুন'}
                   </span>
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    onSetStudentMicState(
-                      ustad.id,
-                      currentStudent.id,
-                      studentMicState === 'speaking' ? 'muted' : 'speaking',
-                      studentMicState !== 'speaking'
-                    )
-                  }
+                  disabled
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
                     studentMicState === 'speaking'
                       ? 'bg-emerald-700 text-white'
@@ -563,7 +519,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   <span>
                     {studentMicState === 'speaking'
                       ? 'তিলাওয়াত চলছে (মিউট করুন)'
-                      : 'মাইক আনমিউট করুন'}
+                      : 'সার্ভার যুক্ত হলে মাইক চালু হবে'}
                   </span>
                 </button>
               </div>
@@ -625,21 +581,15 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                         {role === 'ustad' && room.isLive && (
                           <button
                             type="button"
-                            onClick={() =>
-                              onSetStudentMicState(
-                                ustad.id,
-                                stu.id,
-                                stMic === 'speaking' ? 'muted' : 'speaking',
-                                stMic !== 'speaking'
-                              )
-                            }
+                            disabled
                             className={`px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
                               stMic === 'speaking'
                                 ? 'bg-slate-200 dark:bg-emerald-900 text-slate-800 dark:text-white'
                                 : 'bg-emerald-700 text-white'
                             }`}
+                            title="এটি অ্যাপের তালিকায় পড়ার পালা চিহ্নিত করে; Jitsi-তে শিক্ষার্থীকে নিজের মাইক চালু করতে হবে।"
                           >
-                            {stMic === 'speaking' ? 'মিউট' : 'শুনুন'}
+                            নিজস্ব অডিও সার্ভার অপেক্ষমাণ
                           </button>
                         )}
                       </div>
@@ -650,7 +600,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
             </div>
           </aside>
 
-          {/* Right Section: Live Lesson + Instant Grading + Principal Note + Jitsi/VPS/Meet */}
+          {/* Right Section: Academy lesson and controls; Jitsi remains separate */}
           <section className="lg:col-span-7 space-y-4">
             {room.isLive ? (
               <div className="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50/60 dark:bg-[#08130F] space-y-3">
@@ -883,80 +833,11 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
             )}
 
             {room.isLive && (
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-emerald-950 bg-slate-50 dark:bg-[#08130F] space-y-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-bold text-slate-900 dark:text-white">
-                      বাস্তবে ২ ডিভাইসে অডিও কথা বলুন (Jitsi / Google Meet / WhatsApp)
-                    </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {vpsDomain
-                        ? `নিজস্ব Linux VPS সংযুক্ত: ${vpsDomain} (সীমাহীন ফ্রি অডিও)`
-                        : 'আপাতত ফ্রি Jitsi অডিও রুম (লগইন ছাড়াই) বা Google Meet দিয়ে ২ ডিভাইসে লাইভ পড়া শুনুন; পরে Linux VPS যোগ করলে সরাসরি অ্যাপের ভেতরই চলবে'}
-                    </p>
-                  </div>
-                  {vpsDomain && (
-                    <button
-                      type="button"
-                      onClick={() => setShowVpsFrame((prev) => !prev)}
-                      className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      {showVpsFrame ? 'VPS অডিও ফ্রেম বন্ধ' : 'অ্যাপেই VPS অডিও চালু করুন'}
-                    </button>
-                  )}
-                </div>
-
-                {showVpsFrame && vpsDomain && (
-                  <div className="rounded-xl overflow-hidden border border-emerald-300 dark:border-emerald-800 bg-black">
-                    <iframe
-                      src={roomUrl}
-                      title={`Vartex VPS Audio Room — ${ustad.batchNameBn}`}
-                      allow="microphone; autoplay; speaker-selection"
-                      className="w-full h-[280px] border-0"
-                    />
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={roomUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    <span>Jitsi অডিও রুমে কথা বলুন (ফ্রি · লগইন ছাড়া)</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCopiedLink(true);
-                      navigator.clipboard?.writeText(roomUrl).catch(() => {});
-                    }}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span>{copiedLink ? 'রুম লিংক কপি হয়েছে ✓' : 'রুম লিংক কপি'}</span>
-                  </button>
-                  <a
-                    href="https://meet.google.com/new"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span>Google Meet রুম</span>
-                  </a>
-                  <a
-                    href={ustad.whatsappGroupUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900 bg-white dark:bg-[#0C1B16] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                    <span>WhatsApp গ্রুপ কল</span>
-                  </a>
-                </div>
+              <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/25 space-y-2 text-xs">
+                <div className="font-bold text-amber-950 dark:text-amber-100">নিজস্ব Live Audio Server</div>
+                <p className="text-amber-900 dark:text-amber-200 leading-relaxed">
+                  Academy-র নিজস্ব অডিও সংযোগ সার্ভার এখনো সংযুক্ত/কনফিগার করা হয়নি। এই রুমের ক্লাস তালিকা ও পাঠ-নিয়ন্ত্রণ দেখা যাবে, কিন্তু এই মুহূর্তে মাইক্রোফোনের শব্দ অন্য অংশগ্রহণকারীর কাছে পৌঁছাবে না। ভবিষ্যতে আমাদের নিজস্ব WebRTC Audio Server/Connecting Software যুক্ত করার জন্য অডিও ইঞ্জিন আলাদা রাখা হবে। Jitsi Room আলাদা জায়গায় থাকবে।
+                </p>
               </div>
             )}
           </section>

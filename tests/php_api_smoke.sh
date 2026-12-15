@@ -31,6 +31,8 @@ fail() {
   exit 1
 }
 
+php "$ROOT/tests/php_user_contact_migration_smoke.php" "$ROOT" || fail "Legacy shared-Student-contact migration smoke test"
+
 for _ in $(seq 1 40); do
   if curl -fsS "$BASE/api/health" >/dev/null 2>&1; then break; fi
   sleep 0.25
@@ -53,6 +55,17 @@ api_request() {
   else
     LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X "$method" "$BASE$path")"
   fi
+  LAST_BODY="$(cat "$output")"
+}
+
+api_request_file() {
+  local cookie="$1" path="$2" csrf="$3" file="$4" roster_role="$5" academy_code="$6"
+  touch "$cookie"
+  local output="$TMP/upload-response.json"
+  LAST_STATUS="$(curl -sS -o "$output" -w "%{http_code}" -b "$cookie" -c "$cookie" -X POST \
+    -H "X-CSRF-Token: $csrf" \
+    -F "file=@$file" -F "rosterRole=$roster_role" -F "academyCode=$academy_code" \
+    "$BASE$path")"
   LAST_BODY="$(cat "$output")"
 }
 
@@ -164,6 +177,12 @@ api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/register" "$phone_student_cs
 expect_status 202 "Phone-only Student registration"
 PHONE_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
+SHARED_PHONE_COOKIE="$TMP/shared-phone-student.cookie"
+shared_phone_csrf="$(get_csrf "$SHARED_PHONE_COOKIE")"
+api_request "$SHARED_PHONE_COOKIE" POST "/api/auth/register" "$shared_phone_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Mobile","phone":"+8801712345678","password":"Sibling2"}'
+expect_status 202 "Allow shared mobile across Student identities"
+
 NO_CONTACT_COOKIE="$TMP/no-contact.cookie"
 no_contact_csrf="$(get_csrf "$NO_CONTACT_COOKIE")"
 api_request "$NO_CONTACT_COOKIE" POST "/api/auth/register" "$no_contact_csrf" \
@@ -171,7 +190,10 @@ api_request "$NO_CONTACT_COOKIE" POST "/api/auth/register" "$no_contact_csrf" \
 expect_status 422 "Reject registration without email or mobile"
 
 # Ustad and Student registrations are pending until Principal approval.
-ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
+api_request "$USTAD_COOKIE" GET "/api/auth/me" "" ""
+expect_status 200 "Ustad refreshes authenticated CSRF context"
+ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+[[ -n "$ustad_csrf" ]] || fail "Ustad CSRF token is empty"
 api_request "$USTAD_COOKIE" POST "/api/auth/register" "$ustad_csrf" \
   '{"role":"ustad","academyCode":"MDOHS-2026","displayName":"Test Ustad","email":"ustad@mdohs.test","password":"Ustad1"}'
 expect_status 202 "Ustad registration"
@@ -182,6 +204,15 @@ api_request "$STUDENT_COOKIE" POST "/api/auth/register" "$student_csrf" \
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"Studnt1"}'
 expect_status 202 "Student registration"
 STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+
+# Two different Student IDs may share a guardian email; Student login remains ID + contact.
+SHARED_EMAIL_COOKIE="$TMP/shared-email-student.cookie"
+shared_email_csrf="$(get_csrf "$SHARED_EMAIL_COOKIE")"
+api_request "$SHARED_EMAIL_COOKIE" POST "/api/auth/register" "$shared_email_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Email","email":"student@mdohs.test","password":"Sibling1"}'
+expect_status 202 "Allow shared email across Student identities"
+SHARED_EMAIL_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+[[ -n "$SHARED_EMAIL_STUDENT_ID" && "$SHARED_EMAIL_STUDENT_ID" != "$STUDENT_ID" ]] || fail "Shared-email Student identity was not created"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
 expect_status 200 "Principal approval queue"
@@ -226,6 +257,11 @@ ASSIGNABLE_USTAD="$(printf '%s' "$LAST_BODY" | php -r '
   echo "missing";
 ' "$USTAD_ID")"
 [[ "$ASSIGNABLE_USTAD" == "yes" ]] || fail "Approved active Ustad status was not exposed for assignment"
+USTAD_DISPLAY_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if ((int)($item["user_id"] ?? 0) === (int)$argv[1]) { echo $item["ustad_id"] ?? ""; break; }
+' "$USTAD_ID")"
+[[ "$USTAD_DISPLAY_ID" == U-* ]] || fail "Generated Ustad ID was not exposed in the Ustad directory"
 
 # Principal assigns Student IDs (Roll Nos); student login requires ID + registered contact.
 api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$STUDENT_ID" "$principal_csrf" \
@@ -238,6 +274,18 @@ expect_status 200 "Principal assigns phone-only Student ID"
 api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
   '{"studentId":"M002","identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Student ID plus shared mobile login"
+phone_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Principal-approved contact changes may reuse an email already assigned to another Student.
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/contact-change-requests" "$phone_student_csrf" \
+  '{"applicantType":"student","email":"student@mdohs.test","phone":""}'
+expect_status 201 "Student requests an email shared with a sibling account"
+SHARED_EMAIL_CHANGE_ID="$(printf '%s' "$LAST_BODY" | json_value requestId)"
+api_request "$PRINCIPAL_COOKIE" POST "/api/contact-change-requests/$SHARED_EMAIL_CHANGE_ID" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves shared Student email"
+api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
+  '{"studentId":"M002","identifier":"student@mdohs.test","password":"Phone1","academyCode":"MDOHS-2026"}'
+expect_status 200 "Student ID plus shared email login"
 phone_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
@@ -253,6 +301,38 @@ api_request "$USTAD_COOKIE" POST "/api/auth/login" "$ustad_csrf" \
   '{"email":"ustad@mdohs.test","password":"Ustad1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Ustad login"
 ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# Hifz batch live-room state is tenant-scoped and controlled only by the assigned Ustad.
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":true}'
+expect_status 200 "Ustad starts own Hifz live room"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/heartbeat" "$ustad_csrf" '{}'
+expect_status 200 "Ustad sends Hifz live-room heartbeat"
+api_request "$USTAD_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Ustad reads own Hifz live-room status"
+USTAD_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
+USTAD_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$USTAD_ROOM_ID" == "$USTAD_ID" && "$USTAD_ROOM_LIVE" == "1" ]] || fail "Ustad live-room status was not persisted or was not scoped to own room"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$((USTAD_ID + 999999))" "$ustad_csrf" '{"isLive":true}'
+expect_status 403 "Ustad cannot start another Ustad live room"
+api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Principal reads Academy Hifz live-room statuses"
+PRINCIPAL_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$PRINCIPAL_ROOM_LIVE" == "1" ]] || fail "Principal did not see the active Ustad Hifz room"
+
+# A stale Ustad heartbeat must mark the batch room offline.
+php -r '
+  $db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");
+  $stmt=$db->prepare("UPDATE hifz_live_rooms SET last_heartbeat=? WHERE ustad_user_id=?");
+  $stmt->execute([gmdate("Y-m-d\\TH:i:s\\Z",time()-181),(int)$argv[1]]);
+  if ($stmt->rowCount() !== 1) { fwrite(STDERR, "Could not age the Hifz room heartbeat\\n"); exit(1); }
+' "$USTAD_ID"
+api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Principal refreshes stale Hifz live-room status"
+STALE_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
+STALE_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$STALE_ROOM_ID" == "$USTAD_ID" && "$STALE_ROOM_LIVE" != "1" ]] || fail "Stale Hifz room heartbeat was not expired"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":true}'
+expect_status 200 "Ustad restarts Hifz live room after stale heartbeat"
 api_request "$USTAD_COOKIE" GET "/api/students" "" ""
 expect_status 200 "Ustad assigned roster access"
 
@@ -260,6 +340,58 @@ api_request "$STUDENT_COOKIE" POST "/api/auth/login" "$student_csrf" \
   '{"studentId":"M001","identifier":"student@mdohs.test","password":"Studnt1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Approved Student login"
 student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+api_request "$STUDENT_COOKIE" GET "/api/hifz/live-rooms" "" ""
+expect_status 200 "Student reads only assigned Ustad Hifz room"
+STUDENT_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
+STUDENT_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+[[ "$STUDENT_ROOM_ID" == "$USTAD_ID" && "$STUDENT_ROOM_LIVE" == "1" ]] || fail "Student did not receive the assigned Ustad live-room status"
+
+# The authenticated Student session supplies identity for Hifz room presence.
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/join" "$student_csrf" '{}'
+expect_status 200 "Student joins assigned Hifz room"
+HIFZ_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+[[ -n "$HIFZ_ATTENDANCE_ID" ]] || fail "Hifz room presence record was not created"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$((USTAD_ID + 999999))/presence/join" "$student_csrf" '{}'
+expect_status 403 "Student cannot join another Ustad Hifz room"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/heartbeat" "$student_csrf" '{}'
+expect_status 200 "Student sends Hifz room presence heartbeat"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/leave" "$student_csrf" '{}'
+expect_status 200 "Student leaves Hifz room"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance" "" ""
+expect_status 200 "Principal sees Hifz presence in Attendance Register"
+HIFZ_REGISTER="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live"){echo json_encode($row);break;}')"
+HIFZ_REGISTER_ID="$(printf '%s' "$HIFZ_REGISTER" | json_value id)"
+HIFZ_REGISTER_STUDENT="$(printf '%s' "$HIFZ_REGISTER" | json_value student_user_id)"
+HIFZ_REGISTER_NAME="$(printf '%s' "$HIFZ_REGISTER" | json_value student_name)"
+HIFZ_REGISTER_LEFT="$(printf '%s' "$HIFZ_REGISTER" | json_value left_at)"
+[[ "$HIFZ_REGISTER_ID" == "$HIFZ_ATTENDANCE_ID" && "$HIFZ_REGISTER_STUDENT" == "$STUDENT_ID" && -n "$HIFZ_REGISTER_NAME" && -n "$HIFZ_REGISTER_LEFT" ]] || fail "Hifz Attendance Register did not persist authenticated identity and leave time"
+api_request "$USTAD_COOKIE" PATCH "/api/hifz/live-attendance/$HIFZ_ATTENDANCE_ID" "$ustad_csrf" '{"decision":"verify","note":"Hifz room presence checked"}'
+expect_status 200 "Assigned Ustad verifies Hifz room presence"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance" "" ""
+expect_status 200 "Principal refreshes Hifz Attendance Register"
+HIFZ_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live" && (int)($row["id"]??0)===(int)$argv[1]){echo $row["status"]??"";break;}' "$HIFZ_ATTENDANCE_ID")"
+[[ "$HIFZ_VERIFIED" == "verified" ]] || fail "Hifz room attendance verification was not persisted"
+
+# Missing Student heartbeats must close stale presence at the last confirmed time.
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID/presence/join" "$student_csrf" '{}'
+expect_status 200 "Student reconnects to Hifz room for stale-presence test"
+HIFZ_STALE_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+php -r '
+  $db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");
+  $joined=gmdate("Y-m-d\\TH:i:s\\Z",time()-300);
+  $seen=gmdate("Y-m-d\\TH:i:s\\Z",time()-120);
+  $db->prepare("UPDATE hifz_live_attendance SET joined_at=?,last_seen_at=? WHERE id=?")->execute([$joined,$seen,(int)$argv[1]]);
+' "$HIFZ_STALE_ATTENDANCE_ID"
+api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance" "" ""
+expect_status 200 "Attendance Register closes stale Hifz presence"
+HIFZ_STALE_LEFT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $row) if(($row["record_type"]??"")==="hifz_live" && (int)($row["id"]??0)===(int)$argv[1]){echo $row["left_at"]??"";break;}' "$HIFZ_STALE_ATTENDANCE_ID")"
+[[ -n "$HIFZ_STALE_LEFT" ]] || fail "Stale Hifz presence was not automatically closed"
+
+api_request "$STUDENT_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$student_csrf" '{"isLive":false}'
+expect_status 403 "Student cannot change Ustad live-room state"
+api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$USTAD_ID" "$ustad_csrf" '{"isLive":false}'
+expect_status 200 "Ustad stops own Hifz live room"
 api_request "$STUDENT_COOKIE" GET "/api/approvals" "" ""
 expect_status 403 "Student cannot access approval queue"
 api_request "$STUDENT_COOKIE" GET "/api/academy/branding" "" ""
@@ -331,6 +463,18 @@ RECITATION_TELEMETRY="$(printf '%s' "$LAST_BODY" | php -r '
   echo implode("|",[(int)($r["peek_count"]??-1),(int)($r["hidden_mushaf_used"]??-1),(int)($r["hide_percent_used"]??-1),(int)($r["duration_sec"]??-1),(int)($r["file_size_kb"]??-1),($r["audio_source_type"]??"")]);
 ')"
 [[ "$RECITATION_TELEMETRY" == "3|1|50|74|164|recorded" ]] || fail "Masking and peek telemetry was not persisted: $RECITATION_TELEMETRY"
+api_request "$STUDENT_COOKIE" POST "/api/hifz/recitations/$RECITATION_ID/listened" "$student_csrf" '{}'
+expect_status 403 "Student cannot mark Ustad listening status"
+api_request "$USTAD_COOKIE" POST "/api/hifz/recitations/$RECITATION_ID/listened" "$ustad_csrf" '{}'
+expect_status 200 "Assigned Ustad marks completed audio listening"
+LISTENED_AT="$(printf '%s' "$LAST_BODY" | json_value listenedAt)"
+[[ -n "$LISTENED_AT" ]] || fail "Ustad listened timestamp was not returned"
+api_request "$USTAD_COOKIE" POST "/api/hifz/recitations/$RECITATION_ID/listened" "$ustad_csrf" '{}'
+expect_status 200 "Repeated listening completion is idempotent"
+api_request "$USTAD_COOKIE" GET "/api/hifz/recitations" "" ""
+expect_status 200 "Ustad reads listened timestamp"
+PERSISTED_LISTENED_AT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["listened_at"] ?? "";')"
+[[ -n "$PERSISTED_LISTENED_AT" ]] || fail "Ustad listened timestamp was not persisted"
 api_request "$USTAD_COOKIE" PATCH "/api/hifz/recitations/$RECITATION_ID" "$ustad_csrf" \
   '{"status":"needs_revision","score":85,"reviewNote":"Correct the marked word","marks":[{"category":"tajwid","ayahNumber":2,"wordPosition":3,"note":"Review madd length"}]}'
 expect_status 200 "Ustad reviews recitation with word mark"
@@ -374,6 +518,31 @@ expect_status 200 "Prayer-based live sessions generated"
 LIVE_FAJR_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $s) if(($s["session_type"]??"")==="fajr") {echo $s["id"];break;}')"
 [[ -n "$LIVE_FAJR_ID" ]] || fail "Fajr live session was not generated"
 
+# Principal and Ustad can start additional live classes immediately, independent of Fajr/Maghrib.
+api_request "$PRINCIPAL_COOKIE" POST "/api/live/sessions/start" "$principal_csrf" \
+  "{\"title\":\"Principal Extra Class\",\"durationMinutes\":45,\"ustadUserId\":$USTAD_ID}"
+expect_status 201 "Principal starts an on-demand live class outside preset times"
+PRINCIPAL_ADHOC_ID="$(printf '%s' "$LAST_BODY" | json_value session.id)"
+[[ -n "$PRINCIPAL_ADHOC_ID" ]] || fail "Principal on-demand live class ID missing"
+PRINCIPAL_ADHOC_TYPE="$(printf '%s' "$LAST_BODY" | json_value session.session_type)"
+PRINCIPAL_ADHOC_STATUS="$(printf '%s' "$LAST_BODY" | json_value session.status)"
+[[ "$PRINCIPAL_ADHOC_TYPE" == "adhoc" && "$PRINCIPAL_ADHOC_STATUS" == "live" ]] || fail "Principal on-demand class was not immediately live"
+
+api_request "$USTAD_COOKIE" POST "/api/live/sessions/start" "$ustad_csrf" \
+  '{"title":"Ustad Extra Class","durationMinutes":60}'
+expect_status 201 "Ustad starts an on-demand live class at any time"
+USTAD_ADHOC_ID="$(printf '%s' "$LAST_BODY" | json_value session.id)"
+USTAD_ADHOC_OWNER="$(printf '%s' "$LAST_BODY" | json_value session.ustad_user_id)"
+[[ -n "$USTAD_ADHOC_ID" && "$USTAD_ADHOC_OWNER" == "$USTAD_ID" ]] || fail "Ustad on-demand class was not assigned to its creator"
+
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/start" "$student_csrf" '{"title":"Not allowed"}'
+expect_status 403 "Student cannot create an on-demand live class"
+api_request "$STUDENT_COOKIE" POST "/api/live/sessions/whatsapp-checkin?sessionId=$PRINCIPAL_ADHOC_ID" "$student_csrf" '{}'
+expect_status 201 "Student can check in to a newly started on-demand class"
+ADHOC_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
+api_request "$USTAD_COOKIE" PATCH "/api/live/attendance/$ADHOC_ATTENDANCE_ID" "$ustad_csrf" '{"decision":"verify","note":"On-demand class attendance verified"}'
+expect_status 200 "Assigned Ustad verifies on-demand class attendance"
+
 api_request "$STUDENT_COOKIE" POST "/api/live/sessions/whatsapp-checkin?sessionId=$LIVE_FAJR_ID" "$student_csrf" '{}'
 expect_status 201 "Student WhatsApp attendance self-report"
 LIVE_ATTENDANCE_ID="$(printf '%s' "$LAST_BODY" | json_value attendanceId)"
@@ -385,7 +554,7 @@ api_request "$USTAD_COOKIE" PATCH "/api/live/attendance/$LIVE_ATTENDANCE_ID" "$u
 expect_status 200 "Ustad verifies WhatsApp attendance"
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
 expect_status 200 "Principal reads central attendance register"
-LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo $d["items"][0]["status"] ?? "";')"
+LIVE_VERIFIED="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["record_type"]??"")==="live_session" && ($a["source"]??"")==="whatsapp" && (int)($a["id"]??0)===(int)$argv[1]) {echo $a["status"]??"";break;}' "$LIVE_ATTENDANCE_ID")"
 [[ "$LIVE_VERIFIED" == "verified" ]] || fail "Verified WhatsApp attendance was not persisted"
 
 # A signed Jitsi server webhook, not a browser event, verifies actual attendance.
@@ -423,8 +592,10 @@ DUPLICATE_FLAG="$(printf '%s' "$LAST_BODY" | json_value duplicate)"
 [[ "$DUPLICATE_FLAG" == "1" || "$DUPLICATE_FLAG" == "true" ]] || fail "Duplicate webhook was not recognized"
 api_request "$PRINCIPAL_COOKIE" GET "/api/live/attendance?sessionId=$LIVE_FAJR_ID" "" ""
 expect_status 200 "Principal reads trusted central attendance register"
-JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["status"];' "$JOIN_ATTENDANCE_ID")"
-JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["id"]??0)===(int)$argv[1]) echo $a["duration_seconds"];' "$JOIN_ATTENDANCE_ID")"
+HIFZ_SESSION_ROWS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[], static fn($a)=>($a["record_type"]??"")==="hifz_live"));')"
+[[ "$HIFZ_SESSION_ROWS" == "0" ]] || fail "Session-specific attendance query included unrelated Hifz room presence"
+JITSI_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["record_type"]??"")==="live_session" && ($a["source"]??"")==="jitsi" && (int)($a["id"]??0)===(int)$argv[1]) {echo $a["status"]??"";break;}' "$JOIN_ATTENDANCE_ID")"
+JITSI_DURATION="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $a) if(($a["record_type"]??"")==="live_session" && ($a["source"]??"")==="jitsi" && (int)($a["id"]??0)===(int)$argv[1]) {echo $a["duration_seconds"]??"";break;}' "$JOIN_ATTENDANCE_ID")"
 [[ "$JITSI_STATUS" == "verified" && "$JITSI_DURATION" -ge 1200 ]] || fail "Trusted Jitsi webhook did not verify 20-minute attendance"
 
 # Guardian applies through the Student login; pending requests do not activate contacts.
@@ -533,4 +704,170 @@ api_request "$DUPLICATE_COOKIE" POST "/api/auth/register" "$duplicate_csrf" \
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Duplicate","email":"ustad@mdohs.test","password":"DuplicatePassword!2026"}'
 expect_status 409 "Duplicate email registration"
 
-echo "PASS: PHP API auth, approvals, contact-change requests, Guardian identity, Student/Ustad contact activation, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
+
+# Student credentials directory is visible to Principal only within their tenant and to Vartex Admin globally.
+api_request "$PRINCIPAL_COOKIE" GET "/api/student-credentials" "" ""
+expect_status 200 "Principal reads own Academy Student credentials"
+PRINCIPAL_CREDENTIAL_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count($d["items"] ?? []);')"
+[[ "$PRINCIPAL_CREDENTIAL_COUNT" -ge 1 ]] || fail "Principal Student credentials directory is empty"
+api_request "$ADMIN_COOKIE" GET "/api/student-credentials" "" ""
+expect_status 200 "Vartex Admin reads cross-Academy Student credentials"
+ADMIN_CREDENTIAL_HAS_ACADEMY="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if (($item["academy_code"] ?? "") === "MDOHS-2026") { echo "yes"; exit; }
+  echo "no";
+')"
+[[ "$ADMIN_CREDENTIAL_HAS_ACADEMY" == "yes" ]] || fail "Vartex Admin global credentials list omitted MDOHS"
+
+# Principal resets one Student password. The temporary credential is returned once and forces a change.
+api_request "$PRINCIPAL_COOKIE" POST "/api/student-credentials/$SIBLING_ID/reset-password" "$principal_csrf" '{}'
+expect_status 200 "Principal resets Student password"
+TEMP_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value temporaryPassword)"
+[[ ${#TEMP_PASSWORD} -eq 12 ]] || fail "Temporary password was not generated with the expected length"
+RESET_STUDENT_COOKIE="$TMP/reset-student.cookie"
+reset_student_csrf="$(get_csrf "$RESET_STUDENT_COOKIE")"
+api_request "$RESET_STUDENT_COOKIE" POST "/api/auth/login" "$reset_student_csrf" \
+  "{\"studentId\":\"M003\",\"identifier\":\"+8801712345678\",\"password\":\"$TEMP_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
+expect_status 200 "Student logs in with one-time temporary password"
+reset_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+MUST_CHANGE="$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)"
+[[ "$MUST_CHANGE" == "1" ]] || fail "Temporary-password login did not require a password change"
+api_request "$RESET_STUDENT_COOKIE" GET "/api/students" "" ""
+expect_status 403 "Temporary-password session cannot access normal API routes"
+api_request "$RESET_STUDENT_COOKIE" POST "/api/auth/change-password" "$reset_student_csrf" \
+  "{\"currentPassword\":\"$TEMP_PASSWORD\",\"newPassword\":\"SiblingNew1\"}"
+expect_status 200 "Student completes forced password change"
+api_request "$RESET_STUDENT_COOKIE" GET "/api/students" "" ""
+expect_status 200 "Student normal access resumes after password change"
+
+# Vartex Admin can also reset a Student password.
+api_request "$ADMIN_COOKIE" POST "/api/student-credentials/$SIBLING_ID/reset-password" "$admin_csrf" '{}'
+expect_status 200 "Vartex Admin resets Student password"
+
+# Bulk CSV import creates pending Student accounts with generated IDs and one-time passwords.
+printf 'student_id,full_name,email,mobile,guardian_name,guardian_mobile,level\n,Imported CSV Student,bulk.student@mdohs.test,,CSV Guardian,+8801712345688,primary\n, ,bad-row@mdohs.test,,Guardian,,primary\n' > "$TMP/student-roster.csv"
+api_request_file "$PRINCIPAL_COOKIE" "/api/student-credentials/import" "$principal_csrf" "$TMP/student-roster.csv" student "MDOHS-2026"
+expect_status 200 "Principal imports Student CSV roster"
+[[ "$(printf '%s' "$LAST_BODY" | json_value created)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value failed)" == "1" ]] || fail "Student CSV import did not report row-level success and failure"
+BULK_STUDENT_USER_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.userId)"
+BULK_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.loginId)"
+BULK_STUDENT_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.temporaryPassword)"
+[[ "$BULK_STUDENT_ID" == MDOHS-2026-S-* && ${#BULK_STUDENT_PASSWORD} -eq 12 ]] || fail "Student CSV import did not generate Student ID and temporary password"
+[[ "$(printf '%s' "$LAST_BODY" | json_value approvalRequired)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value mustChangePassword)" == "1" ]] || fail "Imported Student did not require approval and forced password change"
+BULK_STUDENT_COOKIE="$TMP/bulk-student.cookie"
+api_request "$BULK_STUDENT_COOKIE" GET "/api/auth/me" "" ""
+expect_status 200 "Student refreshes authenticated CSRF context"
+bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+[[ -n "$bulk_student_csrf" ]] || fail "Student CSRF token is empty"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
+  "{\"studentId\":\"$BULK_STUDENT_ID\",\"identifier\":\"bulk.student@mdohs.test\",\"password\":\"$BULK_STUDENT_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
+expect_status 403 "Imported Student cannot log in before Principal approval"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+BULK_STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$BULK_STUDENT_USER_ID")"
+[[ -n "$BULK_STUDENT_APPROVAL_ID" ]] || fail "Imported Student approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$BULK_STUDENT_APPROVAL_ID/decision" "$principal_csrf" "{\"decision\":\"approve\",\"ustadUserId\":$USTAD_ID}"
+expect_status 200 "Principal approves imported Student"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
+  "{\"studentId\":\"$BULK_STUDENT_ID\",\"identifier\":\"bulk.student@mdohs.test\",\"password\":\"$BULK_STUDENT_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
+expect_status 200 "Imported Student logs in after approval"
+bulk_student_csrf="$(get_csrf "$BULK_STUDENT_COOKIE")"
+[[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Student temporary password did not force a change"
+BULK_STUDENT_CHANGE_BODY="$(php -r 'echo json_encode(["currentPassword"=>$argv[1],"newPassword"=>"BulkStudentNew1"]);' "$BULK_STUDENT_PASSWORD")"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/change-password" "$bulk_student_csrf" "$BULK_STUDENT_CHANGE_BODY"
+expect_status 200 "Imported Student completes forced password change"
+bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+
+# XLSX import exercises the first-sheet workbook parser and generated Ustad ID.
+php "$ROOT/tests/create_xlsx_roster_fixture.php" "$TMP/ustad-roster.xlsx" ustad
+BULK_USTAD_COOKIE="$TMP/bulk-ustad.cookie"
+bulk_ustad_csrf="$(get_csrf "$BULK_USTAD_COOKIE")"
+api_request_file "$PRINCIPAL_COOKIE" "/api/student-credentials/import" "$principal_csrf" "$TMP/ustad-roster.xlsx" ustad "MDOHS-2026"
+expect_status 200 "Principal imports Ustad XLSX roster"
+[[ "$(printf '%s' "$LAST_BODY" | json_value created)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value failed)" == "0" ]] || fail "Ustad XLSX import did not create exactly one account"
+BULK_USTAD_USER_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.userId)"
+BULK_USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.loginId)"
+BULK_USTAD_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.temporaryPassword)"
+[[ "$BULK_USTAD_ID" == U-* && ${#BULK_USTAD_PASSWORD} -eq 12 ]] || fail "Ustad XLSX import did not generate Ustad ID and temporary password"
+api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
+  "{\"identifier\":\"xlsx.ustad@mdohs.test\",\"password\":\"$BULK_USTAD_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
+expect_status 403 "Imported Ustad cannot log in before Principal approval"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+BULK_USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$BULK_USTAD_USER_ID")"
+[[ -n "$BULK_USTAD_APPROVAL_ID" ]] || fail "Imported Ustad approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$BULK_USTAD_APPROVAL_ID/decision" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves imported Ustad"
+api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
+  "{\"identifier\":\"xlsx.ustad@mdohs.test\",\"password\":\"$BULK_USTAD_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
+expect_status 200 "Imported Ustad logs in after approval"
+bulk_ustad_csrf="$(get_csrf "$BULK_USTAD_COOKIE")"
+[[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Ustad temporary password did not force a change"
+BULK_USTAD_CHANGE_BODY="$(php -r 'echo json_encode(["currentPassword"=>$argv[1],"newPassword"=>"BulkUstadNew1"]);' "$BULK_USTAD_PASSWORD")"
+api_request "$BULK_USTAD_COOKIE" POST "/api/auth/change-password" "$bulk_ustad_csrf" "$BULK_USTAD_CHANGE_BODY"
+expect_status 200 "Imported Ustad completes forced password change"
+bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
+api_request "$PRINCIPAL_COOKIE" GET "/api/ustads" "" ""
+expect_status 200 "Principal refreshes Ustad directory after XLSX import"
+BULK_USTAD_DIRECTORY_ID="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);
+  foreach (($d["items"] ?? []) as $item) if ((int)($item["user_id"] ?? 0) === (int)$argv[1]) { echo $item["ustad_id"] ?? ""; break; }
+' "$BULK_USTAD_USER_ID")"
+[[ "$BULK_USTAD_DIRECTORY_ID" == "$BULK_USTAD_ID" ]] || fail "Imported Ustad ID did not match the generated directory ID"
+
+# Principal issues all three certificate types for an active Student; identities are server-derived.
+api_request "$PRINCIPAL_COOKIE" POST "/api/certificates" "$principal_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\",\"effectiveDate\":\"2026-11-01\",\"courseTitle\":\"Hifz\",\"remarks\":\"Current student\"}"
+expect_status 201 "Principal issues Studentship Certificate"
+STUDENTSHIP_CERT_ID="$(printf '%s' "$LAST_BODY" | json_value certificate.id)"
+STUDENTSHIP_CERT_NO="$(printf '%s' "$LAST_BODY" | json_value certificate.certificateNo)"
+[[ "$STUDENTSHIP_CERT_NO" == MDOHS-2026-SC-2026-* ]] || fail "Studentship certificate number format is incorrect"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/certificates" "$principal_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"transfer\",\"issueDate\":\"2026-12-15\",\"effectiveDate\":\"2026-12-15\",\"reason\":\"Family relocation\",\"remarks\":\"Transfer requested\"}"
+expect_status 201 "Principal issues Transfer Certificate"
+TRANSFER_CERT_ID="$(printf '%s' "$LAST_BODY" | json_value certificate.id)"
+TRANSFER_CERT_NO="$(printf '%s' "$LAST_BODY" | json_value certificate.certificateNo)"
+[[ "$TRANSFER_CERT_NO" == MDOHS-2026-TC-2026-* ]] || fail "Transfer certificate number format is incorrect"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/certificates" "$principal_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"completion\",\"issueDate\":\"2026-12-15\",\"effectiveDate\":\"2026-12-15\",\"courseTitle\":\"Hifz Completion\",\"remarks\":\"Completed\"}"
+expect_status 201 "Principal issues Completion Certificate"
+COMPLETION_CERT_ID="$(printf '%s' "$LAST_BODY" | json_value certificate.id)"
+COMPLETION_CERT_NO="$(printf '%s' "$LAST_BODY" | json_value certificate.certificateNo)"
+[[ "$COMPLETION_CERT_NO" == MDOHS-2026-CC-2026-* ]] || fail "Completion certificate number format is incorrect"
+[[ "$STUDENTSHIP_CERT_NO" != "$TRANSFER_CERT_NO" && "$TRANSFER_CERT_NO" != "$COMPLETION_CERT_NO" ]] || fail "Certificate numbers are not unique"
+
+api_request "$PRINCIPAL_COOKIE" GET "/api/certificates" "" ""
+expect_status 200 "Principal lists Academy certificates"
+PRINCIPAL_BULK_CERT_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[],static fn($x)=>(int)($x["student_user_id"]??0)===(int)$argv[1]));' "$BULK_STUDENT_USER_ID")"
+[[ "$PRINCIPAL_BULK_CERT_COUNT" == "3" ]] || fail "Principal certificate list did not return all three certificate types"
+
+api_request "$BULK_STUDENT_COOKIE" GET "/api/certificates" "" ""
+expect_status 200 "Student lists own certificates"
+STUDENT_CERT_SCOPE="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);$items=$d["items"]??[];
+  $other=count(array_filter($items,static fn($x)=>(int)($x["student_user_id"]??0)!==(int)$argv[1]));
+  echo count($items).":".$other;
+' "$BULK_STUDENT_USER_ID")"
+[[ "$STUDENT_CERT_SCOPE" == "3:0" ]] || fail "Student certificate list leaked another Student or omitted own certificates"
+
+api_request "$USTAD_COOKIE" GET "/api/certificates" "" ""
+expect_status 200 "Assigned Ustad lists Student certificates"
+USTAD_BULK_CERT_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[],static fn($x)=>(int)($x["student_user_id"]??0)===(int)$argv[1]));' "$BULK_STUDENT_USER_ID")"
+[[ "$USTAD_BULK_CERT_COUNT" == "3" ]] || fail "Assigned Ustad could not view the Student's certificates"
+
+ustad_csrf="$(get_csrf "$USTAD_COOKIE")"
+api_request "$USTAD_COOKIE" POST "/api/certificates" "$ustad_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
+expect_status 403 "Ustad cannot issue certificates"
+bulk_student_csrf="$(get_csrf "$BULK_STUDENT_COOKIE")"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/certificates" "$bulk_student_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
+expect_status 403 "Student cannot issue certificates"
+
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/certificates/$TRANSFER_CERT_ID/revoke" "$principal_csrf" '{"reason":"Test revocation: issued in error"}'
+expect_status 200 "Principal revokes a certificate with an audit reason"
+api_request "$PRINCIPAL_COOKIE" GET "/api/certificates" "" ""
+TRANSFER_CERT_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $x) if((int)($x["id"]??0)===(int)$argv[1]){echo $x["status"]??"";break;}' "$TRANSFER_CERT_ID")"
+[[ "$TRANSFER_CERT_STATUS" == "revoked" ]] || fail "Certificate revocation was not persisted"
+
+echo "PASS: PHP API auth, credential export/reset, CSV/XLSX roster import, generated Student/Ustad IDs, one-time passwords, approval and forced password change, Transfer/Studentship/Completion certificates, certificate privacy and revocation, contact-change requests, Guardian identity, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"

@@ -139,6 +139,152 @@ function api_send_push_to_user(PDO $db, int $academyId, int $userId, array $payl
     }
 }
 
+/**
+ * Parse a UTF-8 CSV or first-sheet XLSX roster into header/value rows.
+ * Upload size and expanded ZIP size are bounded to reduce memory/zip-bomb risk.
+ */
+function api_parse_roster_upload(array $file): array {
+    if (!isset($file['error'], $file['tmp_name'], $file['name']) || (int)$file['error'] !== UPLOAD_ERR_OK) {
+        throw new InvalidArgumentException('ROSTER_FILE_UPLOAD_FAILED');
+    }
+    $tmp = (string)$file['tmp_name'];
+    $size = is_file($tmp) ? (int)filesize($tmp) : 0;
+    if ($size <= 0 || $size > 5 * 1024 * 1024) throw new InvalidArgumentException('ROSTER_FILE_SIZE_INVALID');
+    $extension = strtolower(pathinfo((string)$file['name'], PATHINFO_EXTENSION));
+    $matrix = [];
+
+    if ($extension === 'csv') {
+        $handle = fopen($tmp, 'rb');
+        if ($handle === false) throw new InvalidArgumentException('ROSTER_CSV_UNREADABLE');
+        try {
+            while (($row = fgetcsv($handle)) !== false) {
+                $matrix[] = array_map(static fn($value): string => trim((string)($value ?? '')), $row);
+                if (count($matrix) > 101) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
+            }
+        } finally {
+            fclose($handle);
+        }
+    } elseif ($extension === 'xlsx') {
+        if (!class_exists(ZipArchive::class) || !class_exists(DOMDocument::class)) {
+            throw new RuntimeException('XLSX_IMPORT_UNAVAILABLE');
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($tmp) !== true) throw new InvalidArgumentException('ROSTER_XLSX_INVALID');
+        try {
+            $expandedBytes = 0;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $stat = $zip->statIndex($i);
+                $expandedBytes += (int)($stat['size'] ?? 0);
+                if ($expandedBytes > 15 * 1024 * 1024) throw new InvalidArgumentException('ROSTER_XLSX_EXPANDED_SIZE_INVALID');
+            }
+
+            $sheetPath = '';
+            $workbookXml = $zip->getFromName('xl/workbook.xml');
+            $relationshipsXml = $zip->getFromName('xl/_rels/workbook.xml.rels');
+            if ($workbookXml !== false && $relationshipsXml !== false) {
+                $workbookDom = new DOMDocument();
+                if ($workbookDom->loadXML($workbookXml, LIBXML_NONET | LIBXML_NOBLANKS)) {
+                    $workbookXpath = new DOMXPath($workbookDom);
+                    $workbookXpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                    $firstSheet = $workbookXpath->query('//x:sheets/x:sheet')->item(0);
+                    $relationshipId = $firstSheet instanceof DOMElement
+                        ? $firstSheet->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')
+                        : '';
+                    if ($relationshipId !== '') {
+                        $relationshipsDom = new DOMDocument();
+                        if ($relationshipsDom->loadXML($relationshipsXml, LIBXML_NONET | LIBXML_NOBLANKS)) {
+                            foreach ($relationshipsDom->getElementsByTagName('Relationship') as $relationship) {
+                                if ($relationship instanceof DOMElement && $relationship->getAttribute('Id') === $relationshipId) {
+                                    $target = ltrim($relationship->getAttribute('Target'), '/');
+                                    if ($target !== '' && !str_contains($target, '..')) {
+                                        $sheetPath = str_starts_with($target, 'xl/') ? $target : 'xl/' . $target;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if ($sheetPath === '') {
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $name = (string)$zip->getNameIndex($i);
+                    if (preg_match('#^xl/worksheets/sheet[0-9]+\.xml$#', $name)) { $sheetPath = $name; break; }
+                }
+            }
+            if ($sheetPath === '') throw new InvalidArgumentException('ROSTER_XLSX_SHEET_NOT_FOUND');
+            $sheetXml = $zip->getFromName($sheetPath);
+            if ($sheetXml === false) throw new InvalidArgumentException('ROSTER_XLSX_SHEET_NOT_FOUND');
+
+            $shared = [];
+            $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+            if ($sharedXml !== false) {
+                $sharedDom = new DOMDocument();
+                if (!$sharedDom->loadXML($sharedXml, LIBXML_NONET | LIBXML_NOBLANKS)) throw new InvalidArgumentException('ROSTER_XLSX_SHARED_STRINGS_INVALID');
+                $sharedXpath = new DOMXPath($sharedDom);
+                $sharedXpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+                foreach ($sharedXpath->query('//x:si') as $sharedItem) {
+                    $value = '';
+                    foreach ($sharedXpath->query('.//x:t', $sharedItem) as $textNode) $value .= $textNode->textContent;
+                    $shared[] = $value;
+                }
+            }
+
+            $sheetDom = new DOMDocument();
+            if (!$sheetDom->loadXML($sheetXml, LIBXML_NONET | LIBXML_NOBLANKS)) throw new InvalidArgumentException('ROSTER_XLSX_SHEET_INVALID');
+            $sheetXpath = new DOMXPath($sheetDom);
+            $sheetXpath->registerNamespace('x', 'http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+            foreach ($sheetXpath->query('//x:sheetData/x:row') as $rowNode) {
+                $cells = [];
+                foreach ($sheetXpath->query('./x:c', $rowNode) as $cell) {
+                    if (!$cell instanceof DOMElement) continue;
+                    $reference = $cell->getAttribute('r');
+                    if (!preg_match('/^([A-Z]+)/i', $reference, $match)) continue;
+                    $columnIndex = 0;
+                    foreach (str_split(strtoupper($match[1])) as $letter) $columnIndex = $columnIndex * 26 + ord($letter) - 64;
+                    $columnIndex--;
+                    $type = $cell->getAttribute('t');
+                    $valueNode = $sheetXpath->query('./x:v', $cell)->item(0);
+                    $value = $valueNode ? $valueNode->textContent : '';
+                    if ($type === 's') $value = $shared[(int)$value] ?? '';
+                    elseif ($type === 'inlineStr') {
+                        $value = '';
+                        foreach ($sheetXpath->query('./x:is//x:t', $cell) as $textNode) $value .= $textNode->textContent;
+                    }
+                    $cells[$columnIndex] = trim((string)$value);
+                }
+                if ($cells) {
+                    $maxColumn = max(array_keys($cells));
+                    $row = [];
+                    for ($column = 0; $column <= $maxColumn; $column++) $row[] = $cells[$column] ?? '';
+                    $matrix[] = $row;
+                    if (count($matrix) > 101) throw new InvalidArgumentException('ROSTER_ROW_LIMIT_EXCEEDED');
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+    } else {
+        throw new InvalidArgumentException('ROSTER_FILE_TYPE_UNSUPPORTED');
+    }
+
+    while ($matrix && count(array_filter($matrix[0], static fn($value): bool => trim((string)$value) !== '')) === 0) array_shift($matrix);
+    if (count($matrix) < 2) throw new InvalidArgumentException('ROSTER_FILE_HAS_NO_DATA');
+    if (isset($matrix[0][0])) $matrix[0][0] = preg_replace('/^\xEF\xBB\xBF/', '', (string)$matrix[0][0]) ?? (string)$matrix[0][0];
+    $headers = array_map(static fn($value): string => strtolower(trim((string)$value)), $matrix[0]);
+    $rows = [];
+    foreach (array_slice($matrix, 1) as $row) {
+        if (count(array_filter($row, static fn($value): bool => trim((string)$value) !== '')) === 0) continue;
+        $mapped = [];
+        foreach ($headers as $index => $header) {
+            if ($header !== '') $mapped[$header] = trim((string)($row[$index] ?? ''));
+        }
+        $rows[] = $mapped;
+    }
+    if (!$rows) throw new InvalidArgumentException('ROSTER_FILE_HAS_NO_DATA');
+    return ['headers' => $headers, 'rows' => $rows];
+}
+
 function api_json_response(array $payload, int $status = 200): never {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
@@ -212,7 +358,7 @@ CREATE TABLE IF NOT EXISTS academies (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
-  email TEXT UNIQUE,
+  email TEXT,
   phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
@@ -222,6 +368,7 @@ CREATE TABLE IF NOT EXISTS users (
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
   last_login TEXT,
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1)),
   CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 );
 CREATE TABLE IF NOT EXISTS principal_profiles (
@@ -342,17 +489,29 @@ CREATE TABLE IF NOT EXISTS live_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
   session_date TEXT NOT NULL,
-  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib')),
+  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib','adhoc')),
+  title TEXT,
+  created_by INTEGER REFERENCES users(id),
   starts_at TEXT NOT NULL,
   ends_at TEXT NOT NULL,
   ustad_user_id INTEGER REFERENCES users(id),
   status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','live','completed','cancelled')),
   room_name TEXT NOT NULL,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  UNIQUE(academy_id, session_date, session_type)
+  updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_live_sessions_academy_date ON live_sessions(academy_id, session_date, starts_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id, session_date, session_type) WHERE session_type IN ('fajr','maghrib');
+CREATE TABLE IF NOT EXISTS hifz_live_rooms (
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  ustad_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  is_live INTEGER NOT NULL DEFAULT 0 CHECK(is_live IN (0,1)),
+  started_at TEXT,
+  last_heartbeat TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(academy_id, ustad_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hifz_live_rooms_status ON hifz_live_rooms(academy_id, is_live, last_heartbeat);
 CREATE TABLE IF NOT EXISTS live_attendance (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
@@ -455,24 +614,85 @@ CREATE TABLE IF NOT EXISTS hifz_review_marks (
 );
 SQL);
 
-    // Safe, idempotent migration: make email optional while preserving every user ID and FK.
-    // SQLite cannot drop NOT NULL in-place, so rebuild only the users table with FK checks
-    // temporarily disabled. Child tables continue to reference the canonical "users" name.
+    // Expand live_sessions for multiple on-demand classes while preserving IDs and child references.
+    $liveSchemaStmt = $pdo->prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='live_sessions'");
+    $liveSchemaStmt->execute();
+    $liveSchema = (string) $liveSchemaStmt->fetchColumn();
+    $liveSchemaStmt->closeCursor();
+    unset($liveSchemaStmt);
+    if ($liveSchema !== '' && !str_contains($liveSchema, "'adhoc'")) {
+        $pdo->exec('PRAGMA foreign_keys = OFF');
+        try {
+            $pdo->beginTransaction();
+            $pdo->exec(<<<'SQL'
+CREATE TABLE live_sessions_expanded (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  session_date TEXT NOT NULL,
+  session_type TEXT NOT NULL CHECK(session_type IN ('fajr','maghrib','adhoc')),
+  title TEXT,
+  created_by INTEGER REFERENCES users(id),
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  ustad_user_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','live','completed','cancelled')),
+  room_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)
+SQL);
+            $oldLiveColumns = $pdo->query('PRAGMA table_info(live_sessions)')->fetchAll(PDO::FETCH_COLUMN, 1);
+            $titleExpr = in_array('title', $oldLiveColumns, true) ? 'title' : 'NULL';
+            $createdByExpr = in_array('created_by', $oldLiveColumns, true) ? 'created_by' : 'NULL';
+            $pdo->exec('INSERT INTO live_sessions_expanded(id,academy_id,session_date,session_type,title,created_by,starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at)
+                SELECT id,academy_id,session_date,session_type,' . $titleExpr . ',' . $createdByExpr . ',starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at FROM live_sessions');
+            $pdo->exec('DROP TABLE live_sessions');
+            $pdo->exec('ALTER TABLE live_sessions_expanded RENAME TO live_sessions');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS idx_live_sessions_academy_date ON live_sessions(academy_id,session_date,starts_at)');
+            $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id,session_date,session_type) WHERE session_type IN ('fajr','maghrib')");
+            $pdo->commit();
+        } catch (Throwable $liveMigrationError) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $pdo->exec('PRAGMA foreign_keys = ON');
+            throw $liveMigrationError;
+        }
+        $pdo->exec('PRAGMA foreign_keys = ON');
+    } else {
+        $liveColumns = $pdo->query('PRAGMA table_info(live_sessions)')->fetchAll(PDO::FETCH_COLUMN, 1);
+        if (!in_array('title', $liveColumns, true)) $pdo->exec('ALTER TABLE live_sessions ADD COLUMN title TEXT');
+        if (!in_array('created_by', $liveColumns, true)) $pdo->exec('ALTER TABLE live_sessions ADD COLUMN created_by INTEGER REFERENCES users(id)');
+        $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_daily_preset_unique ON live_sessions(academy_id,session_date,session_type) WHERE session_type IN ('fajr','maghrib')");
+    }
+
+    // Safe, idempotent migration: add persistent Ustad audio-listened timestamp without replacing data.
+    $recitationColumns = $pdo->query('PRAGMA table_info(hifz_recitations)')->fetchAll();
+    $hasListenedAt = false;
+    foreach ($recitationColumns as $column) {
+        if (($column['name'] ?? '') === 'listened_at') { $hasListenedAt = true; break; }
+    }
+    if (!$hasListenedAt) {
+        $pdo->exec('ALTER TABLE hifz_recitations ADD COLUMN listened_at TEXT');
+    }
+
+    // Safe, idempotent migration: allow shared Student contacts while keeping staff contacts unique.
+    // Student login always requires Student ID + contact, so duplicate Student emails are unambiguous.
+    // Preserve every user ID, foreign key and existing forced-password-change flag.
     $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll();
+    $userColumnNames = array_map(static fn(array $column): string => (string) $column['name'], $userColumns);
     $emailColumn = null;
     foreach ($userColumns as $column) {
         if (($column['name'] ?? '') === 'email') { $emailColumn = $column; break; }
     }
+    $emailHasUniqueConstraint = false;
     $phoneHasUniqueConstraint = false;
     foreach ($pdo->query('PRAGMA index_list(users)')->fetchAll() as $index) {
-        // Ignore partial unique indexes such as the new non-student phone index.
-        // Only a legacy table-level UNIQUE(phone) constraint requires a table rebuild.
         if ((int) ($index['unique'] ?? 0) !== 1 || (int) ($index['partial'] ?? 0) === 1) continue;
         $indexName = str_replace('"', '""', (string) $index['name']);
         $indexedColumns = $pdo->query('PRAGMA index_info("' . $indexName . '")')->fetchAll(PDO::FETCH_COLUMN, 2);
-        if ($indexedColumns === ['phone']) { $phoneHasUniqueConstraint = true; break; }
+        if ($indexedColumns === ['email']) $emailHasUniqueConstraint = true;
+        if ($indexedColumns === ['phone']) $phoneHasUniqueConstraint = true;
     }
-    if (($emailColumn && (int) $emailColumn['notnull'] === 1) || $phoneHasUniqueConstraint) {
+    if (($emailColumn && (int) $emailColumn['notnull'] === 1) || $emailHasUniqueConstraint || $phoneHasUniqueConstraint) {
         $pdo->exec('PRAGMA foreign_keys = OFF');
         try {
             $pdo->beginTransaction();
@@ -480,7 +700,7 @@ SQL);
 CREATE TABLE users_email_optional (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academy_id INTEGER REFERENCES academies(id) ON DELETE RESTRICT,
-  email TEXT UNIQUE,
+  email TEXT,
   phone TEXT,
   display_name TEXT NOT NULL,
   password_hash TEXT NOT NULL,
@@ -490,11 +710,13 @@ CREATE TABLE users_email_optional (
   approved_at TEXT,
   approved_by INTEGER REFERENCES users(id),
   last_login TEXT,
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK(must_change_password IN (0,1)),
   CHECK((role = 'vartex_admin' AND email IS NOT NULL) OR (role <> 'vartex_admin' AND (email IS NOT NULL OR phone IS NOT NULL)))
 )
 SQL);
-            $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login)
-                SELECT id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login FROM users');
+            $mustChangeExpression = in_array('must_change_password', $userColumnNames, true) ? 'must_change_password' : '0';
+            $pdo->exec('INSERT INTO users_email_optional(id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login,must_change_password)
+                SELECT id,academy_id,email,phone,display_name,password_hash,role,status,created_at,approved_at,approved_by,last_login,' . $mustChangeExpression . ' FROM users');
             $pdo->exec('DROP TABLE users');
             $pdo->exec('ALTER TABLE users_email_optional RENAME TO users');
             $pdo->commit();
@@ -506,9 +728,35 @@ SQL);
         $pdo->exec('PRAGMA foreign_keys = ON');
     }
 
-    // Only staff contact numbers must be unique. Student accounts may share a parent's phone.
+    // Only staff contact numbers and staff email addresses must be unique.
+    // Student accounts may share a parent's mobile number or email address.
     $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_phone_unique
         ON users(phone) WHERE role <> 'student' AND phone IS NOT NULL");
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_non_student_email_unique
+        ON users(email) WHERE role <> 'student' AND email IS NOT NULL");
+    $pdo->exec(<<<'SQL'
+CREATE TRIGGER IF NOT EXISTS trg_users_email_role_unique_insert
+BEFORE INSERT ON users
+WHEN NEW.email IS NOT NULL AND EXISTS (
+    SELECT 1 FROM users existing_user
+    WHERE lower(existing_user.email) = lower(NEW.email)
+      AND (NEW.role <> 'student' OR existing_user.role <> 'student')
+)
+BEGIN
+    SELECT RAISE(ABORT, 'EMAIL_ALREADY_IN_USE');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_users_email_role_unique_update
+BEFORE UPDATE OF email, role ON users
+WHEN NEW.email IS NOT NULL AND EXISTS (
+    SELECT 1 FROM users existing_user
+    WHERE existing_user.id <> NEW.id
+      AND lower(existing_user.email) = lower(NEW.email)
+      AND (NEW.role <> 'student' OR existing_user.role <> 'student')
+)
+BEGIN
+    SELECT RAISE(ABORT, 'EMAIL_ALREADY_IN_USE');
+END;
+SQL);
 
     // Create roll uniqueness triggers only after the users-table rebuild is complete.
     // Otherwise SQLite rejects the temporary period when the old users table is dropped.
@@ -536,6 +784,60 @@ WHEN NEW.roll IS NOT NULL AND EXISTS (
 BEGIN
     SELECT RAISE(ABORT, 'DUPLICATE_STUDENT_ID');
 END;
+SQL);
+
+    // Hifz room presence: additive, tenant-scoped attendance without altering legacy live_attendance.
+    $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS hifz_live_attendance (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  ustad_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  joined_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  left_at TEXT,
+  duration_seconds INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','verified','rejected')),
+  verified_by INTEGER REFERENCES users(id),
+  verified_at TEXT,
+  verification_note TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_hifz_live_attendance_academy_joined
+  ON hifz_live_attendance(academy_id, joined_at DESC);
+CREATE INDEX IF NOT EXISTS idx_hifz_live_attendance_ustad
+  ON hifz_live_attendance(academy_id, ustad_user_id, joined_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hifz_live_attendance_one_open
+  ON hifz_live_attendance(academy_id, ustad_user_id, student_user_id) WHERE left_at IS NULL;
+SQL);
+
+    // Official student certificates. Records are additive and never alter enrollment status.
+    $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS academy_certificates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  certificate_no TEXT NOT NULL,
+  certificate_type TEXT NOT NULL CHECK(certificate_type IN ('transfer','studentship','completion')),
+  issue_date TEXT NOT NULL,
+  effective_date TEXT,
+  course_title TEXT,
+  reason TEXT,
+  remarks TEXT,
+  status TEXT NOT NULL DEFAULT 'issued' CHECK(status IN ('issued','revoked')),
+  issued_by INTEGER NOT NULL REFERENCES users(id),
+  revoked_by INTEGER REFERENCES users(id),
+  revoked_at TEXT,
+  revoke_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(academy_id, certificate_no)
+);
+CREATE INDEX IF NOT EXISTS idx_academy_certificates_student
+  ON academy_certificates(academy_id, student_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_academy_certificates_type
+  ON academy_certificates(academy_id, certificate_type, created_at DESC);
 SQL);
 
     // Additive migrations for existing cPanel SQLite databases.
@@ -568,6 +870,12 @@ SQL);
         if (!in_array($column, $recitationColumns, true)) {
             $pdo->exec('ALTER TABLE hifz_recitations ADD COLUMN ' . $column . ' ' . $definition);
         }
+    }
+
+    // Preserve all existing accounts while adding the forced password-change flag.
+    $userColumns = $pdo->query('PRAGMA table_info(users)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('must_change_password', $userColumns, true)) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0');
     }
 
     $seed = $pdo->prepare(
@@ -702,7 +1010,7 @@ function api_public_user(array $user): array {
     return $user;
 }
 
-function api_current_user(PDO $db): array {
+function api_current_user(PDO $db, bool $allowPasswordChangeFlow = false): array {
     $userId = (int) ($_SESSION['user_id'] ?? 0);
     if ($userId <= 0) {
         api_error('AUTHENTICATION_REQUIRED', 401);
@@ -719,6 +1027,9 @@ function api_current_user(PDO $db): array {
         $_SESSION = [];
         session_destroy();
         api_error('ACCOUNT_NOT_APPROVED', 403);
+    }
+    if (!empty($user['must_change_password']) && !$allowPasswordChangeFlow) {
+        api_error('PASSWORD_CHANGE_REQUIRED', 403);
     }
     if ($user['role'] !== 'vartex_admin') {
         $requestedAcademyCode = strtoupper(trim((string) ($_GET['academyCode'] ?? '')));

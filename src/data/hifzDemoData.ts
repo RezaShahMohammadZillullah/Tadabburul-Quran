@@ -48,6 +48,7 @@ export interface HifzSubmission {
   toAyah: number;
   lessonType: HifzLessonType;
   submittedAtLabel: string;
+  listenedAt?: string | null;
   createdAtMs: number;
   durationSec: number;
   fileSizeKb: number;
@@ -109,7 +110,8 @@ export interface DemoSurahInfo {
 export function buildLiveAudioRoomUrl(
   academyCode: string,
   ustadId: string,
-  customVpsDomain = ''
+  customVpsDomain = '',
+  startWithAudioMuted = false
 ): string {
   const host =
     customVpsDomain
@@ -118,7 +120,8 @@ export function buildLiveAudioRoomUrl(
       .replace(/\/.*$/, '') || 'meet.ffmuc.net';
   const safeCode = (academyCode || 'DARUL').replace(/[^a-zA-Z0-9_-]/g, '');
   const safeUstad = ustadId.replace(/[^a-zA-Z0-9_-]/g, '');
-  return `https://${host}/TadabburHifz-${safeCode}-${safeUstad}#config.startAudioOnly=true&config.startWithVideoMuted=true&config.prejoinConfig.enabled=false&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
+  const audioMuteConfig = startWithAudioMuted ? '&config.startWithAudioMuted=true' : '';
+  return `https://${host}/TadabburHifz-${safeCode}-${safeUstad}#config.startAudioOnly=true&config.startWithVideoMuted=true${audioMuteConfig}&config.prejoinConfig.enabled=false&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
 }
 
 export function toBnDigits(val: number | string): string {
@@ -447,7 +450,7 @@ let quranMapPromise: Promise<Record<string, QuranVerseEntry>> | null = null;
 export async function loadFullQuranMap(): Promise<Record<string, QuranVerseEntry>> {
   if (cachedQuranMap) return cachedQuranMap;
   if (!quranMapPromise) {
-    quranMapPromise = fetch('/data/quran-search-index.json')
+    quranMapPromise = fetch(`${import.meta.env.BASE_URL}data/quran-search-index.json`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();

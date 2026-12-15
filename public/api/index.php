@@ -31,6 +31,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     exit;
 }
 
+function api_generate_temporary_password(int $length = 12): string {
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+    $password = '';
+    $max = strlen($alphabet) - 1;
+    for ($i = 0; $i < $length; $i++) {
+        $password .= $alphabet[random_int(0, $max)];
+    }
+    return $password;
+}
+
 function api_base64url(string $value): string {
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 }
@@ -103,9 +113,9 @@ function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null)
 }
 
 function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
-    $sql = 'SELECT u.id AS user_id, u.display_name, u.email, u.phone, up.specialty, up.status,
+    $sql = "SELECT u.id AS user_id, ('U-' || printf('%06d',u.id)) AS ustad_id, u.display_name, u.email, u.phone, up.specialty, up.status,
                    u.status AS account_status
-            FROM ustad_profiles up JOIN users u ON u.id = up.user_id';
+            FROM ustad_profiles up JOIN users u ON u.id = up.user_id";
     $params = [];
     if ($user['role'] === 'principal') {
         $sql .= ' WHERE u.academy_id = ?';
@@ -224,6 +234,25 @@ try {
         api_json_response(['ok' => true, 'service' => 'tadabbur-academy-api', 'database' => 'sqlite']);
     }
 
+    if ($method === 'POST' && $path === 'auth/change-password') {
+        api_require_csrf();
+        $user = api_current_user($db, true);
+        $body = api_request_json();
+        $currentPassword = (string) ($body['currentPassword'] ?? '');
+        $newPassword = (string) ($body['newPassword'] ?? '');
+        $minimumLength = $user['role'] === 'vartex_admin' ? 8 : 6;
+        if (!password_verify($currentPassword, (string) $user['password_hash'])) {
+            api_error('CURRENT_PASSWORD_INVALID', 403);
+        }
+        if (api_text_length($newPassword) < $minimumLength || api_text_length($newPassword) > 128) {
+            api_error('PASSWORD_TOO_SHORT', 422, ['minimumLength' => $minimumLength]);
+        }
+        $db->prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?')
+            ->execute([password_hash($newPassword, PASSWORD_DEFAULT), (int) $user['id']]);
+        api_audit($db, $user['academy_id'] !== null ? (int) $user['academy_id'] : null, (int) $user['id'], 'auth.password_changed', 'user', (string) $user['id'], ['forced' => !empty($user['must_change_password'])]);
+        api_json_response(['ok' => true, 'mustChangePassword' => false]);
+    }
+
     if ($method === 'GET' && $path === 'csrf') {
         api_json_response(['ok' => true, 'csrfToken' => api_csrf_token()]);
     }
@@ -233,7 +262,7 @@ try {
         if ($userId <= 0) {
             api_json_response(['ok' => true, 'authenticated' => false, 'csrfToken' => api_csrf_token()]);
         }
-        $user = api_current_user($db);
+        $user = api_current_user($db, true);
         api_json_response([
             'ok' => true,
             'authenticated' => true,
@@ -364,10 +393,10 @@ try {
         }
 
         $duplicate = $db->prepare("SELECT id FROM users
-            WHERE (? IS NOT NULL AND email = ?)
+            WHERE (? IS NOT NULL AND lower(email) = lower(?) AND (? <> 'student' OR role <> 'student'))
                OR (? IS NOT NULL AND role <> 'student' AND phone = ?)
             LIMIT 1");
-        $duplicate->execute([$email, $email, $phone, $phone]);
+        $duplicate->execute([$email, $email, $role, $phone, $phone]);
         if ($duplicate->fetchColumn()) {
             $db->rollBack();
             api_error('EMAIL_OR_PHONE_ALREADY_REGISTERED', 409);
@@ -843,8 +872,8 @@ try {
         if ($email === null && $phone === null) api_error('CONTACT_REQUIRED', 422);
         if ($email === ($user['email'] ?: null) && $phone === ($user['phone'] ?: null)) api_error('CONTACT_UNCHANGED', 422);
         if ($email !== null) {
-            $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
-            $check->execute([$email, (int) $user['id']]);
+            $check = $db->prepare("SELECT id FROM users WHERE lower(email)=lower(?) AND id<>? AND (? <> 'student' OR role <> 'student')");
+            $check->execute([$email, (int) $user['id'], (string) $user['role']]);
             if ($check->fetchColumn()) api_error('EMAIL_ALREADY_IN_USE', 409);
         }
         if ($user['role'] === 'ustad' && $phone !== null) {
@@ -895,8 +924,8 @@ try {
             $email = $request['requested_email'];
             $phone = $request['requested_phone'];
             if ($email !== null) {
-                $check = $db->prepare('SELECT id FROM users WHERE lower(email)=lower(?) AND id<>?');
-                $check->execute([$email, (int) $request['user_id']]);
+                $check = $db->prepare("SELECT id FROM users WHERE lower(email)=lower(?) AND id<>? AND (? <> 'student' OR role <> 'student')");
+                $check->execute([$email, (int) $request['user_id'], (string) $request['account_role']]);
                 if ($check->fetchColumn()) { $db->rollBack(); api_error('EMAIL_ALREADY_IN_USE', 409); }
             }
             if ($request['account_role'] !== 'student' && $phone !== null) {
@@ -1058,6 +1087,216 @@ try {
         $db->prepare('UPDATE academies SET ' . implode(', ', $fields) . ' WHERE id = ?')->execute($values);
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'academy.updated', 'academy', (string) $user['academy_id'], $body);
         api_json_response(['ok' => true, 'academy' => api_get_academy($db, (int) $user['academy_id'])]);
+    }
+
+    if ($method === 'POST' && $path === 'student-credentials/import') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'vartex_admin']);
+        $rosterRole = strtolower(trim((string)($_POST['rosterRole'] ?? 'student')));
+        if (!in_array($rosterRole, ['student','ustad'], true)) api_error('INVALID_ROSTER_ROLE', 422);
+
+        if ($user['role'] === 'principal') {
+            $academyId = (int)$user['academy_id'];
+        } else {
+            $academyCode = strtoupper(trim((string)($_POST['academyCode'] ?? '')));
+            if ($academyCode === '') api_error('ACADEMY_CODE_REQUIRED', 422);
+            $academyLookup = $db->prepare("SELECT id FROM academies WHERE code=? AND status='approved'");
+            $academyLookup->execute([$academyCode]);
+            $academyId = (int)$academyLookup->fetchColumn();
+            if ($academyId <= 0) api_error('ACADEMY_NOT_FOUND_OR_NOT_APPROVED', 404);
+        }
+        $academy = api_get_academy($db, $academyId);
+        if (!isset($_FILES['file'])) api_error('ROSTER_FILE_REQUIRED', 422);
+        try {
+            $parsed = api_parse_roster_upload($_FILES['file']);
+        } catch (Throwable $e) {
+            $reason = $e->getMessage();
+            if ($reason === 'XLSX_IMPORT_UNAVAILABLE') api_error('XLSX_IMPORT_UNAVAILABLE', 503);
+            api_error('INVALID_ROSTER_FILE', 422, ['reason' => $reason]);
+        }
+
+        $headerAliases = [
+            'student_id' => ['student_id','studentid','student_id_roll','roll','roll_no','roll_number'],
+            'full_name' => ['full_name','fullname','name','student_name','ustad_name','display_name'],
+            'email' => ['email','email_address'],
+            'mobile' => ['mobile','phone','mobile_no','mobile_number','phone_number'],
+            'guardian_name' => ['guardian_name','guardian'],
+            'guardian_mobile' => ['guardian_mobile','guardian_phone','guardian_mobile_no'],
+            'level' => ['level','class','student_level'],
+            'specialty' => ['specialty','subject','expertise'],
+        ];
+        $normalizedRows = [];
+        foreach ($parsed['rows'] as $row) {
+            $normalized = [];
+            foreach ($row as $header => $value) {
+                $key = strtolower(trim((string)$header));
+                $key = trim(preg_replace('/[^a-z0-9]+/', '_', $key) ?? $key, '_');
+                foreach ($headerAliases as $field => $aliases) {
+                    if (in_array($key, $aliases, true)) { $normalized[$field] = trim((string)$value); break; }
+                }
+            }
+            $normalizedRows[] = $normalized;
+        }
+        if (count($normalizedRows) > 100) api_error('ROSTER_ROW_LIMIT_EXCEEDED', 422);
+
+        $createdItems = [];
+        $credentials = [];
+        $errors = [];
+        foreach ($normalizedRows as $index => $row) {
+            $rowNumber = $index + 2;
+            try {
+                $name = trim((string)($row['full_name'] ?? ''));
+                if ($name === '' || api_text_length($name) > 120) throw new RuntimeException('INVALID_NAME');
+                $emailRaw = trim((string)($row['email'] ?? ''));
+                $email = $emailRaw !== '' ? strtolower($emailRaw) : null;
+                if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('INVALID_EMAIL');
+                $phoneRaw = trim((string)($row['mobile'] ?? ''));
+                $phone = $phoneRaw !== '' ? (preg_replace('/[^0-9+]/', '', $phoneRaw) ?? '') : null;
+                if ($phoneRaw !== '' && ($phone === '' || !preg_match('/^\\+?[0-9]{7,15}$/', $phone))) throw new RuntimeException('INVALID_MOBILE');
+                if ($email === null && $phone === null) throw new RuntimeException('EMAIL_OR_MOBILE_REQUIRED');
+
+                $duplicate = $db->prepare("SELECT id FROM users
+                    WHERE (? IS NOT NULL AND lower(email)=lower(?) AND (? <> 'student' OR role <> 'student'))
+                       OR (? IS NOT NULL AND role <> 'student' AND phone=?)
+                    LIMIT 1");
+                $duplicate->execute([$email,$email,$rosterRole,$phone,$phone]);
+                if ($duplicate->fetchColumn()) throw new RuntimeException('EMAIL_OR_MOBILE_ALREADY_IN_USE');
+
+                $studentId = '';
+                $level = null;
+                $guardianName = null;
+                $guardianPhone = null;
+                $specialty = null;
+                if ($rosterRole === 'student') {
+                    $studentId = trim((string)($row['student_id'] ?? ''));
+                    if ($studentId !== '' && api_text_length($studentId) > 50) throw new RuntimeException('INVALID_STUDENT_ID');
+                    $levelRaw = strtolower(trim((string)($row['level'] ?? '')));
+                    $level = $levelRaw !== '' ? $levelRaw : null;
+                    if ($level !== null && !in_array($level, ['primary','mid','pro'], true)) throw new RuntimeException('INVALID_STUDENT_LEVEL');
+                    $guardianName = trim((string)($row['guardian_name'] ?? '')) ?: null;
+                    if ($guardianName !== null && api_text_length($guardianName) > 120) throw new RuntimeException('INVALID_GUARDIAN_NAME');
+                    $guardianPhoneRaw = trim((string)($row['guardian_mobile'] ?? ''));
+                    $guardianPhone = $guardianPhoneRaw !== '' ? (preg_replace('/[^0-9+]/', '', $guardianPhoneRaw) ?? '') : null;
+                    if ($guardianPhoneRaw !== '' && ($guardianPhone === '' || !preg_match('/^\\+?[0-9]{7,15}$/', $guardianPhone))) throw new RuntimeException('INVALID_GUARDIAN_MOBILE');
+                    if ($studentId !== '') {
+                        $rollCheck = $db->prepare('SELECT 1 FROM student_profiles sp JOIN users u ON u.id=sp.user_id WHERE u.academy_id=? AND sp.roll=? LIMIT 1');
+                        $rollCheck->execute([$academyId,$studentId]);
+                        if ($rollCheck->fetchColumn()) throw new RuntimeException('STUDENT_ID_ALREADY_EXISTS');
+                    }
+                } else {
+                    $specialty = trim((string)($row['specialty'] ?? '')) ?: null;
+                    if ($specialty !== null && api_text_length($specialty) > 120) throw new RuntimeException('INVALID_SPECIALTY');
+                }
+
+                $db->beginTransaction();
+                $temporaryPassword = api_generate_temporary_password(12);
+                $now = api_now();
+                $insertUser = $db->prepare("INSERT INTO users(academy_id,email,phone,display_name,password_hash,role,status,created_at,must_change_password)
+                    VALUES(?,?,?,?,?,?, 'pending', ?,1)");
+                $insertUser->execute([$academyId,$email,$phone,$name,password_hash($temporaryPassword,PASSWORD_DEFAULT),$rosterRole,$now]);
+                $userId = (int)$db->lastInsertId();
+
+                if ($rosterRole === 'student') {
+                    if ($studentId === '') $studentId = (string)$academy['code'] . '-S-' . str_pad((string)$userId, 6, '0', STR_PAD_LEFT);
+                    $db->prepare("INSERT INTO student_profiles(user_id,roll,level,status,guardian_name,guardian_phone)
+                        VALUES(?,?,?,'pending',?,?)")->execute([$userId,$studentId,$level,$guardianName,$guardianPhone]);
+                    $loginId = $studentId;
+                } else {
+                    $db->prepare("INSERT INTO ustad_profiles(user_id,specialty,status) VALUES(?,?,'pending')")
+                        ->execute([$userId,$specialty]);
+                    $loginId = 'U-' . str_pad((string)$userId, 6, '0', STR_PAD_LEFT);
+                }
+
+                $db->prepare("INSERT INTO approval_requests(academy_id,user_id,requested_role,status,requested_at)
+                    VALUES(?,?,?,'pending',?)")->execute([$academyId,$userId,$rosterRole,$now]);
+                api_audit($db,$academyId,(int)$user['id'],'roster.imported','user',(string)$userId,[
+                    'role'=>$rosterRole,'rowNumber'=>$rowNumber,'loginId'=>$loginId,'mustChangePassword'=>true
+                ]);
+                $db->commit();
+
+                $createdItems[] = ['rowNumber'=>$rowNumber,'userId'=>$userId,'role'=>$rosterRole,'name'=>$name,'loginId'=>$loginId,'status'=>'pending'];
+                $credentials[] = ['rowNumber'=>$rowNumber,'role'=>$rosterRole,'name'=>$name,'loginId'=>$loginId,'email'=>$email,'mobile'=>$phone,'temporaryPassword'=>$temporaryPassword];
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) $db->rollBack();
+                $errors[] = ['rowNumber'=>$rowNumber,'name'=>trim((string)($row['full_name']??'')),'error'=>$e->getMessage()];
+            }
+        }
+
+        api_json_response([
+            'ok'=>true,
+            'academyCode'=>$academy['code'],
+            'role'=>$rosterRole,
+            'created'=>count($createdItems),
+            'failed'=>count($errors),
+            'approvalRequired'=>true,
+            'mustChangePassword'=>true,
+            'credentialsShownOnce'=>true,
+            'items'=>$createdItems,
+            'credentials'=>$credentials,
+            'errors'=>$errors,
+        ]);
+    }
+
+    if ($method === 'GET' && $path === 'student-credentials') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'vartex_admin']);
+        $sql = 'SELECT u.id AS user_id, u.display_name, u.email, u.phone,
+                       u.status AS account_status, u.last_login,
+                       sp.roll AS student_id, sp.level, sp.status AS student_status,
+                       a.name AS academy_name, a.code AS academy_code
+                FROM users u
+                JOIN student_profiles sp ON sp.user_id = u.id
+                JOIN academies a ON a.id = u.academy_id
+                WHERE u.role = ?';
+        $params = ['student'];
+        if ($user['role'] === 'principal') {
+            $sql .= ' AND u.academy_id = ?';
+            $params[] = (int) $user['academy_id'];
+        }
+        $sql .= ' ORDER BY a.name, CASE WHEN sp.roll IS NULL THEN 1 ELSE 0 END, sp.roll, u.display_name';
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        api_json_response(['ok' => true, 'items' => $stmt->fetchAll()]);
+    }
+
+    if ($method === 'POST' && count($segments) === 3 && $segments[0] === 'student-credentials' && ctype_digit($segments[1]) && $segments[2] === 'reset-password') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'vartex_admin']);
+        $studentUserId = (int) $segments[1];
+        $stmt = $db->prepare(
+            'SELECT u.id, u.academy_id, u.role, u.display_name, a.code AS academy_code
+             FROM users u JOIN student_profiles sp ON sp.user_id = u.id
+             JOIN academies a ON a.id = u.academy_id WHERE u.id = ?'
+        );
+        $stmt->execute([$studentUserId]);
+        $student = $stmt->fetch();
+        if (!$student || $student['role'] !== 'student') api_error('STUDENT_NOT_FOUND', 404);
+        if ($user['role'] === 'principal' && (int) $student['academy_id'] !== (int) $user['academy_id']) {
+            api_error('STUDENT_NOT_FOUND', 404);
+        }
+        $temporaryPassword = api_generate_temporary_password(12);
+        $db->prepare('UPDATE users SET password_hash = ?, must_change_password = 1 WHERE id = ?')
+            ->execute([password_hash($temporaryPassword, PASSWORD_DEFAULT), $studentUserId]);
+        api_audit(
+            $db,
+            (int) $student['academy_id'],
+            (int) $user['id'],
+            'student.password_reset',
+            'student',
+            (string) $studentUserId,
+            ['academyCode' => $student['academy_code'], 'forceChangeOnNextLogin' => true]
+        );
+        api_json_response([
+            'ok' => true,
+            'studentUserId' => $studentUserId,
+            'studentName' => $student['display_name'],
+            'academyCode' => $student['academy_code'],
+            'temporaryPassword' => $temporaryPassword,
+            'mustChangePassword' => true,
+            'shownOnce' => true,
+        ]);
     }
 
     if ($method === 'GET' && $path === 'students') {
@@ -1275,6 +1514,51 @@ try {
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'live.settings_updated','academy',(string)$user['academy_id']);api_json_response(['ok'=>true]);
     }
 
+    if($method==='POST'&&$path==='live/sessions/start'){
+        api_require_csrf();
+        $user=api_current_user($db);
+        api_require_role($user,['principal','ustad']);
+        $body=api_request_json();
+        $title=trim((string)($body['title']??''));
+        if($title==='')$title='অতিরিক্ত লাইভ অডিও ক্লাস';
+        if(api_text_length($title)>100)api_error('LIVE_CLASS_TITLE_TOO_LONG',422);
+        $duration=(int)($body['durationMinutes']??60);
+        if($duration<15||$duration>180)api_error('INVALID_LIVE_CLASS_DURATION',422);
+        $academyId=(int)$user['academy_id'];
+        $settingsStmt=$db->prepare('SELECT timezone FROM academy_live_settings WHERE academy_id=?');
+        $settingsStmt->execute([$academyId]);
+        $timezoneName=(string)($settingsStmt->fetchColumn()?:'Asia/Dhaka');
+        try{$timezone=new DateTimeZone($timezoneName);}catch(Throwable $e){$timezone=new DateTimeZone('Asia/Dhaka');}
+        $localNow=new DateTimeImmutable('now',$timezone);
+        $startUtc=$localNow->setTimezone(new DateTimeZone('UTC'));
+        $endUtc=$startUtc->modify('+'.$duration.' minutes');
+        $ustadId=0;
+        if($user['role']==='ustad'){
+            $ustadId=(int)$user['id'];
+        }else{
+            $ustadId=(int)($body['ustadUserId']??0);
+            if($ustadId>0){
+                $check=$db->prepare("SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='ustad' AND u.status='approved' AND p.status='active'");
+                $check->execute([$ustadId,$academyId]);
+                if((int)$check->fetchColumn()!==1)api_error('USTAD_NOT_AVAILABLE',422);
+            }
+        }
+        $academyStmt=$db->prepare('SELECT room_slug FROM academies WHERE id=?');
+        $academyStmt->execute([$academyId]);
+        $roomSlug=(string)$academyStmt->fetchColumn();
+        if($roomSlug==='')api_error('ACADEMY_NOT_FOUND',404);
+        $room='Tadabbur-'.$roomSlug.'-extra-'.bin2hex(random_bytes(10));
+        $sessionDate=$localNow->format('Y-m-d');
+        $nowIso=api_now();
+        $stmt=$db->prepare("INSERT INTO live_sessions(academy_id,session_date,session_type,title,created_by,starts_at,ends_at,ustad_user_id,status,room_name,created_at,updated_at) VALUES(?,?,'adhoc',?,?,?,?,?,'live',?,?,?)");
+        $stmt->execute([$academyId,$sessionDate,$title,(int)$user['id'],$startUtc->format('Y-m-d\TH:i:s\Z'),$endUtc->format('Y-m-d\TH:i:s\Z'),$ustadId?:null,$room,$nowIso,$nowIso]);
+        $sessionId=(int)$db->lastInsertId();
+        api_audit($db,$academyId,(int)$user['id'],'live.adhoc_session_started','live_session',(string)$sessionId,['title'=>$title,'durationMinutes'=>$duration,'ustadUserId'=>$ustadId?:null]);
+        $read=$db->prepare('SELECT s.*,u.display_name AS ustad_name FROM live_sessions s LEFT JOIN users u ON u.id=s.ustad_user_id WHERE s.id=? AND s.academy_id=?');
+        $read->execute([$sessionId,$academyId]);
+        api_json_response(['ok'=>true,'session'=>$read->fetch()],201);
+    }
+
     if($method==='GET'&&$path==='live/sessions'){
         $user=api_current_user($db);$academyId=(int)$user['academy_id'];
         if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);}
@@ -1294,14 +1578,124 @@ try {
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'live.session_ustad_assigned','live_session',$segments[2],['ustadUserId'=>$ustadId?:null]);api_json_response(['ok'=>true]);
     }
 
+    if($method==='GET'&&$path==='certificates'){
+        $user=api_current_user($db);
+        api_require_role($user,['principal','student','ustad','vartex_admin']);
+        $academyId=(int)($user['academy_id']??0);
+        if($user['role']==='vartex_admin'){
+            $code=strtoupper(trim((string)($_GET['academyCode']??'')));
+            if($code==='')api_error('ACADEMY_CODE_REQUIRED',422);
+            $academy=api_get_academy($db,$code);$academyId=(int)$academy['id'];
+        }
+        if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);
+        $where='c.academy_id=?';$params=[$academyId];
+        if($user['role']==='student'){$where.=' AND c.student_user_id=?';$params[]=(int)$user['id'];}
+        elseif($user['role']==='ustad'){$where.=' AND EXISTS(SELECT 1 FROM student_profiles spx WHERE spx.user_id=c.student_user_id AND spx.ustad_user_id=?)';$params[]=(int)$user['id'];}
+        $stmt=$db->prepare("SELECT c.id,c.academy_id,c.student_user_id,c.certificate_no,c.certificate_type,c.issue_date,c.effective_date,c.course_title,c.reason,c.remarks,c.status,c.issued_by,c.revoked_by,c.revoked_at,c.revoke_reason,c.created_at,c.updated_at,s.display_name AS student_name,sp.roll AS student_id,sp.level AS student_level,sp.guardian_name,a.name AS academy_name,issuer.display_name AS issued_by_name,revoker.display_name AS revoked_by_name FROM academy_certificates c JOIN users s ON s.id=c.student_user_id JOIN student_profiles sp ON sp.user_id=s.id JOIN academies a ON a.id=c.academy_id JOIN users issuer ON issuer.id=c.issued_by LEFT JOIN users revoker ON revoker.id=c.revoked_by WHERE ".$where." ORDER BY c.created_at DESC,c.id DESC LIMIT 500");
+        $stmt->execute($params);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+    }
+
+    if($method==='POST'&&$path==='certificates'){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal']);
+        $body=api_request_json();$academyId=(int)$user['academy_id'];
+        $studentUserId=(int)($body['studentUserId']??0);
+        $type=strtolower(trim((string)($body['certificateType']??'')));
+        if(!in_array($type,['transfer','studentship','completion'],true))api_error('INVALID_CERTIFICATE_TYPE',422);
+        $issueDate=trim((string)($body['issueDate']??gmdate('Y-m-d')));
+        $effectiveDate=trim((string)($body['effectiveDate']??''));
+        $validDate=static function(string $value):bool{
+            if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$value))return false;
+            $date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);
+            return $date instanceof DateTimeImmutable && $date->format('Y-m-d')===$value;
+        };
+        if(!$validDate($issueDate))api_error('INVALID_ISSUE_DATE',422);
+        if($effectiveDate!==''&&!$validDate($effectiveDate))api_error('INVALID_EFFECTIVE_DATE',422);
+        $courseTitle=trim((string)($body['courseTitle']??''));
+        $reason=trim((string)($body['reason']??''));
+        $remarks=trim((string)($body['remarks']??''));
+        if($type==='transfer'&&$reason==='')api_error('TRANSFER_REASON_REQUIRED',422);
+        if($type==='completion'&&$courseTitle==='')api_error('COMPLETION_COURSE_REQUIRED',422);
+        if($type==='completion'&&$effectiveDate==='')api_error('COMPLETION_DATE_REQUIRED',422);
+        if(api_text_length($courseTitle)>150||api_text_length($reason)>300||api_text_length($remarks)>500)api_error('CERTIFICATE_FIELD_TOO_LONG',422);
+        $studentStmt=$db->prepare("SELECT u.id,u.display_name,sp.roll,sp.level,sp.guardian_name FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='student' AND u.status='approved' AND sp.status='active'");
+        $studentStmt->execute([$studentUserId,$academyId]);$student=$studentStmt->fetch();
+        if(!$student)api_error('ACTIVE_STUDENT_NOT_FOUND',404);
+        $academyStmt=$db->prepare('SELECT code,name FROM academies WHERE id=?');$academyStmt->execute([$academyId]);$academy=$academyStmt->fetch();
+        if(!$academy)api_error('ACADEMY_NOT_FOUND',404);
+        $typeCode=['transfer'=>'TC','studentship'=>'SC','completion'=>'CC'][$type];
+        $now=api_now();$placeholder='TMP-'.bin2hex(random_bytes(10));
+        try{
+            $db->beginTransaction();
+            $insert=$db->prepare("INSERT INTO academy_certificates(academy_id,student_user_id,certificate_no,certificate_type,issue_date,effective_date,course_title,reason,remarks,status,issued_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,'issued',?,?,?)");
+            $insert->execute([$academyId,$studentUserId,$placeholder,$type,$issueDate,$effectiveDate!==''?$effectiveDate:null,$courseTitle!==''?$courseTitle:null,$reason!==''?$reason:null,$remarks!==''?$remarks:null,(int)$user['id'],$now,$now]);
+            $certificateId=(int)$db->lastInsertId();
+            $certificateNo=strtoupper((string)$academy['code']).'-'.$typeCode.'-'.substr($issueDate,0,4).'-'.str_pad((string)$certificateId,6,'0',STR_PAD_LEFT);
+            $db->prepare('UPDATE academy_certificates SET certificate_no=?,updated_at=? WHERE id=? AND academy_id=?')->execute([$certificateNo,$now,$certificateId,$academyId]);
+            api_audit($db,$academyId,(int)$user['id'],'academy.certificate_issued','academy_certificate',(string)$certificateId,['certificateNo'=>$certificateNo,'certificateType'=>$type,'studentUserId'=>$studentUserId]);
+            $db->commit();
+            api_json_response(['ok'=>true,'certificate'=>['id'=>$certificateId,'certificateNo'=>$certificateNo,'certificateType'=>$type,'studentUserId'=>$studentUserId,'studentName'=>$student['display_name'],'studentId'=>$student['roll'],'issueDate'=>$issueDate,'status'=>'issued']],201);
+        }catch(Throwable $e){
+            if($db->inTransaction())$db->rollBack();
+            error_log('Academy certificate issue failed: '.$e->getMessage());
+            api_error('CERTIFICATE_ISSUE_FAILED',500);
+        }
+    }
+
+    if($method==='PATCH'&&count($segments)===3&&$segments[0]==='certificates'&&ctype_digit($segments[1])&&$segments[2]==='revoke'){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal']);
+        $body=api_request_json();$reason=trim((string)($body['reason']??''));
+        if($reason==='')api_error('REVOCATION_REASON_REQUIRED',422);
+        if(api_text_length($reason)>500)api_error('REVOCATION_REASON_TOO_LONG',422);
+        $id=(int)$segments[1];$academyId=(int)$user['academy_id'];
+        $find=$db->prepare('SELECT certificate_no,status FROM academy_certificates WHERE id=? AND academy_id=?');$find->execute([$id,$academyId]);$certificate=$find->fetch();
+        if(!$certificate)api_error('CERTIFICATE_NOT_FOUND',404);
+        if($certificate['status']!=='issued')api_error('CERTIFICATE_ALREADY_REVOKED',409);
+        $now=api_now();
+        try{
+            $db->beginTransaction();
+            $update=$db->prepare("UPDATE academy_certificates SET status='revoked',revoked_by=?,revoked_at=?,revoke_reason=?,updated_at=? WHERE id=? AND academy_id=? AND status='issued'");
+            $update->execute([(int)$user['id'],$now,$reason,$now,$id,$academyId]);
+            if($update->rowCount()!==1){$db->rollBack();api_error('CERTIFICATE_ALREADY_REVOKED',409);}
+            api_audit($db,$academyId,(int)$user['id'],'academy.certificate_revoked','academy_certificate',(string)$id,['certificateNo'=>$certificate['certificate_no'],'reason'=>$reason]);
+            $db->commit();
+        }catch(Throwable $e){
+            if($db->inTransaction())$db->rollBack();
+            error_log('Academy certificate revoke failed: '.$e->getMessage());
+            api_error('CERTIFICATE_REVOKE_FAILED',500);
+        }
+        api_json_response(['ok'=>true,'status'=>'revoked']);
+    }
+
     if($method==='GET'&&$path==='live/attendance'){
-        $user=api_current_user($db);$params=[(int)$user['academy_id']];$where='a.academy_id=?';$sessionId=(int)($_GET['sessionId']??0);
-        if($sessionId>0){$where.=' AND a.session_id=?';$params[]=$sessionId;}
-        if($user['role']==='student'){$where.=' AND a.student_user_id=?';$params[]=(int)$user['id'];}
-        elseif($user['role']==='ustad'){$where.=' AND (s.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp WHERE sp.user_id=a.student_user_id AND sp.ustad_user_id=?))';$params[]=(int)$user['id'];$params[]=(int)$user['id'];}
-        elseif(!in_array($user['role'],['principal','vartex_admin'],true))api_error('FORBIDDEN',403);
-        if($user['role']==='vartex_admin'){$code=strtoupper(trim((string)($_GET['academyCode']??'')));$find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);$params[0]=(int)$find->fetchColumn();if($params[0]<=0)api_error('ACADEMY_NOT_FOUND',404);}
-        $stmt=$db->prepare('SELECT a.*,u.display_name AS student_name,sp.roll,s.session_date,s.session_type,s.starts_at,s.ends_at FROM live_attendance a JOIN users u ON u.id=a.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN live_sessions s ON s.id=a.session_id WHERE '.$where.' ORDER BY a.checkin_at DESC LIMIT 500');$stmt->execute($params);api_json_response(['ok'=>true,'items'=>$stmt->fetchAll()]);
+        $user=api_current_user($db);
+        $academyId=(int)($user['academy_id']??0);
+        if($user['role']==='vartex_admin'){
+            $code=strtoupper(trim((string)($_GET['academyCode']??'')));
+            $find=$db->prepare('SELECT id FROM academies WHERE code=?');$find->execute([$code]);
+            $academyId=(int)$find->fetchColumn();if($academyId<=0)api_error('ACADEMY_NOT_FOUND',404);
+        } elseif(!in_array($user['role'],['student','ustad','principal'],true)) api_error('FORBIDDEN',403);
+        $staleCutoff=gmdate('Y-m-d\\TH:i:s\\Z',time()-90);
+        $stale=$db->prepare("UPDATE hifz_live_attendance SET left_at=last_seen_at,duration_seconds=MAX(0,CAST(strftime('%s',last_seen_at) AS INTEGER)-CAST(strftime('%s',joined_at) AS INTEGER)),updated_at=? WHERE academy_id=? AND left_at IS NULL AND last_seen_at<?");
+        $stale->execute([api_now(),$academyId,$staleCutoff]);
+        $sessionId=(int)($_GET['sessionId']??0);
+        $liveWhere='a.academy_id=?';$liveParams=[$academyId];
+        if($sessionId>0){$liveWhere.=' AND a.session_id=?';$liveParams[]=$sessionId;}
+        if($user['role']==='student'){$liveWhere.=' AND a.student_user_id=?';$liveParams[]=(int)$user['id'];}
+        elseif($user['role']==='ustad'){$liveWhere.=' AND (s.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp2 WHERE sp2.user_id=a.student_user_id AND sp2.ustad_user_id=?))';$liveParams[]=(int)$user['id'];$liveParams[]=(int)$user['id'];}
+        $liveStmt=$db->prepare('SELECT a.*,u.display_name AS student_name,sp.roll,s.session_date,s.session_type,s.starts_at,s.ends_at FROM live_attendance a JOIN users u ON u.id=a.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN live_sessions s ON s.id=a.session_id WHERE '.$liveWhere.' ORDER BY a.checkin_at DESC LIMIT 500');
+        $liveStmt->execute($liveParams);$items=$liveStmt->fetchAll();
+        foreach($items as &$item){$item['record_type']='live_session';}unset($item);
+
+        // Hifz room presence is not attached to a scheduled live_session; omit it from a session-specific query.
+        if ($sessionId <= 0) {
+            $hifzWhere='ha.academy_id=?';$hifzParams=[$academyId];
+            if($user['role']==='student'){$hifzWhere.=' AND ha.student_user_id=?';$hifzParams[]=(int)$user['id'];}
+            elseif($user['role']==='ustad'){$hifzWhere.=' AND (ha.ustad_user_id=? OR EXISTS(SELECT 1 FROM student_profiles sp2 WHERE sp2.user_id=ha.student_user_id AND sp2.ustad_user_id=?))';$hifzParams[]=(int)$user['id'];$hifzParams[]=(int)$user['id'];}
+            $hifzStmt=$db->prepare("SELECT ha.id,ha.academy_id,NULL AS session_id,ha.student_user_id,'hifz_live' AS source,ha.status,ha.joined_at AS checkin_at,ha.joined_at,ha.left_at,ha.duration_seconds,ha.verified_by,ha.verified_at,ha.verification_note,ha.created_at,ha.updated_at,u.display_name AS student_name,sp.roll,date(ha.joined_at) AS session_date,'hifz_live' AS session_type,ha.ustad_user_id,ustad.display_name AS ustad_name,'hifz_live' AS record_type FROM hifz_live_attendance ha JOIN users u ON u.id=ha.student_user_id LEFT JOIN student_profiles sp ON sp.user_id=u.id JOIN users ustad ON ustad.id=ha.ustad_user_id WHERE ".$hifzWhere." ORDER BY ha.joined_at DESC LIMIT 500");
+            $hifzStmt->execute($hifzParams);$items=array_merge($items,$hifzStmt->fetchAll());
+        }
+        usort($items,static fn(array $a,array $b):int=>strcmp((string)$b['checkin_at'],(string)$a['checkin_at']));
+        api_json_response(['ok'=>true,'items'=>array_slice($items,0,500)]);
     }
 
     if($method==='POST'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='sessions'&&in_array($segments[2],['whatsapp-checkin','jitsi-checkin','jitsi-leave'],true)){
@@ -1322,6 +1716,20 @@ try {
         else{$db->prepare('INSERT INTO live_attendance(academy_id,session_id,student_user_id,source,status,checkin_at,joined_at,created_at,updated_at) VALUES(?,?,?,?,\'pending\',?,?,?,?)')->execute([(int)$user['academy_id'],$sessionId,(int)$user['id'],$source,api_now(),api_now(),api_now(),api_now()]);$attendanceId=(int)$db->lastInsertId();}
         $event=$source==='whatsapp'?'student_self_report':'jitsi_client_join_event';$db->prepare('INSERT INTO live_attendance_events(attendance_id,event_type,event_at,metadata_json) VALUES(?,?,?,?)')->execute([$attendanceId,$event,api_now(),json_encode(['source'=>$source],JSON_UNESCAPED_SLASHES)]);
         api_audit($db,(int)$user['academy_id'],(int)$user['id'],'attendance.'.$source.'_reported','live_attendance',(string)$attendanceId,['sessionId'=>$sessionId]);api_json_response(['ok'=>true,'attendanceId'=>$attendanceId,'status'=>'pending','source'=>$source],$row?200:201);
+    }
+
+    if($method==='PATCH'&&count($segments)===3&&$segments[0]==='hifz'&&$segments[1]==='live-attendance'&&ctype_digit($segments[2])){
+        api_require_csrf();$user=api_current_user($db);api_require_role($user,['principal','ustad']);
+        $body=api_request_json();$decision=(string)($body['decision']??'');
+        if(!in_array($decision,['verify','reject'],true))api_error('INVALID_ATTENDANCE_DECISION',422);
+        $stmt=$db->prepare('SELECT * FROM hifz_live_attendance WHERE id=? AND academy_id=?');$stmt->execute([(int)$segments[2],(int)$user['academy_id']]);$row=$stmt->fetch();
+        if(!$row)api_error('ATTENDANCE_NOT_FOUND',404);
+        if($user['role']==='ustad'&&(int)$row['ustad_user_id']!==(int)$user['id'])api_error('FORBIDDEN',403);
+        $status=$decision==='verify'?'verified':'rejected';$now=api_now();
+        $db->prepare('UPDATE hifz_live_attendance SET status=?,verified_by=?,verified_at=?,verification_note=?,updated_at=? WHERE id=?')
+            ->execute([$status,(int)$user['id'],$now,trim((string)($body['note']??''))?:null,$now,(int)$row['id']]);
+        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'hifz.attendance.'.$decision,'hifz_live_attendance',(string)$row['id'],['studentUserId'=>(int)$row['student_user_id']]);
+        api_json_response(['ok'=>true,'status'=>$status]);
     }
 
     if($method==='PATCH'&&count($segments)===3&&$segments[0]==='live'&&$segments[1]==='attendance'&&ctype_digit($segments[2])){
@@ -1461,13 +1869,18 @@ try {
         }
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $mime = $finfo->file($file['tmp_name']) ?: '';
+        // fileinfo may report the container MIME (video/webm, video/mp4,
+        // application/ogg) even when MediaRecorder captured audio only.
         $extensions = [
             'audio/webm' => 'webm',
+            'video/webm' => 'webm',
             'audio/ogg' => 'ogg',
+            'application/ogg' => 'ogg',
             'audio/wav' => 'wav',
             'audio/x-wav' => 'wav',
             'audio/mpeg' => 'mp3',
             'audio/mp4' => 'm4a',
+            'video/mp4' => 'm4a',
             'audio/aac' => 'aac',
         ];
         if (!isset($extensions[$mime])) api_error('UNSUPPORTED_AUDIO_FORMAT', 415, ['mimeType' => $mime]);
@@ -1693,6 +2106,165 @@ try {
         api_json_response(['ok'=>true,'recitationId'=>$recitationId,'completedLessonId'=>(int)$active['id'],'nextLessonId'=>$nextLessonId],201);
     }
 
+    if ($method === 'GET' && $path === 'hifz/live-rooms') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad', 'student']);
+        $academyId = (int) $user['academy_id'];
+        $staleBefore = gmdate('Y-m-d\\TH:i:s\\Z', time() - 180);
+        $db->prepare(
+            'UPDATE hifz_live_rooms SET is_live=0, updated_at=?
+             WHERE academy_id=? AND is_live=1 AND (last_heartbeat IS NULL OR last_heartbeat < ?)'
+        )->execute([api_now(), $academyId, $staleBefore]);
+
+        $baseSql = 'SELECT u.id AS ustad_user_id, u.display_name AS ustad_name,
+                           COALESCE(r.is_live,0) AS is_live, r.started_at, r.last_heartbeat
+                    FROM users u
+                    JOIN ustad_profiles up ON up.user_id=u.id
+                    LEFT JOIN hifz_live_rooms r ON r.academy_id=u.academy_id AND r.ustad_user_id=u.id
+                    WHERE u.academy_id=? AND u.role=\'ustad\'
+                      AND u.status=\'approved\' AND up.status=\'active\'';
+        $params = [$academyId];
+        if ($user['role'] === 'ustad') {
+            $baseSql .= ' AND u.id=?';
+            $params[] = (int) $user['id'];
+        } elseif ($user['role'] === 'student') {
+            $assignment = $db->prepare(
+                "SELECT ustad_user_id FROM student_profiles
+                 WHERE user_id=? AND status='active' AND ustad_user_id IS NOT NULL"
+            );
+            $assignment->execute([(int) $user['id']]);
+            $assignedUstadId = (int) ($assignment->fetchColumn() ?: 0);
+            if ($assignedUstadId <= 0) api_json_response(['ok'=>true,'items'=>[]]);
+            $baseSql .= ' AND u.id=?';
+            $params[] = $assignedUstadId;
+        }
+        $baseSql .= ' ORDER BY u.display_name COLLATE NOCASE';
+        $stmt = $db->prepare($baseSql);
+        $stmt->execute($params);
+        $items = array_map(static function (array $row): array {
+            $row['ustad_user_id'] = (int) $row['ustad_user_id'];
+            $row['is_live'] = (bool) $row['is_live'];
+            return $row;
+        }, $stmt->fetchAll());
+        api_json_response(['ok'=>true,'items'=>$items]);
+    }
+
+    if ($method === 'POST' && count($segments) === 5 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' &&
+        ctype_digit($segments[2]) && $segments[3] === 'presence' &&
+        in_array($segments[4], ['join','heartbeat','leave'], true)) {
+        api_require_csrf();
+        $user=api_current_user($db);api_require_role($user,['student']);
+        $ustadId=(int)$segments[2];$action=$segments[4];$academyId=(int)$user['academy_id'];$studentId=(int)$user['id'];$now=api_now();
+        $assignment=$db->prepare("SELECT sp.ustad_user_id FROM student_profiles sp JOIN users su ON su.id=sp.user_id WHERE sp.user_id=? AND su.academy_id=? AND sp.status='active'");
+        $assignment->execute([$studentId,$academyId]);
+        if((int)($assignment->fetchColumn()?:0)!==$ustadId)api_error('HIFZ_ROOM_NOT_ASSIGNED',403);
+        if($action!=='leave'){
+            $room=$db->prepare("SELECT is_live,last_heartbeat FROM hifz_live_rooms WHERE academy_id=? AND ustad_user_id=?");
+            $room->execute([$academyId,$ustadId]);$roomRow=$room->fetch();
+            $freshAfter=gmdate('Y-m-d\\TH:i:s\\Z',time()-180);
+            if(!$roomRow||!(int)$roomRow['is_live']||empty($roomRow['last_heartbeat'])||$roomRow['last_heartbeat']<$freshAfter)api_error('HIFZ_ROOM_NOT_LIVE',409);
+        }
+        if($action==='join'){
+            $existing=$db->prepare('SELECT id FROM hifz_live_attendance WHERE academy_id=? AND ustad_user_id=? AND student_user_id=? AND left_at IS NULL');
+            $existing->execute([$academyId,$ustadId,$studentId]);$row=$existing->fetch();
+            if($row){$attendanceId=(int)$row['id'];$db->prepare('UPDATE hifz_live_attendance SET last_seen_at=?,updated_at=? WHERE id=?')->execute([$now,$now,$attendanceId]);}
+            else{
+                $db->prepare('INSERT INTO hifz_live_attendance(academy_id,ustad_user_id,student_user_id,joined_at,last_seen_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')->execute([$academyId,$ustadId,$studentId,$now,$now,$now,$now]);
+                $existing->execute([$academyId,$ustadId,$studentId]);$row=$existing->fetch();
+                if(!$row)api_error('HIFZ_ATTENDANCE_CREATE_FAILED',500);
+                $attendanceId=(int)$row['id'];
+            }
+            api_audit($db,$academyId,$studentId,'hifz.room_presence_joined','hifz_live_attendance',(string)$attendanceId,['ustadUserId'=>$ustadId]);
+            api_json_response(['ok'=>true,'attendanceId'=>$attendanceId,'presence'=>'joined']);
+        }
+        if($action==='heartbeat'){
+            $stmt=$db->prepare('UPDATE hifz_live_attendance SET last_seen_at=?,updated_at=? WHERE academy_id=? AND ustad_user_id=? AND student_user_id=? AND left_at IS NULL');
+            $stmt->execute([$now,$now,$academyId,$ustadId,$studentId]);
+            if($stmt->rowCount()===0)api_error('HIFZ_ATTENDANCE_JOIN_NOT_FOUND',404);
+            api_json_response(['ok'=>true,'presence'=>'active']);
+        }
+        $existing=$db->prepare('SELECT id,joined_at FROM hifz_live_attendance WHERE academy_id=? AND ustad_user_id=? AND student_user_id=? AND left_at IS NULL');
+        $existing->execute([$academyId,$ustadId,$studentId]);$row=$existing->fetch();
+        if(!$row)api_json_response(['ok'=>true,'alreadyLeft'=>true]);
+        $seconds=max(0,(new DateTimeImmutable($now,new DateTimeZone('UTC')))->getTimestamp()-(new DateTimeImmutable((string)$row['joined_at'],new DateTimeZone('UTC')))->getTimestamp());
+        $db->prepare('UPDATE hifz_live_attendance SET left_at=?,last_seen_at=?,duration_seconds=?,updated_at=? WHERE id=?')->execute([$now,$now,$seconds,$now,(int)$row['id']]);
+        api_audit($db,$academyId,$studentId,'hifz.room_presence_left','hifz_live_attendance',(string)$row['id'],['ustadUserId'=>$ustadId,'durationSeconds'=>$seconds]);
+        api_json_response(['ok'=>true,'presence'=>'left','durationSeconds'=>$seconds]);
+    }
+
+    if ($method === 'POST' && count($segments) === 4 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' &&
+        ctype_digit($segments[2]) && $segments[3] === 'heartbeat') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['ustad']);
+        $ustadId = (int) $segments[2];
+        if ($ustadId !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        $activeUstad = $db->prepare(
+            "SELECT COUNT(*) FROM users u JOIN ustad_profiles up ON up.user_id=u.id
+             WHERE u.id=? AND u.academy_id=? AND u.role='ustad'
+               AND u.status='approved' AND up.status='active'"
+        );
+        $activeUstad->execute([$ustadId,(int) $user['academy_id']]);
+        if ((int) $activeUstad->fetchColumn() !== 1) api_error('USTAD_NOT_ACTIVE', 403);
+        $now = api_now();
+        $stmt = $db->prepare(
+            'UPDATE hifz_live_rooms SET last_heartbeat=?, updated_at=?
+             WHERE academy_id=? AND ustad_user_id=? AND is_live=1'
+        );
+        $stmt->execute([$now,$now,(int) $user['academy_id'],$ustadId]);
+        api_json_response(['ok'=>true,'live'=>$stmt->rowCount() > 0]);
+    }
+
+    if ($method === 'POST' && count($segments) === 3 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' && ctype_digit($segments[2])) {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['ustad']);
+        $ustadId = (int) $segments[2];
+        if ($ustadId !== (int) $user['id']) api_error('FORBIDDEN', 403);
+        $activeUstad = $db->prepare(
+            "SELECT COUNT(*) FROM users u JOIN ustad_profiles up ON up.user_id=u.id
+             WHERE u.id=? AND u.academy_id=? AND u.role='ustad'
+               AND u.status='approved' AND up.status='active'"
+        );
+        $activeUstad->execute([$ustadId,(int) $user['academy_id']]);
+        if ((int) $activeUstad->fetchColumn() !== 1) api_error('USTAD_NOT_ACTIVE', 403);
+        $body = api_request_json();
+        if (!array_key_exists('isLive', $body) || !is_bool($body['isLive'])) {
+            api_error('INVALID_LIVE_ROOM_STATE', 422);
+        }
+        $now = api_now();
+        $isLive = $body['isLive'];
+        $stmt = $db->prepare(
+            'INSERT INTO hifz_live_rooms(academy_id,ustad_user_id,is_live,started_at,last_heartbeat,updated_at)
+             VALUES(?,?,?,?,?,?)
+             ON CONFLICT(academy_id,ustad_user_id) DO UPDATE SET
+               is_live=excluded.is_live,
+               started_at=CASE
+                 WHEN excluded.is_live=1 AND hifz_live_rooms.is_live=0 THEN excluded.started_at
+                 WHEN excluded.is_live=0 THEN NULL
+                 ELSE hifz_live_rooms.started_at
+               END,
+               last_heartbeat=excluded.last_heartbeat,
+               updated_at=excluded.updated_at'
+        );
+        $stmt->execute([(int) $user['academy_id'],$ustadId,$isLive?1:0,$isLive?$now:null,$now,$now]);
+        if(!$isLive){
+            $openRows=$db->prepare('SELECT id,joined_at FROM hifz_live_attendance WHERE academy_id=? AND ustad_user_id=? AND left_at IS NULL');
+            $openRows->execute([(int)$user['academy_id'],$ustadId]);
+            foreach($openRows->fetchAll() as $openRow){
+                $closedAt=$now;$seconds=max(0,(new DateTimeImmutable($closedAt,new DateTimeZone('UTC')))->getTimestamp()-(new DateTimeImmutable((string)$openRow['joined_at'],new DateTimeZone('UTC')))->getTimestamp());
+                $db->prepare('UPDATE hifz_live_attendance SET left_at=?,last_seen_at=?,duration_seconds=?,updated_at=? WHERE id=? AND left_at IS NULL')->execute([$closedAt,$closedAt,$seconds,$closedAt,(int)$openRow['id']]);
+            }
+        }
+        api_audit($db,(int) $user['academy_id'],(int) $user['id'],
+            $isLive?'hifz.live_room_started':'hifz.live_room_stopped',
+            'hifz_live_room',(string) $ustadId,['isLive'=>$isLive]);
+        api_json_response(['ok'=>true,'ustadUserId'=>$ustadId,'isLive'=>$isLive]);
+    }
+
     if ($method === 'GET' && $path === 'hifz/lessons') {
         $user = api_current_user($db);
         $sql = 'SELECT l.*, student.display_name AS student_name, sp.roll AS student_roll, teacher.display_name AS ustad_name
@@ -1869,6 +2441,29 @@ try {
             'fileSizeKb' => $fileSizeKb, 'audioSourceType' => $audioSourceType,
         ]);
         api_json_response(['ok' => true, 'recitationId' => $id], 201);
+    }
+
+    if ($method === 'POST' && count($segments) === 4 && $segments[0] === 'hifz' && $segments[1] === 'recitations' && ctype_digit($segments[2]) && $segments[3] === 'listened') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['ustad']);
+        $recitationId = (int) $segments[2];
+        $stmt = $db->prepare(
+            "SELECT r.status, r.listened_at FROM hifz_recitations r
+             WHERE r.id = ? AND r.academy_id = ?
+               AND EXISTS (SELECT 1 FROM student_profiles sp WHERE sp.user_id = r.student_user_id AND sp.ustad_user_id = ?)"
+        );
+        $stmt->execute([$recitationId, (int) $user['academy_id'], (int) $user['id']]);
+        $recitation = $stmt->fetch();
+        if (!$recitation) api_error('RECITATION_NOT_FOUND', 404);
+        if ($recitation['status'] !== 'submitted') api_error('RECITATION_ALREADY_REVIEWED', 409);
+        $listenedAt = $recitation['listened_at'] ?: api_now();
+        if (!$recitation['listened_at']) {
+            $db->prepare('UPDATE hifz_recitations SET listened_at = ? WHERE id = ? AND listened_at IS NULL')
+                ->execute([$listenedAt, $recitationId]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.recitation_listened', 'hifz_recitation', (string) $recitationId, ['listenedAt' => $listenedAt]);
+        }
+        api_json_response(['ok' => true, 'recitationId' => $recitationId, 'listenedAt' => $listenedAt]);
     }
 
     if ($method === 'PATCH' && count($segments) === 3 && $segments[0] === 'hifz' && $segments[1] === 'recitations' && ctype_digit($segments[2])) {

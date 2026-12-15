@@ -40,10 +40,12 @@ interface HifzPrincipalViewProps {
   students: HifzStudent[];
   submissions: HifzSubmission[];
   storageConfig: HifzStorageConfig;
+  storageSummary?: { active_files?: number; active_mb?: number; retention_hours?: number; drive_connected?: boolean; drive_email?: string | null } | null;
   liveRooms: Record<string, HifzLiveRoom>;
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onUpdateStorageConfig: (patch: Partial<HifzStorageConfig>) => void;
-  onOpenSubmissionInUstad: (subId: string) => void;
+  onOpenSubmissionInUstad: (subId: string) => void | Promise<void>;
+  openSubmissionActionLabel?: string;
   onSendNotification: (payload: {
     targetType: 'student' | 'ustad';
     targetId: string;
@@ -51,7 +53,7 @@ interface HifzPrincipalViewProps {
     senderNameBn: string;
     messageBn: string;
     cascadeScope?: 'cascade' | 'ustad-only';
-  }) => void;
+  }) => void | Promise<void>;
   onSetStudentMicState: (
     ustadId: string,
     studentId: string,
@@ -68,10 +70,12 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   students,
   submissions,
   storageConfig,
+  storageSummary,
   liveRooms,
   fullQuranMap,
   onUpdateStorageConfig,
   onOpenSubmissionInUstad,
+  openSubmissionActionLabel = 'ওস্তাদের প্যানেলে খুলুন',
   onSendNotification,
   onSetStudentMicState,
 }) => {
@@ -94,6 +98,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [notifStudentTarget, setNotifStudentTarget] = useState<string>('');
   const [notifMessage, setNotifMessage] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
+  const [reviewRequestStatus, setReviewRequestStatus] = useState('');
 
   const latestByStudent = useMemo(() => {
     const map = new Map<string, HifzSubmission>();
@@ -124,9 +129,13 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     }
 
     const activeServerMb =
-      storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected
-        ? 0
-        : Number(((totalKb * (storageConfig.retentionHours / 24)) / 1024).toFixed(1));
+      storageSummary && Number.isFinite(Number(storageSummary.active_mb))
+        ? Number(storageSummary.active_mb)
+        : allowDemoFallback
+          ? storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected
+            ? 0
+            : Number(((totalKb * (storageConfig.retentionHours / 24)) / 1024).toFixed(1))
+          : null;
 
     return {
       submittedCount,
@@ -136,7 +145,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       retryCount,
       activeServerMb,
     };
-  }, [latestByStudent, students, storageConfig]);
+  }, [latestByStudent, students, storageConfig, storageSummary]);
 
   const ustadStats = useMemo(() => {
     return ustadDirectory.map((ustad) => {
@@ -228,37 +237,56 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     });
   };
 
-  const handleSendDirective = (e: React.FormEvent) => {
+  const handleOpenSubmissionInUstad = async () => {
+    if (!inspectedData) return;
+    setReviewRequestStatus('কাজটি সম্পন্ন করা হচ্ছে…');
+    try {
+      await onOpenSubmissionInUstad(inspectedData.sub.id);
+      setReviewRequestStatus('সম্পন্ন হয়েছে।');
+    } catch (error) {
+      setReviewRequestStatus(error instanceof Error ? error.message : 'কাজটি সম্পন্ন করা যায়নি।');
+    }
+  };
+
+  const handleSendDirective = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!notifMessage.trim()) return;
-    if (notifMode === 'ustad') {
-      onSendNotification({
-        targetType: 'ustad',
-        targetId: notifUstadTarget,
-        senderRole: 'principal',
-        senderNameBn: 'প্রিন্সিপাল',
-        messageBn: notifMessage.trim(),
-      });
-      if (notifUstadTarget === 'all') {
-        setNotifStatus('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে');
+    setNotifStatus('নির্দেশনা পাঠানো হচ্ছে…');
+    try {
+      if (notifMode === 'ustad') {
+        await onSendNotification({
+          targetType: 'ustad',
+          targetId: notifUstadTarget,
+          senderRole: 'principal',
+          senderNameBn: 'প্রিন্সিপাল',
+          messageBn: notifMessage.trim(),
+        });
+        if (notifUstadTarget === 'all') {
+          setNotifStatus('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে');
+        } else {
+          const name = ustadDirectory.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
+          setNotifStatus(`${name} ও তাঁর ব্যাচের সকল ছাত্রের কাছে নির্দেশনা পাঠানো হয়েছে`);
+        }
       } else {
-        const name = ustadDirectory.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
-        setNotifStatus(`${name} ও তাঁর ব্যাচের সকল ছাত্রের কাছে নির্দেশনা পাঠানো হয়েছে`);
+        const stu = students.find((s) => s.id === notifStudentTarget) ?? students[0];
+        if (!stu) {
+          setNotifStatus('নির্দেশনা পাঠানোর জন্য কোনো শিক্ষার্থী নির্বাচন করা হয়নি।');
+          return;
+        }
+        await onSendNotification({
+          targetType: 'student',
+          targetId: stu.id,
+          senderRole: 'principal',
+          senderNameBn: 'প্রিন্সিপাল',
+          messageBn: notifMessage.trim(),
+        });
+        const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
+        setNotifStatus(`${stu.nameBn} ও তাঁর ওস্তাদ (${uName})—উভয়ের কাছেই তাগাদা পাঠানো হয়েছে`);
       }
-    } else {
-      const stu = students.find((s) => s.id === notifStudentTarget) ?? students[0];
-      if (!stu) return;
-      onSendNotification({
-        targetType: 'student',
-        targetId: stu.id,
-        senderRole: 'principal',
-        senderNameBn: 'প্রিন্সিপাল',
-        messageBn: notifMessage.trim(),
-      });
-      const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
-      setNotifStatus(`${stu.nameBn} ও তাঁর ওস্তাদ (${uName})—উভয়ের কাছেই তাগাদা পাঠানো হয়েছে`);
+      setNotifMessage('');
+    } catch (error) {
+      setNotifStatus(error instanceof Error ? `পাঠানো যায়নি: ${error.message}` : 'নির্দেশনা পাঠানো যায়নি। আবার চেষ্টা করুন।');
     }
-    setNotifMessage('');
   };
 
   const handleExportCsv = () => {
@@ -299,6 +327,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   };
 
   const isGdriveActive = storageConfig.storageMode === 'gdrive' && storageConfig.gdriveConnected;
+  const activeLiveUstadCount = ustadDirectory.filter(ustad => liveRooms[ustad.id]?.isLive).length;
 
   return (
     <div className="space-y-6">
@@ -327,12 +356,14 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
           <div className="text-xs text-slate-500 dark:text-slate-400">ভার্টেক্স সার্ভারে বর্তমান অডিও</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white tabular-nums">
-            {isGdriveActive ? '০.০ MB' : `${toBnDigits(stats.activeServerMb)} MB`}
+            {stats.activeServerMb === null ? 'তথ্য পাওয়া যায়নি' : `${toBnDigits(stats.activeServerMb)} MB`}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {isGdriveActive
-              ? 'Google Drive সক্রিয়'
-              : `${toBnDigits(storageConfig.retentionHours)} ঘণ্টা রোলিং`}
+            {storageSummary
+              ? `${toBnDigits(storageSummary.active_files ?? 0)} ফাইল · ${toBnDigits(storageSummary.retention_hours ?? 48)} ঘণ্টা রোলিং`
+              : isGdriveActive
+                ? 'Google Drive সক্রিয়'
+                : `${toBnDigits(storageConfig.retentionHours)} ঘণ্টা রোলিং`}
           </div>
         </div>
 
@@ -357,11 +388,11 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               <span>চলমান লাইভ অডিও ক্লাস (প্রিন্সিপাল নীরব পর্যবেক্ষণ)</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              যেকোনো ব্যাচে ওস্তাদ বা ছাত্রের অনুমতি ছাড়াই চুপচাপ ঢুকে ক্লাস শুনতে ও বেরিয়ে আসতে পারবেন—ওস্তাদ আপনার উপস্থিতি টের পাবেন না
+              প্রিন্সিপাল মাইক শুরুতে মিউট রেখে চলমান Hifz ব্যাচের একই Jitsi রুমে যোগ দিতে পারবেন; অংশগ্রহণকারীরা তাঁকে দেখতে পাবেন।
             </p>
           </div>
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap tabular-nums">
-            সক্রিয় রুম: {toBnDigits(ustadDirectory.filter((u) => liveRooms[u.id]?.isLive).length)} /{' '}
+            সক্রিয় রুম: {toBnDigits(activeLiveUstadCount)} /{' '}
             {toBnDigits(ustadDirectory.length)}
           </span>
         </div>
@@ -414,7 +445,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isLive ? 'নীরবে শুনুন' : 'এনলিস্টেড তালিকা দেখুন'}</span>
+                  <span>{isLive ? 'মাইক বন্ধ রেখে শুনুন' : 'এনলিস্টেড তালিকা দেখুন'}</span>
                 </button>
               </div>
             );
@@ -692,12 +723,13 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => onOpenSubmissionInUstad(inspectedData.sub.id)}
+                onClick={() => { void handleOpenSubmissionInUstad(); }}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
               >
                 <BookMarked className="w-3.5 h-3.5" />
-                <span>ওস্তাদের প্যানেলে খুলুন</span>
+                <span>{openSubmissionActionLabel}</span>
               </button>
+              {reviewRequestStatus && <span role="status" className="text-xs text-slate-500">{reviewRequestStatus}</span>}
               <button
                 type="button"
                 onClick={() => {
