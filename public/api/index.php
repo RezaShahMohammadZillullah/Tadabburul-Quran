@@ -1138,7 +1138,7 @@ try {
             }
             $normalizedRows[] = $normalized;
         }
-        if (count($normalizedRows) > 500) api_error('ROSTER_ROW_LIMIT_EXCEEDED', 422);
+        if (count($normalizedRows) > 100) api_error('ROSTER_ROW_LIMIT_EXCEEDED', 422);
 
         $createdItems = [];
         $credentials = [];
