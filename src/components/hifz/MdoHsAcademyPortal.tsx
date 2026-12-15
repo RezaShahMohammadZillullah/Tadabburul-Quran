@@ -495,18 +495,22 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void}> = ({onClose}) => 
 
   const refreshLive = async () => { const [s,a,g]=await Promise.all([request('/live/sessions'),request('/live/attendance'),request('/live/settings')]);setLiveSessions(s.items||[]);setAttendance(a.items||[]);setLiveSettings(g.settings||liveSettings); };
   useEffect(() => {
-    if (user?.role !== 'principal') return;
+    if (!user || user.role === 'vartex_admin') return;
     let active = true;
-    const pollLiveSessions = async () => {
+    const pollLiveData = async () => {
       try {
-        const result = await request('/live/sessions');
-        if (active) setLiveSessions(result.items || []);
+        const tasks: Promise<any>[] = [request('/live/attendance')];
+        if (user.role === 'principal') tasks.push(request('/live/sessions'));
+        const [attendanceResult, sessionResult] = await Promise.all(tasks);
+        if (!active) return;
+        setAttendance(attendanceResult.items || []);
+        if (sessionResult) setLiveSessions(sessionResult.items || []);
       } catch {
-        // Keep the last successful live-session status if the network is temporarily unavailable.
+        // Keep the last successful register/session data during temporary network interruptions.
       }
     };
-    void pollLiveSessions();
-    const timer = window.setInterval(() => { void pollLiveSessions(); }, 30000);
+    void pollLiveData();
+    const timer = window.setInterval(() => { void pollLiveData(); }, 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, [user?.id, user?.role]);
   const reportJitsiLeave=async(session:LiveSession)=>{try{await request('/live/sessions/jitsi-leave?sessionId='+session.id,'POST',{},csrf);await refreshLive();}catch{/* connection loss should not block leaving the room */}};
