@@ -191,3 +191,12 @@ No production release or cPanel upload until all relevant tests pass and generat
 - Additive `hifz_live_attendance` schema has tenant/Student/Ustad foreign keys and a partial unique index for one open presence per room/Student.
 - Added a new stale Student-presence test (90-second timeout) and fixed production Student-view fallback to show no live room until the server reports one; commit `606d05483538f923e5ee12b177bb663fa66b446e` is awaiting CI.
 - Room presence is not evidence of audible participation; actual self-hosted media transport remains unimplemented.
+
+
+## 2026-12-15 — Final verification after attendance query correction
+
+- Commit `f589baba0ad7d9b431853e48920d87c823b68849`.
+- Academy CI run `49511218659` — SUCCESS.
+- Development Verification run `49511218567` — SUCCESS.
+- Passed: TypeScript, Standard/Enterprise builds, PHP syntax, PHP API authorization/persistence smoke tests, Hifz Student authenticated presence lifecycle, stale-presence auto-close, wrong-Ustad join rejection, Principal/Ustad verification, Central Register identity, session-specific attendance filtering, Jitsi trusted webhook 20-minute attendance, shared Student contacts and legacy migration, CSV/XLSX roster import and forced password change, ZIP integrity, audio-retention safety.
+- Session-specific attendance now excludes Hifz rows; unfiltered Central Register continues to show Hifz room presence. No Jitsi implementation was changed.
