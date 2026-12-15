@@ -113,7 +113,7 @@ function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null)
 }
 
 function api_ustad_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
-    $sql = 'SELECT u.id AS user_id, u.display_name, u.email, u.phone, up.specialty, up.status,
+    $sql = 'SELECT u.id AS user_id, ('U-' || printf('%06d',u.id)) AS ustad_id, u.display_name, u.email, u.phone, up.specialty, up.status,
                    u.status AS account_status
             FROM ustad_profiles up JOIN users u ON u.id = up.user_id';
     $params = [];
@@ -1117,7 +1117,7 @@ try {
         }
 
         $headerAliases = [
-            'student_id' => ['student_id','studentid','roll','roll_no','roll_number'],
+            'student_id' => ['student_id','studentid','student_id_roll','roll','roll_no','roll_number'],
             'full_name' => ['full_name','fullname','name','student_name','ustad_name','display_name'],
             'email' => ['email','email_address'],
             'mobile' => ['mobile','phone','mobile_no','mobile_number','phone_number'],
