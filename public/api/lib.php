@@ -812,6 +812,34 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_hifz_live_attendance_one_open
   ON hifz_live_attendance(academy_id, ustad_user_id, student_user_id) WHERE left_at IS NULL;
 SQL);
 
+    // Official student certificates. Records are additive and never alter enrollment status.
+    $pdo->exec(<<<'SQL'
+CREATE TABLE IF NOT EXISTS academy_certificates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  academy_id INTEGER NOT NULL REFERENCES academies(id) ON DELETE CASCADE,
+  student_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  certificate_no TEXT NOT NULL,
+  certificate_type TEXT NOT NULL CHECK(certificate_type IN ('transfer','studentship','completion')),
+  issue_date TEXT NOT NULL,
+  effective_date TEXT,
+  course_title TEXT,
+  reason TEXT,
+  remarks TEXT,
+  status TEXT NOT NULL DEFAULT 'issued' CHECK(status IN ('issued','revoked')),
+  issued_by INTEGER NOT NULL REFERENCES users(id),
+  revoked_by INTEGER REFERENCES users(id),
+  revoked_at TEXT,
+  revoke_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(academy_id, certificate_no)
+);
+CREATE INDEX IF NOT EXISTS idx_academy_certificates_student
+  ON academy_certificates(academy_id, student_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_academy_certificates_type
+  ON academy_certificates(academy_id, certificate_type, created_at DESC);
+SQL);
+
     // Additive migrations for existing cPanel SQLite databases.
     $audioColumns = $pdo->query('PRAGMA table_info(audio_files)')->fetchAll(PDO::FETCH_COLUMN, 1);
     if (!in_array('purpose', $audioColumns, true)) {
