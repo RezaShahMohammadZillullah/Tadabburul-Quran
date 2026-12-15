@@ -164,6 +164,12 @@ api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/register" "$phone_student_cs
 expect_status 202 "Phone-only Student registration"
 PHONE_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 
+SHARED_PHONE_COOKIE="$TMP/shared-phone-student.cookie"
+shared_phone_csrf="$(get_csrf "$SHARED_PHONE_COOKIE")"
+api_request "$SHARED_PHONE_COOKIE" POST "/api/auth/register" "$shared_phone_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Mobile","phone":"+8801712345678","password":"Sibling2"}'
+expect_status 202 "Allow shared mobile across Student identities"
+
 NO_CONTACT_COOKIE="$TMP/no-contact.cookie"
 no_contact_csrf="$(get_csrf "$NO_CONTACT_COOKIE")"
 api_request "$NO_CONTACT_COOKIE" POST "/api/auth/register" "$no_contact_csrf" \
@@ -182,6 +188,15 @@ api_request "$STUDENT_COOKIE" POST "/api/auth/register" "$student_csrf" \
   '{"role":"student","academyCode":"MDOHS-2026","displayName":"Test Student","email":"student@mdohs.test","password":"Studnt1"}'
 expect_status 202 "Student registration"
 STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+
+# Two different Student IDs may share a guardian email; Student login remains ID + contact.
+SHARED_EMAIL_COOKIE="$TMP/shared-email-student.cookie"
+shared_email_csrf="$(get_csrf "$SHARED_EMAIL_COOKIE")"
+api_request "$SHARED_EMAIL_COOKIE" POST "/api/auth/register" "$shared_email_csrf" \
+  '{"role":"student","academyCode":"MDOHS-2026","displayName":"Sibling With Shared Email","email":"student@mdohs.test","password":"Sibling1"}'
+expect_status 202 "Allow shared email across Student identities"
+SHARED_EMAIL_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+[[ -n "$SHARED_EMAIL_STUDENT_ID" && "$SHARED_EMAIL_STUDENT_ID" != "$STUDENT_ID" ]] || fail "Shared-email Student identity was not created"
 
 api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
 expect_status 200 "Principal approval queue"
