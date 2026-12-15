@@ -766,6 +766,10 @@ api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
 expect_status 200 "Imported Student logs in after approval"
 bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 [[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Student temporary password did not force a change"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/change-password" "$bulk_student_csrf" \
+  "{\\"currentPassword\\":\\"$BULK_STUDENT_PASSWORD\\",\\"newPassword\\":\\"BulkStudentNew1\\"}"
+expect_status 200 "Imported Student completes forced password change"
+bulk_student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 # XLSX import exercises the first-sheet workbook parser and generated Ustad ID.
 php "$ROOT/tests/create_xlsx_roster_fixture.php" "$TMP/ustad-roster.xlsx" ustad
@@ -791,6 +795,10 @@ api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
 expect_status 200 "Imported Ustad logs in after approval"
 bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 [[ "$(printf '%s' "$LAST_BODY" | json_value user.must_change_password)" == "1" ]] || fail "Imported Ustad temporary password did not force a change"
+api_request "$BULK_USTAD_COOKIE" POST "/api/auth/change-password" "$bulk_ustad_csrf" \
+  "{\\"currentPassword\\":\\"$BULK_USTAD_PASSWORD\\",\\"newPassword\\":\\"BulkUstadNew1\\"}"
+expect_status 200 "Imported Ustad completes forced password change"
+bulk_ustad_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 api_request "$PRINCIPAL_COOKIE" GET "/api/ustads" "" ""
 expect_status 200 "Principal refreshes Ustad directory after XLSX import"
 BULK_USTAD_DIRECTORY_ID="$(printf '%s' "$LAST_BODY" | php -r '
@@ -799,4 +807,59 @@ BULK_USTAD_DIRECTORY_ID="$(printf '%s' "$LAST_BODY" | php -r '
 ' "$BULK_USTAD_USER_ID")"
 [[ "$BULK_USTAD_DIRECTORY_ID" == "$BULK_USTAD_ID" ]] || fail "Imported Ustad ID did not match the generated directory ID"
 
-echo "PASS: PHP API auth, credential export/reset, CSV/XLSX roster import, generated Student/Ustad IDs, one-time passwords, approval and forced password change, contact-change requests, Guardian identity, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
+# Principal issues all three certificate types for an active Student; identities are server-derived.
+api_request "$PRINCIPAL_COOKIE" POST "/api/certificates" "$principal_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\",\"effectiveDate\":\"2026-11-01\",\"courseTitle\":\"Hifz\",\"remarks\":\"Current student\"}"
+expect_status 201 "Principal issues Studentship Certificate"
+STUDENTSHIP_CERT_ID="$(printf '%s' "$LAST_BODY" | json_value certificate.id)"
+STUDENTSHIP_CERT_NO="$(printf '%s' "$LAST_BODY" | json_value certificate.certificateNo)"
+[[ "$STUDENTSHIP_CERT_NO" == MDOHS-2026-SC-2026-* ]] || fail "Studentship certificate number format is incorrect"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/certificates" "$principal_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"transfer\",\"issueDate\":\"2026-12-15\",\"effectiveDate\":\"2026-12-15\",\"reason\":\"Family relocation\",\"remarks\":\"Transfer requested\"}"
+expect_status 201 "Principal issues Transfer Certificate"
+TRANSFER_CERT_ID="$(printf '%s' "$LAST_BODY" | json_value certificate.id)"
+TRANSFER_CERT_NO="$(printf '%s' "$LAST_BODY" | json_value certificate.certificateNo)"
+[[ "$TRANSFER_CERT_NO" == MDOHS-2026-TC-2026-* ]] || fail "Transfer certificate number format is incorrect"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/certificates" "$principal_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"completion\",\"issueDate\":\"2026-12-15\",\"effectiveDate\":\"2026-12-15\",\"courseTitle\":\"Hifz Completion\",\"remarks\":\"Completed\"}"
+expect_status 201 "Principal issues Completion Certificate"
+COMPLETION_CERT_ID="$(printf '%s' "$LAST_BODY" | json_value certificate.id)"
+COMPLETION_CERT_NO="$(printf '%s' "$LAST_BODY" | json_value certificate.certificateNo)"
+[[ "$COMPLETION_CERT_NO" == MDOHS-2026-CC-2026-* ]] || fail "Completion certificate number format is incorrect"
+[[ "$STUDENTSHIP_CERT_NO" != "$TRANSFER_CERT_NO" && "$TRANSFER_CERT_NO" != "$COMPLETION_CERT_NO" ]] || fail "Certificate numbers are not unique"
+
+api_request "$PRINCIPAL_COOKIE" GET "/api/certificates" "" ""
+expect_status 200 "Principal lists Academy certificates"
+PRINCIPAL_BULK_CERT_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[],static fn($x)=>(int)($x["student_user_id"]??0)===(int)$argv[1]));' "$BULK_STUDENT_USER_ID")"
+[[ "$PRINCIPAL_BULK_CERT_COUNT" == "3" ]] || fail "Principal certificate list did not return all three certificate types"
+
+api_request "$BULK_STUDENT_COOKIE" GET "/api/certificates" "" ""
+expect_status 200 "Student lists own certificates"
+STUDENT_CERT_SCOPE="$(printf '%s' "$LAST_BODY" | php -r '
+  $d=json_decode(stream_get_contents(STDIN),true);$items=$d["items"]??[];
+  $other=count(array_filter($items,static fn($x)=>(int)($x["student_user_id"]??0)!==(int)$argv[1]));
+  echo count($items).":".$other;
+' "$BULK_STUDENT_USER_ID")"
+[[ "$STUDENT_CERT_SCOPE" == "3:0" ]] || fail "Student certificate list leaked another Student or omitted own certificates"
+
+api_request "$USTAD_COOKIE" GET "/api/certificates" "" ""
+expect_status 200 "Assigned Ustad lists Student certificates"
+USTAD_BULK_CERT_COUNT="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); echo count(array_filter($d["items"]??[],static fn($x)=>(int)($x["student_user_id"]??0)===(int)$argv[1]));' "$BULK_STUDENT_USER_ID")"
+[[ "$USTAD_BULK_CERT_COUNT" == "3" ]] || fail "Assigned Ustad could not view the Student's certificates"
+
+api_request "$USTAD_COOKIE" POST "/api/certificates" "$ustad_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
+expect_status 403 "Ustad cannot issue certificates"
+api_request "$BULK_STUDENT_COOKIE" POST "/api/certificates" "$bulk_student_csrf" \
+  "{\"studentUserId\":$BULK_STUDENT_USER_ID,\"certificateType\":\"studentship\",\"issueDate\":\"2026-12-15\"}"
+expect_status 403 "Student cannot issue certificates"
+
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/certificates/$TRANSFER_CERT_ID/revoke" "$principal_csrf" '{"reason":"Test revocation: issued in error"}'
+expect_status 200 "Principal revokes a certificate with an audit reason"
+api_request "$PRINCIPAL_COOKIE" GET "/api/certificates" "" ""
+TRANSFER_CERT_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $x) if((int)($x["id"]??0)===(int)$argv[1]){echo $x["status"]??"";break;}' "$TRANSFER_CERT_ID")"
+[[ "$TRANSFER_CERT_STATUS" == "revoked" ]] || fail "Certificate revocation was not persisted"
+
+echo "PASS: PHP API auth, credential export/reset, CSV/XLSX roster import, generated Student/Ustad IDs, one-time passwords, approval and forced password change, Transfer/Studentship/Completion certificates, certificate privacy and revocation, contact-change requests, Guardian identity, tenant roles, roster persistence, assignment, Hifz lessons, recitation submissions/reviews, release, audit, and Jitsi-room smoke tests"
