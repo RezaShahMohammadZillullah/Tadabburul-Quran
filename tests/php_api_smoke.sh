@@ -733,7 +733,7 @@ BULK_STUDENT_COOKIE="$TMP/bulk-student.cookie"
 bulk_student_csrf="$(get_csrf "$BULK_STUDENT_COOKIE")"
 api_request "$BULK_STUDENT_COOKIE" POST "/api/auth/login" "$bulk_student_csrf" \
   "{\"studentId\":\"$BULK_STUDENT_ID\",\"identifier\":\"bulk.student@mdohs.test\",\"password\":\"$BULK_STUDENT_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
-expect_status 401 "Imported Student cannot log in before Principal approval"
+expect_status 403 "Imported Student cannot log in before Principal approval"
 api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
 BULK_STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$BULK_STUDENT_USER_ID")"
 [[ -n "$BULK_STUDENT_APPROVAL_ID" ]] || fail "Imported Student approval request missing"
@@ -758,7 +758,7 @@ BULK_USTAD_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.tempo
 [[ "$BULK_USTAD_ID" == U-* && ${#BULK_USTAD_PASSWORD} -eq 12 ]] || fail "Ustad XLSX import did not generate Ustad ID and temporary password"
 api_request "$BULK_USTAD_COOKIE" POST "/api/auth/login" "$bulk_ustad_csrf" \
   "{\"identifier\":\"xlsx.ustad@mdohs.test\",\"password\":\"$BULK_USTAD_PASSWORD\",\"academyCode\":\"MDOHS-2026\"}"
-expect_status 401 "Imported Ustad cannot log in before Principal approval"
+expect_status 403 "Imported Ustad cannot log in before Principal approval"
 api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
 BULK_USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$BULK_USTAD_USER_ID")"
 [[ -n "$BULK_USTAD_APPROVAL_ID" ]] || fail "Imported Ustad approval request missing"
