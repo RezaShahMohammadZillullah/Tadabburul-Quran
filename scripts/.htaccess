@@ -1,0 +1,11 @@
+# Maintenance scripts are executed by cPanel Cron only, never over HTTP.
+Options -Indexes
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <IfModule mod_access_compat.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</IfModule>

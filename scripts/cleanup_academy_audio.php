@@ -1,6 +1,12 @@
 <?php
 declare(strict_types=1);
 
+// This maintenance job must only be run by cPanel Cron / PHP CLI.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 require_once dirname(__DIR__) . '/public/api/lib.php';
 
 $db = api_db();
@@ -64,3 +70,7 @@ echo json_encode([
     'failed' => $failed,
     'runAt' => $now,
 ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
+
+if ($failed > 0) {
+    exit(1);
+}
