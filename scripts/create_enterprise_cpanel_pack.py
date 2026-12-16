@@ -50,7 +50,8 @@ def build_pack() -> Path:
     guide = ROOT / "ENTERPRISE-CPANEL-SETUP.md"
     staging_guide = ROOT / "ACADEMY-STAGING-CPANEL-SETUP.md"
     cleanup = ROOT / "scripts" / "cleanup_academy_audio.php"
-    schedule = ROOT / "scripts" / "generate_live_classes.php"\n    scripts_access = ROOT / "scripts" / ".htaccess"
+    schedule = ROOT / "scripts" / "generate_live_classes.php"
+    scripts_access = ROOT / "scripts" / ".htaccess"
     vendor = ROOT / "vendor"
 
     required = [
@@ -86,7 +87,8 @@ def build_pack() -> Path:
                 zf.write(full_path, (rel_dir / file_name).as_posix())
 
         zf.write(cleanup, "scripts/cleanup_academy_audio.php")
-        zf.write(schedule, "scripts/generate_live_classes.php")\n        zf.write(scripts_access, "scripts/.htaccess")
+        zf.write(schedule, "scripts/generate_live_classes.php")
+        zf.write(scripts_access, "scripts/.htaccess")
         for root_str, dirs, files in os.walk(vendor):
             root_path = Path(root_str)
             rel_dir = root_path.relative_to(ROOT)
@@ -109,7 +111,8 @@ def build_pack() -> Path:
             "api/drive.php",
             "api/.htaccess",
             "scripts/cleanup_academy_audio.php",
-            "scripts/generate_live_classes.php",\n            "scripts/.htaccess",
+            "scripts/generate_live_classes.php",
+            "scripts/.htaccess",
             "vendor/autoload.php",
             "ENTERPRISE-CPANEL-SETUP.md",
             "ACADEMY-STAGING-CPANEL-SETUP.md",
