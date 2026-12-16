@@ -88,6 +88,14 @@ jobs:
               assert '<title>Tadabburul Quran Academy | Vartex Engineering</title>' in html, 'Academy title missing from staging index.html'
               assert 'name="robots" content="noindex, nofollow, noarchive"' in html, 'Private Academy must be noindex'
               assert 'https://tadabbur.vartexengg.com/' not in html, 'Standard app canonical/SEO URL leaked into Academy build'
+              assert 'name="keywords"' not in html, 'Standard app keywords leaked into Academy build'
+              assert 'property="og:' not in html and 'name="twitter:' not in html, 'Standard social metadata leaked into Academy build'
+              assert 'বাংলা কুরআন' not in html, 'Standard app no-JS fallback leaked into Academy build'
+              assert 'Tadabburul Quran Academy' in html, 'Academy no-JS fallback missing'
+              robots = archive.read('robots.txt').decode('utf-8')
+              assert 'Disallow: /' in robots and 'tadabbur.vartexengg.com' not in robots, 'Academy robots.txt must block crawling without Standard sitemap'
+              assert 'sitemap.xml' not in names, 'Standard app sitemap must not be included in Academy package'
+              assert 'api/diagnose-index.php' not in names, 'Temporary diagnostic endpoint must not be deployed'
               manifest_files = [name for name in names if name.endswith('.webmanifest')]
               assert manifest_files, 'PWA manifest missing from staging package'
               manifest = archive.read(manifest_files[0]).decode('utf-8')
