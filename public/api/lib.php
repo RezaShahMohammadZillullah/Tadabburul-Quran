@@ -703,6 +703,10 @@ SQL);
         $pdo->exec('PRAGMA foreign_keys = OFF');
         try {
             $pdo->beginTransaction();
+            // Existing student-profile triggers reference users. Drop them transactionally before
+            // rebuilding users; the transaction restores them automatically if migration rolls back.
+            $pdo->exec('DROP TRIGGER IF EXISTS trg_student_roll_unique_insert');
+            $pdo->exec('DROP TRIGGER IF EXISTS trg_student_roll_unique_update');
             $pdo->exec(<<<'SQL'
 CREATE TABLE users_email_optional (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
