@@ -7,3 +7,10 @@
     Header set Expires "0"
   </FilesMatch>
 </IfModule>
+
+# cPanel Cron maintenance scripts must never be executable over HTTP.
+<IfModule mod_authz_core.c>
+  <FilesMatch "^(cleanup_academy_audio|generate_live_classes)\.php$">
+    Require all denied
+  </FilesMatch>
+</IfModule>
