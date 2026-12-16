@@ -41,7 +41,7 @@ def build_pack() -> Path:
     is_staging = "academy-update-staging" in PACK_NAME
     if is_staging:
         # Keep the private Academy portal out of public search indexes and remove Standard-app SEO files.
-        (dist / "robots.txt").write_text("User-agent: *\\nDisallow: /\\n", encoding="utf-8")
+        (dist / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
         (dist / "sitemap.xml").unlink(missing_ok=True)
         # This temporary diagnostic endpoint must never be included in a deployment package.
         (dist / "api" / "diagnose-index.php").unlink(missing_ok=True)
