@@ -85,6 +85,13 @@ jobs:
               html = archive.read('index.html').decode('utf-8')
               assert '/academy-update/assets/' in html, 'Staging JS/CSS assets must use /academy-update/ base path'
               assert 'src="/assets/' not in html and 'href="/assets/' not in html, 'Root-level asset path found in staging index.html'
+              assert '<title>Tadabburul Quran Academy | Vartex Engineering</title>' in html, 'Academy title missing from staging index.html'
+              assert 'name="robots" content="noindex, nofollow, noarchive"' in html, 'Private Academy must be noindex'
+              assert 'https://tadabbur.vartexengg.com/' not in html, 'Standard app canonical/SEO URL leaked into Academy build'
+              manifest_files = [name for name in names if name.endswith('.webmanifest')]
+              assert manifest_files, 'PWA manifest missing from staging package'
+              manifest = archive.read(manifest_files[0]).decode('utf-8')
+              assert 'Tadabbur Academy' in manifest, 'Academy PWA name missing'
               required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
               missing = required - names
               assert not missing, f'Missing ZIP entries: {sorted(missing)}'
