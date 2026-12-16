@@ -100,7 +100,7 @@ jobs:
               assert manifest_files, 'PWA manifest missing from staging package'
               manifest = archive.read(manifest_files[0]).decode('utf-8')
               assert 'Tadabbur Academy' in manifest, 'Academy PWA name missing'
-              required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
+              cleanup = archive.read('scripts/cleanup_academy_audio.php').decode('utf-8')\n              scripts_access = archive.read('scripts/.htaccess').decode('utf-8')\n              assert \"PHP_SAPI !== 'cli'\" in cleanup, 'Audio cleanup must refuse web execution'\n              assert 'Require all denied' in scripts_access, 'Maintenance scripts directory must deny HTTP access'\n              required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
               missing = required - names
               assert not missing, f'Missing ZIP entries: {sorted(missing)}'
           print(f'PASS: {zips[0]} with /academy-update/ asset paths')
