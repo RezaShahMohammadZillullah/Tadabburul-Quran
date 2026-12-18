@@ -2214,11 +2214,17 @@ try {
             api_error('HIFZ_ROOM_NOT_LIVE', 409);
         }
         $academy = api_get_academy($db, $academyId);
-        $domain = preg_replace('/[^a-z0-9.-]/i', '', getenv('JITSI_DOMAIN') ?: 'meet.ffmuc.net');
+        $configuredDomain = trim(getenv('JITSI_DOMAIN') ?: '');
+        $configuredAppId = trim(getenv('JITSI_APP_ID') ?: '');
+        $configuredSecret = trim(getenv('JITSI_APP_SECRET') ?: '');
+        if ($configuredDomain === '' || $configuredAppId === '' || $configuredSecret === '') {
+            api_error('JITSI_AUDIO_AUTH_NOT_CONFIGURED', 503);
+        }
+        $domain = preg_replace('/[^a-z0-9.-]/i', '', $configuredDomain);
         $roomName = 'TadabburHifz-' . preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $academy['code']) . '-' . $ustadId;
         $token = api_jitsi_token($user, $domain, $roomName);
-        $roomUrl = 'https://' . $domain . '/' . rawurlencode($roomName);
-        if ($token !== null) $roomUrl .= '?jwt=' . rawurlencode($token);
+        if ($token === null) api_error('JITSI_AUDIO_AUTH_NOT_CONFIGURED', 503);
+        $roomUrl = 'https://' . $domain . '/' . rawurlencode($roomName) . '?jwt=' . rawurlencode($token);
         $roomUrl .= '#config.startAudioOnly=true&config.startWithVideoMuted=true&config.startWithAudioMuted='
             . ($user['role'] === 'principal' ? 'true' : 'false')
             . '&config.prejoinPageEnabled=false&config.disableDeepLinking=true';
