@@ -700,6 +700,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         csrf={csrf}
         request={request}
         minimumLength={user.role === 'vartex_admin' ? 8 : 6}
+        lang={lang}
         onSuccess={async () => {
           setUser(previous => previous ? { ...previous, must_change_password: 0 } : previous);
           await refresh(user.role);
