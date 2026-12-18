@@ -1559,6 +1559,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
           onMuteAllStudents={onMuteAllStudents}
           onSetStudentMicState={onSetStudentMicState}
           onCompleteLivePass={onCompleteLivePass}
+          getRoomUrl={getRoomUrl}
         />
       )}
     </div>
