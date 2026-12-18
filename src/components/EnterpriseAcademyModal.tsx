@@ -24,7 +24,7 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
     ? (new URLSearchParams(window.location.search).get('academy') || '').trim()
     : '';
   const isAcademyPortal = /^[A-Z0-9-]{3,40}$/i.test(academyCode);
-  const [portalMounted, setPortalMounted] = useState(forcePortal || isAcademyPortal);
+  const [portalMounted, setPortalMounted] = useState(forcePortal || isAcademyPortal || (typeof window !== 'undefined' && !!sessionStorage.getItem('tadabbur_academy_return_code')));
   useEffect(() => {
     if (forcePortal || isAcademyPortal) setPortalMounted(true);
   }, [forcePortal, isAcademyPortal]);
