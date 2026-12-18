@@ -82,6 +82,7 @@ interface HifzStudentViewProps {
     makeActiveReciter?: boolean
   ) => void;
   onRoomPresenceChange?: (ustadId: string, action: 'join' | 'heartbeat' | 'leave') => Promise<void>;
+  getRoomUrl?: (ustadId: string) => Promise<string>;
 }
 
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
@@ -101,6 +102,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   onSubmitRecitation,
   onSetStudentMicState,
   onRoomPresenceChange,
+  getRoomUrl,
 }) => {
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
