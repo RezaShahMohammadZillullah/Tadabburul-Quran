@@ -194,7 +194,7 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     const academyCode = (params.get('academy') || '').trim();
-    if (!academyCode && sessionStorage.getItem('tadabbur_academy_portal_hidden') === '1') return false;
+    if (!academyCode && sessionStorage.getItem('tadabbur_academy_return_code') && sessionStorage.getItem('tadabbur_academy_portal_hidden') === '1') return false;
     if (import.meta.env.VITE_STAGING_DEPLOYMENT === 'true') return true;
     return (
       /^[A-Z0-9-]{3,40}$/i.test(academyCode) ||
@@ -231,10 +231,11 @@ export default function App() {
     setShowAcademyModal(false);
     if (typeof window === 'undefined') return;
     sessionStorage.setItem('tadabbur_academy_portal_hidden', '1');
+    if (academyReturnCode) sessionStorage.setItem('tadabbur_academy_return_code', academyReturnCode);
     const url = new URL(window.location.href);
     url.searchParams.delete('academy');
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-  }, []);
+  }, [academyReturnCode]);
   const [showDownloadCenter, setShowDownloadCenter] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
