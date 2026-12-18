@@ -84,6 +84,11 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   const refreshRef = useRef(refresh);
   useEffect(() => { refreshRef.current = refresh; }, [refresh]);
   const academyCode = user.academy_code || new URLSearchParams(window.location.search).get('academy') || '';
+  const getAudioRoomUrl = useCallback(async (ustadId: string) => {
+    const result = await request('/hifz/live-rooms/' + encodeURIComponent(ustadId) + '/room');
+    if (!result.roomUrl) throw new Error('Secure audio room URL was not returned by the server.');
+    return String(result.roomUrl);
+  }, [request]);
   const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState(String(user.id));
   const [activeUstadId, setActiveUstadId] = useState(user.role === 'ustad' ? String(user.id) : 'all');
@@ -545,7 +550,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           selectedStudentId={authenticatedStudent.id} onSelectStudentId={() => {}}
           onDismissNotification={id => { void dismissNotification(id); }}
-          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState} onRoomPresenceChange={updateHifzRoomPresence}
+          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState} onRoomPresenceChange={updateHifzRoomPresence} getRoomUrl={getAudioRoomUrl}
         />
       ) : (
         <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -562,7 +567,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           onAddStudent={() => ''} onSendNotification={sendNotification}
           onDismissNotification={id => { void dismissNotification(id); }}
           onToggleRoomLive={toggleRoomLive} onMuteAllStudents={muteAllStudents}
-          onSetStudentMicState={setStudentMicState} onCompleteLivePass={completeLivePass}
+          onSetStudentMicState={setStudentMicState} onCompleteLivePass={completeLivePass} getRoomUrl={getAudioRoomUrl}
         />
       )}
       {user.role === 'principal' && (
