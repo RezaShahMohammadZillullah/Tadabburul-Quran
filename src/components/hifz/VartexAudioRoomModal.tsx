@@ -122,6 +122,8 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   const [secureRoomUrl, setSecureRoomUrl] = useState('');
   const [audioRoomStatus, setAudioRoomStatus] = useState('idle');
   const [audioParticipantCount, setAudioParticipantCount] = useState(0);
+  const [audioParticipants, setAudioParticipants] = useState<Array<{id:string;name:string}>>([]);
+  const [roomRequestVersion, setRoomRequestVersion] = useState(0);
   const [audioMicMuted, setAudioMicMuted] = useState(role === 'principal');
 
   useEffect(() => {
@@ -144,7 +146,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
       if (active) setAudioRoomStatus('failed');
     });
     return () => { active = false; };
-  }, [room.isLive, ustad.id, getRoomUrl]);
+  }, [room.isLive, ustad.id, getRoomUrl, roomRequestVersion]);
 
   useEffect(() => {
     if (!secureRoomUrl || !audioRoomHostRef.current) return;
@@ -185,8 +187,11 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
       const refreshCount = async () => {
         try {
           const list = await api.getParticipantsInfo();
-          if (active && Array.isArray(list)) setAudioParticipantCount(list.length + 1);
-        } catch { /* participant count is optional */ }
+          if (active && Array.isArray(list)) {
+            setAudioParticipantCount(list.length + 1);
+            setAudioParticipants(list.map((item: any) => ({ id: String(item.participantId || item.id), name: String(item.displayName || 'Participant') })).filter((item: any) => item.id));
+          }
+        } catch { /* participant list is optional */ }
       };
       api.addListener('videoConferenceLeft', () => {
         if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
@@ -221,6 +226,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
       try { api?.dispose(); } catch { /* ignore teardown errors */ }
       audioRoomApiRef.current = null;
       setAudioParticipantCount(0);
+      setAudioParticipants([]);
     };
   }, [secureRoomUrl, role]);
 
@@ -960,6 +966,15 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 {audioRoomStatus === 'failed' && <p role="alert" className="text-xs text-red-700">Audio room could not connect. Check Academy Jitsi settings and try again.</p>}
                 {audioRoomStatus === 'loading' && <p className="text-xs">Secure audio room credentials are being requested…</p>}
                 {audioRoomStatus === 'connected' && <p className="text-xs">{audioParticipantCount} participant(s) connected · Microphone {audioMicMuted ? 'muted' : 'active'}</p>}
+                {(audioRoomStatus === 'failed' || audioRoomStatus === 'idle') && getRoomUrl && (
+                  <button type="button" className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white" onClick={() => { setSecureRoomUrl(''); setAudioRoomStatus('loading'); setRoomRequestVersion(value => value + 1); }}>Reconnect audio</button>
+                )}
+                {role === 'ustad' && audioParticipants.length > 0 && (
+                  <div className="space-y-1 rounded-lg bg-white/70 dark:bg-slate-900/70 p-2 text-xs">
+                    <div className="font-semibold">Connected participants</div>
+                    {audioParticipants.map(participant => <div key={participant.id} className="flex items-center justify-between gap-2"><span>{participant.name}</span><button type="button" className="rounded bg-amber-700 px-2 py-1 text-white" onClick={() => audioRoomApiRef.current?.executeCommand('muteParticipant', participant.id)}>Mute</button></div>)}
+                  </div>
+                )}
                 <div ref={audioRoomHostRef} className="min-h-[120px] overflow-hidden rounded-lg bg-slate-950" />
                 {role === 'ustad' && audioRoomStatus === 'connected' && (
                   <button type="button" className="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white" onClick={() => audioRoomApiRef.current?.executeCommand('muteEveryone')}>Mute all participants</button>
