@@ -33,6 +33,7 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzPrincipalViewProps {
+  lang?: 'bn' | 'en';
   ustads?: HifzUstad[];
   allowDemoFallback?: boolean;
   showStorageControls?: boolean;
@@ -64,6 +65,7 @@ interface HifzPrincipalViewProps {
 }
 
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
+  lang = 'bn',
   ustads,
   allowDemoFallback = true,
   showStorageControls = true,
@@ -81,6 +83,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   onSetStudentMicState,
   getRoomUrl,
 }) => {
+  const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [searchText, setSearchText] = useState('');
@@ -576,7 +579,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-            ওস্তাদদের তদারকি ও নির্দেশনা পাঠান
+            {tx('ওস্তাদদের তদারকি ও নির্দেশনা পাঠান','Ustad supervision and instructions')}
           </h3>
           {notifStatus && (
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
@@ -600,8 +603,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             >
               <div className="font-semibold text-slate-900 dark:text-white truncate">{item.ustad.nameBn}</div>
               <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                ছাত্র {toBnDigits(item.total)} · মূল্যায়িত {toBnDigits(item.reviewed)} · বাকি{' '}
-                {toBnDigits(item.pending)} · দেয়নি {toBnDigits(item.missing)}
+                {tx('শিক্ষার্থী','Students')} {toBnDigits(item.total)} · {tx('মূল্যায়িত','Reviewed')} {toBnDigits(item.reviewed)} · {tx('বাকি','Pending')} {toBnDigits(item.pending)} · {tx('জমা দেয়নি','Not submitted')} {toBnDigits(item.missing)}
               </div>
             </button>
           ))}
@@ -670,7 +672,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? '';
                   return (
                     <option key={stu.id} value={stu.id}>
-                      রোল {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn} ({uName})
+                      {tx('রোল','Roll')} {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn} ({uName})
                     </option>
                   );
                 })}
