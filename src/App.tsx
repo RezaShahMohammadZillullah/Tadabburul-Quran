@@ -1025,6 +1025,7 @@ export default function App() {
       {IS_ENTERPRISE_EDITION && (
         <EnterpriseAcademyModal
           lang={lang}
+          onChangeLang={setLang}
           open={showAcademyModal}
           forcePortal={import.meta.env.VITE_STAGING_DEPLOYMENT === 'true'}
           onOpen={() => setShowAcademyModal(true)}
