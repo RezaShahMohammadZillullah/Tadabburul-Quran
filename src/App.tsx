@@ -194,6 +194,7 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     const academyCode = (params.get('academy') || '').trim();
+    if (!academyCode && sessionStorage.getItem('tadabbur_academy_portal_hidden') === '1') return false;
     if (import.meta.env.VITE_STAGING_DEPLOYMENT === 'true') return true;
     return (
       /^[A-Z0-9-]{3,40}$/i.test(academyCode) ||
@@ -211,6 +212,7 @@ export default function App() {
     url.searchParams.set('academy', normalized);
     setAcademyReturnCode(normalized);
     sessionStorage.setItem('tadabbur_academy_return_code', normalized);
+    sessionStorage.setItem('tadabbur_academy_portal_hidden', '0');
     window.history.pushState({ academyPortal: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
   }, []);
@@ -220,6 +222,7 @@ export default function App() {
     const url = new URL(window.location.href);
     url.searchParams.set('academy', academyReturnCode);
     sessionStorage.setItem('tadabbur_academy_return_code', academyReturnCode);
+    sessionStorage.setItem('tadabbur_academy_portal_hidden', '0');
     window.history.pushState({ academyPortal: true, restored: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
   }, [academyReturnCode]);
@@ -227,6 +230,7 @@ export default function App() {
   const handleCloseAcademyPortal = useCallback(() => {
     setShowAcademyModal(false);
     if (typeof window === 'undefined') return;
+    sessionStorage.setItem('tadabbur_academy_portal_hidden', '1');
     const url = new URL(window.location.href);
     url.searchParams.delete('academy');
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
