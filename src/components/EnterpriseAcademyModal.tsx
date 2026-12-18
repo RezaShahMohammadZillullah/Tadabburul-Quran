@@ -5,6 +5,7 @@ import { MdoHsAcademyPortal } from './hifz/MdoHsAcademyPortal';
 
 interface EnterpriseAcademyModalProps {
   lang?: LanguageCode;
+  onChangeLang?: (lang: LanguageCode) => void;
   open: boolean;
   forcePortal?: boolean;
   onOpen?: () => void;
@@ -30,7 +31,7 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
     // Keep the authenticated portal mounted while the user visits the Main App.
     // This preserves the active role panel, selected sub-view, form state and scroll position.
     return <div className={open ? 'contents' : 'hidden'} aria-hidden={!open}>
-      <MdoHsAcademyPortal onClose={onClose} />
+      <MdoHsAcademyPortal lang={lang} onChangeLang={onChangeLang} onClose={onClose} />
     </div>;
   }
 
