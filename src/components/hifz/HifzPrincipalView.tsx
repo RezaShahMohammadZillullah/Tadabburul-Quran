@@ -1080,6 +1080,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               onClose={() => setObserverBatchId(null)}
               onSwitchBatchForPrincipal={(id) => setObserverBatchId(id)}
               onSetStudentMicState={onSetStudentMicState}
+              getRoomUrl={getRoomUrl}
               onSendNotification={onSendNotification}
             />
           );
