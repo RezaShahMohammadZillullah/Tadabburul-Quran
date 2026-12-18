@@ -54,6 +54,7 @@ const PRESET_USTAD_NOTES = [
 ];
 
 interface HifzUstadViewProps {
+  lang?: 'bn' | 'en';
   ustads?: HifzUstad[];
   allowDemoFallback?: boolean;
   canAddStudent?: boolean;
@@ -109,6 +110,7 @@ interface HifzUstadViewProps {
 }
 
 export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
+  lang = 'bn',
   ustads,
   allowDemoFallback = true,
   canAddStudent = true,
@@ -135,6 +137,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   onCompleteLivePass,
   getRoomUrl,
 }) => {
+  const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [subTab, setSubTab] = useState<'review' | 'assign'>('review');
@@ -655,7 +658,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="নাম বা রোল দিয়ে খুঁজুন..."
+                  placeholder={tx("নাম বা রোল দিয়ে খুঁজুন...","Search by name or roll...")}
                   className="w-full min-h-[38px] pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-800 dark:text-slate-100"
                 />
               </div>
@@ -701,8 +704,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 <div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white">
                     {isAddingStudent
-                      ? 'নতুন ছাত্র যোগ করুন'
-                      : `ছাত্র সম্পাদনা: ${editName || editingStudent?.nameBn || ''}`}
+                      ? tx('নতুন শিক্ষার্থী যোগ করুন','Add student')
+                      : `${tx('শিক্ষার্থী সম্পাদনা: ','Edit student: ')}${editName || editingStudent?.nameBn || ''}`}
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     ১ থেকে ১১৪ নং যেকোনো সূরা ও নির্দিষ্ট আয়াত সংখ্যা সেট করে দিন
@@ -726,7 +729,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     value={editName}
                     disabled={!canEditStudentProfile && !isAddingStudent}
                     onChange={(e) => setEditName(e.target.value)}
-                    placeholder="ছাত্রের পূর্ণ নাম"
+                    placeholder={tx("শিক্ষার্থীর পূর্ণ নাম","Full student name")}
                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs sm:text-sm text-slate-900 dark:text-white"
                   />
                 </div>
@@ -746,7 +749,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
-                      পারা / গ্রুপ
+                      {tx('পারা / গ্রুপ','Juz / Group')}
                     </label>
                     <input
                       type="text"
