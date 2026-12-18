@@ -18,6 +18,11 @@ const csvCell = (value: unknown) => {
 export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: string; request: RequestFn; upload: UploadFn; defaultAcademyCode?: string; lang?: 'bn'|'en'}> = ({ role, csrf, request, upload, defaultAcademyCode = '', lang = 'bn' }) => {
   const isBn = lang === 'bn';
   const tx = (bn:string,en:string) => isBn ? bn : en;
+  const statusLabel = (value:string) => {
+    if (!isBn) return value;
+    const labels:Record<string,string> = {approved:'অনুমোদিত',pending:'অনুমোদনের অপেক্ষায়',active:'সক্রিয়',inactive:'নিষ্ক্রিয়',rejected:'প্রত্যাখ্যাত',suspended:'স্থগিত',released:'অব্যাহতি',primary:'প্রাথমিক',mid:'মধ্যম',pro:'উন্নত'};
+    return labels[String(value || '').toLowerCase()] || value || '—';
+  };
   const [rows, setRows] = useState<CredentialRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -135,7 +140,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       {importResult && <div className="space-y-2 rounded-lg bg-slate-50 dark:bg-slate-800 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><strong>{tx('আমদানির ফলাফল','Import Result')}: {importResult.created} {tx('তৈরি','Created')} · {importResult.failed} {tx('ব্যর্থ','Failed')}</strong><button type="button" className="rounded-lg border px-3 py-1.5 text-xs" disabled={!importResult.credentials?.length} onClick={downloadImportCredentials}>{tx('একবারের লগইন তথ্য ডাউনলোড','Download one-time credentials')}</button></div>
         {!!importResult.credentials?.length && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="p-1 text-left">{tx('নাম','Name')}</th><th className="p-1 text-left">{tx('শিক্ষার্থী / উস্তাদ আইডি','Student / Ustad ID')}</th><th className="p-1 text-left">{tx('লগইন যোগাযোগ','Login Contact')}</th><th className="p-1 text-left">{tx('অস্থায়ী পাসওয়ার্ড','Temporary Password')}</th></tr></thead><tbody>{importResult.credentials.map((row:any,i:number)=><tr key={row.loginId+'-'+i} className="border-t"><td className="p-1">{row.name}</td><td className="p-1 font-mono">{row.loginId}</td><td className="p-1">{row.email || row.mobile || '—'}</td><td className="p-1 font-mono select-all">{row.temporaryPassword}</td></tr>)}</tbody></table></div>}
-        {!!importResult.errors?.length && <div className="space-y-1 text-xs text-red-700 dark:text-red-300">{importResult.errors.map((row:any,i:number)=><p key={row.rowNumber+'-'+i}>Row {row.rowNumber} · {row.name || '—'}: {row.error}</p>)}</div>}
+        {!!importResult.errors?.length && <div className="space-y-1 text-xs text-red-700 dark:text-red-300">{importResult.errors.map((row:any,i:number)=><p key={row.rowNumber+'-'+i}>{tx('সারি','Row')} {row.rowNumber} · {row.name || '—'}: {row.error}</p>)}</div>}
         <p className="text-xs text-amber-800 dark:text-amber-200">Temporary Password শুধু এই ফলাফলে একবার দেখানো হয়। নিরাপদে সংরক্ষণ করুন। Approval-এর আগে account-এ Login করা যাবে না; প্রথম Login-এ Password পরিবর্তন বাধ্যতামূলক।</p>
       </div>}
     </div>
@@ -143,10 +148,10 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     {error && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
     {notice && <p className="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-800">{notice}</p>}
     {oneTimeCredential && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 space-y-2">
-      <div className="font-semibold">One-time Temporary Password · {oneTimeCredential.name} · {oneTimeCredential.academy}</div>
+      <div className="font-semibold">{tx('একবারের অস্থায়ী পাসওয়ার্ড','One-time Temporary Password')} · {oneTimeCredential.name} · {oneTimeCredential.academy}</div>
       <div className="font-mono text-lg tracking-wider select-all">{oneTimeCredential.password}</div>
-      <button type="button" className="rounded-lg border border-amber-700 px-3 py-1.5" onClick={() => { void navigator.clipboard?.writeText(oneTimeCredential.password); }}>Copy Password</button>
-      <p className="text-xs">এই Password আর পুনরায় দেখানো হবে না। পৃষ্ঠা বন্ধ/রিফ্রেশ করলে এটি হারিয়ে যাবে।</p>
+      <button type="button" className="rounded-lg border border-amber-700 px-3 py-1.5" onClick={() => { void navigator.clipboard?.writeText(oneTimeCredential.password); }}>{tx('পাসওয়ার্ড কপি','Copy Password')}</button>
+      <p className="text-xs">{tx('এই পাসওয়ার্ড আর দেখানো হবে না। পৃষ্ঠা বন্ধ বা রিফ্রেশ করলে এটি হারিয়ে যাবে।','This password will not be shown again. It will be lost if you close or refresh this page.')}</p>
     </div>}
     {loading ? <p className="text-sm text-slate-500">তথ্য লোড হচ্ছে…</p> : filtered.length === 0 ? <p className="text-sm text-slate-500">কোনো শিক্ষার্থী পাওয়া যায়নি।</p> :
       <div className="overflow-x-auto"><table className="w-full text-left text-xs sm:text-sm">
@@ -155,12 +160,12 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
           <td className="p-2"><div className="font-medium">{row.academy_name}</div><div className="text-[11px] text-slate-500">{row.academy_code}</div></td>
           <td className="p-2"><div className="font-medium">{row.display_name}</div><div className="text-[11px] text-slate-500">{row.student_id || tx('শিক্ষার্থী আইডি নেই','No Student ID')}</div></td>
           <td className="p-2"><div>{row.email || tx('ইমেইল নেই','No email')}</div><div className="text-[11px] text-slate-500">{row.phone || tx('মোবাইল নেই','No mobile')}</div></td>
-          <td className="p-2">{row.account_status} / {row.student_status}</td>
+          <td className="p-2">{statusLabel(row.account_status)} / {statusLabel(row.student_status)}</td>
           <td className="p-2">{row.last_login ? new Date(row.last_login).toLocaleString() : tx('এখনো লগইন করেনি','Never logged in')}</td>
           <td className="p-2"><button type="button" className="rounded-lg bg-amber-600 px-2.5 py-1.5 text-white disabled:opacity-50" disabled={resettingId === row.user_id} onClick={() => void resetPassword(row)}>{resettingId === row.user_id ? tx('অপেক্ষা…','Please wait…') : tx('পাসওয়ার্ড রিসেট','Reset Password')}</button></td>
         </tr>)}</tbody>
       </table></div>}
-    <p className="text-xs text-slate-500">পুরোনো Password বা Password Hash দেখানো/Export করা হয় না। CSV-তে Login ID, Email, Mobile, Academy ও Status থাকবে। Reset করলে নতুন Temporary Password একবার দেখানো হবে এবং পরবর্তী Login-এ পরিবর্তন বাধ্যতামূলক।</p>
+    <p className="text-xs text-slate-500">{tx('পুরোনো পাসওয়ার্ড বা Password Hash দেখানো/এক্সপোর্ট করা হয় না। CSV-তে Login ID, ইমেইল, মোবাইল, একাডেমি ও অবস্থা থাকবে। রিসেট করলে নতুন অস্থায়ী পাসওয়ার্ড একবার দেখানো হবে এবং পরবর্তী লগইনে পরিবর্তন বাধ্যতামূলক।','Existing passwords or hashes are never displayed or exported. CSV includes login ID, email, mobile, academy and status. A reset password is shown once and must be changed at next login.')}</p>
   </section>;
 };
 
