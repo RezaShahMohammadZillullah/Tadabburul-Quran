@@ -47,6 +47,7 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzStudentViewProps {
+  lang?: 'bn' | 'en';
   ustads?: HifzUstad[];
   allowSampleAudio?: boolean;
   allowDemoFallback?: boolean;
@@ -86,6 +87,7 @@ interface HifzStudentViewProps {
 }
 
 export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
+  lang = 'bn',
   ustads,
   allowSampleAudio = true,
   allowDemoFallback = true,
@@ -104,6 +106,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   onRoomPresenceChange,
   getRoomUrl,
 }) => {
+  const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [showLiveRoom, setShowLiveRoom] = useState(false);
@@ -602,10 +605,10 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              ছাত্রের পড়া দেওয়ার প্যানেল
+              {tx('শিক্ষার্থীর পড়া দেওয়ার প্যানেল','Student Lesson Panel')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              রোল {toBnDigits(currentStudent.roll)} · {currentStudent.paraBn} · ওস্তাদ:{' '}
+              {tx('রোল','Roll')} {toBnDigits(currentStudent.roll)} · {currentStudent.paraBn} · {tx('ওস্তাদ:','Ustad:')}{' '}
               {currentUstad.nameBn}
             </p>
             <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -615,7 +618,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label="ছাত্র নির্বাচন করুন"
+              aria-label={tx('শিক্ষার্থী নির্বাচন করুন','Select student')}
               value={selectedStudentId}
               onChange={(e) => {
                 onSelectStudentId(e.target.value);
@@ -627,7 +630,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
             >
               {students.map((stu) => (
                 <option key={stu.id} value={stu.id}>
-                  রোল {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn}
+                  {tx('রোল','Roll')} {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn}
                 </option>
               ))}
             </select>
@@ -653,7 +656,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
             </select>
 
             <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
-              <span>আয়াত</span>
+              <span>{tx('আয়াত','Ayah')}</span>
               <input
                 type="number"
                 min={1}
