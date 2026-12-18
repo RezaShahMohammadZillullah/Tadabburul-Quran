@@ -1337,8 +1337,11 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
           currentStudent={currentStudent}
           storageConfig={storageConfig}
           fullQuranMap={fullQuranMap}
-          onClose={() => setShowLiveRoom(false)}
+          onClose={() => { setAudioRoomConnected(false); setShowLiveRoom(false); }}
           onSetStudentMicState={onSetStudentMicState}
+          getRoomUrl={getRoomUrl}
+          onAudioConnected={() => setAudioRoomConnected(true)}
+          onAudioDisconnected={() => setAudioRoomConnected(false)}
         />
       )}
     </div>
