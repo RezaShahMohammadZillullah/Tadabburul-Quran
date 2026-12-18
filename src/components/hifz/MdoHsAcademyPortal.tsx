@@ -166,7 +166,7 @@ async function uploadRequest(path: string, file: File, fields: Record<string,str
   return data;
 }
 
-export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onChangeLang?:(lang:'bn'|'en')=>void}> = ({onClose,lang='bn',onChangeLang}) => {
+export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onChangeLang?:(lang:'bn'|'en')=>void;isVisible?:boolean}> = ({onClose,lang='bn',onChangeLang,isVisible=true}) => {
   const [csrf,setCsrf] = useState('');
   const [user,setUser] = useState<ApiUser|null>(null);
   const [email,setEmail] = useState('');
@@ -198,11 +198,42 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const [recordingFile,setRecordingFile] = useState<File|null>(null);
   const [deviceNoticePermission,setDeviceNoticePermission] = useState(typeof Notification!=='undefined'?Notification.permission:'unsupported');
   const portalScrollRef = useRef<HTMLDivElement|null>(null);
-  const portalScrollKey = 'tadabbur_academy_portal_scroll_' + (user?.academy_code || ACADEMY_CODE || 'default');
-  useEffect(() => {
-    const saved = Number(sessionStorage.getItem(portalScrollKey) || 0);
-    if (portalScrollRef.current && Number.isFinite(saved) && saved > 0) portalScrollRef.current.scrollTop = saved;
+  // One tenant-scoped scroll checkpoint is shared across panel roles. The portal stays mounted
+  // while the Main App is open; this checkpoint also restores the exact dashboard position
+  // after a browser reload, once authenticated content has rendered.
+  const portalScrollKey = 'tadabbur_academy_portal_scroll_' + (ACADEMY_CODE || user?.academy_code || 'default');
+  const scrollRestoreDoneRef = useRef(false);
+  const savePortalScroll = useCallback((value?: number) => {
+    const current = value ?? portalScrollRef.current?.scrollTop ?? 0;
+    try { sessionStorage.setItem(portalScrollKey, String(current)); } catch { /* storage may be unavailable */ }
   }, [portalScrollKey]);
+  useEffect(() => {
+    if (!isVisible || scrollRestoreDoneRef.current) return;
+    let cancelled = false;
+    const saved = Number(sessionStorage.getItem(portalScrollKey) || 0);
+    if (!Number.isFinite(saved) || saved <= 0) { scrollRestoreDoneRef.current = true; return; }
+    const restore = (attempt: number) => {
+      if (cancelled || scrollRestoreDoneRef.current) return;
+      const node = portalScrollRef.current;
+      if (node) {
+        const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+        if (maxScroll >= saved - 2 || attempt >= 8) {
+          node.scrollTop = Math.min(saved, maxScroll);
+          if (maxScroll >= saved - 2 || attempt >= 8) scrollRestoreDoneRef.current = true;
+        }
+      }
+      if (!scrollRestoreDoneRef.current && attempt < 8) {
+        window.setTimeout(() => requestAnimationFrame(() => restore(attempt + 1)), 120);
+      }
+    };
+    requestAnimationFrame(() => restore(0));
+    return () => { cancelled = true; };
+  }, [isVisible, portalScrollKey, user?.id, students.length, lessons.length, recitations.length, attendance.length, notifications.length, progress]);
+  useEffect(() => {
+    const persist = () => savePortalScroll();
+    window.addEventListener('pagehide', persist);
+    return () => window.removeEventListener('pagehide', persist);
+  }, [savePortalScroll]);
   const seenSubmissionIds=useRef<Set<number>>(new Set());
   const notificationPollStarted=useRef(false);
   const [ustads,setUstads] = useState<RosterItem[]>([]);
@@ -611,7 +642,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const tx = (bn:string,en:string) => isBn ? bn : en;
   const vartexLogo = `${import.meta.env.BASE_URL}vartex-icon.png`;
   const buttonClass='rounded-xl bg-[var(--academy-brand-color)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
-  return <div ref={portalScrollRef} onScroll={e=>sessionStorage.setItem(portalScrollKey,String(e.currentTarget.scrollTop))} className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100" style={{'--academy-brand-color':brandColor} as React.CSSProperties}>
+  return <div ref={portalScrollRef} onScroll={e=>savePortalScroll(e.currentTarget.scrollTop)} className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100" style={{'--academy-brand-color':brandColor} as React.CSSProperties}>
     <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-5">
       <header className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-emerald-100 bg-white px-4 py-4 shadow-sm dark:border-emerald-900 dark:bg-slate-900">
         <div className="absolute inset-y-0 left-0 w-1.5 bg-[var(--academy-brand-color)]" />
@@ -635,7 +666,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
           <img src={vartexLogo} alt="Vartex Engineering" className="h-20 w-20 rounded-2xl border border-emerald-100 bg-white p-2 object-contain shadow-sm" />
           <div className="text-xs font-extrabold tracking-[0.2em]" style={{color:brandColor}}>VARTEX ENGINEERING</div>
           <h2 className="text-xl font-bold">Tadabburul Quran Academy</h2>
-          <p className="text-xs text-slate-500">Education Technology · Powered by Vartex Engineering</p>
+          <p className="text-xs text-slate-500">Education Technology · {tx('Vartex Engineering-এর পরিচালনায়','Powered by Vartex Engineering')}</p>
         </div>
         <div className="p-6">
         {!registerMode ? <form onSubmit={login} className="space-y-4">
@@ -675,7 +706,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         }}
       /> : <>
         <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 flex flex-wrap justify-between gap-2"><div><div className="font-bold">{user.display_name}{user.role==='student' && students[0]?.roll ? <span className="ml-2 text-sm font-medium text-slate-500">· {tx('রোল নং','Roll No')}: {students[0].roll}</span> : null}</div><div className="text-sm text-slate-500">{user.role==='principal'?tx('প্রিন্সিপাল','Principal'):user.role==='ustad'?tx('উস্তাদ','Ustad'):user.role==='vartex_admin'?'Vartex Administrator':tx('শিক্ষার্থী','Student')} · {tx('সার্ভার-সংরক্ষিত তথ্য','Server-saved information')}</div></div><div className="text-sm text-slate-500">{students.length} {tx('শিক্ষার্থী','students')} · {lessons.length} {tx('পাঠ','lessons')} · {recitations.length} {tx('জমা','submissions')}</div></section>
-        {user.role==='vartex_admin'&&adminOverview&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">Vartex Global Overview</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">{[['Academies',adminOverview.academies],['Approved',adminOverview.approved_academies],['Users',adminOverview.users],['Stored Audio',adminOverview.audio_mb+' MB']].map(([k,v])=><div key={String(k)} className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><div className="text-xs text-slate-500">{k}</div><div className="text-xl font-bold">{v}</div></div>)}</div><div className="text-xs text-slate-500">Global counts only. Tenant records remain isolated; no student recitation content is exposed in this summary.</div></section>}
+        {user.role==='vartex_admin'&&adminOverview&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><h2 className="font-bold">{tx('Vartex বৈশ্বিক সারসংক্ষেপ','Vartex Global Overview')}</h2><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">{[['Academies',adminOverview.academies],['Approved',adminOverview.approved_academies],['Users',adminOverview.users],['Stored Audio',adminOverview.audio_mb+' MB']].map(([k,v])=><div key={String(k)} className="rounded-xl bg-slate-50 dark:bg-slate-800 p-3"><div className="text-xs text-slate-500">{k}</div><div className="text-xl font-bold">{v}</div></div>)}</div><div className="text-xs text-slate-500">{tx('এখানে শুধু সামগ্রিক সংখ্যা দেখানো হয়। প্রতিটি প্রতিষ্ঠানের তথ্য আলাদা থাকে; শিক্ষার্থীদের তিলাওয়াতের তথ্য এখানে প্রকাশিত হয় না।','Global counts only. Tenant records remain isolated; no student recitation content is exposed in this summary.')}</div></section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <StudentCredentialsManager role={user.role} csrf={csrf} request={request} upload={uploadRequest} defaultAcademyCode={user.academy_code || academyCodeInput} />}
         {(user.role==='principal'||user.role==='student'||user.role==='ustad') && <CertificateManager role={user.role as 'principal'|'student'|'ustad'} csrf={csrf} request={request} students={students} />}
         {user.role==='vartex_admin' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
@@ -692,13 +723,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
           </article>)}</div>
         </section>}
         {(user.role==='student'||user.role==='ustad') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
-          <h2 className="font-bold">Email / Mobile পরিবর্তনের আবেদন</h2>
+          <h2 className="font-bold">{tx('ইমেইল / মোবাইল পরিবর্তনের আবেদন','Request to change email / mobile')}</h2>
           <p className="text-xs text-slate-500">আবেদন Principal অনুমোদন করলে তবেই নতুন তথ্য কার্যকর হবে। Guardian শিক্ষার্থীর Login ব্যবহার করে নিজের পরিচয়ে আবেদন করতে পারবেন। যে তথ্য পরিবর্তন করবেন শুধু সেটি লিখুন; অন্য ঘর ফাঁকা রাখলে আগের তথ্য বহাল থাকবে।</p>
-          {user.role==='student'&&<select className={inputClass} value={contactApplicantType} onChange={e=>setContactApplicantType(e.target.value as 'student'|'guardian')}><option value="student">Student নিজে আবেদন করছেন</option><option value="guardian">Guardian শিক্ষার্থীর Login ব্যবহার করে আবেদন করছেন</option></select>}
+          {user.role==='student'&&<select className={inputClass} value={contactApplicantType} onChange={e=>setContactApplicantType(e.target.value as 'student'|'guardian')}><option value="student">{tx('শিক্ষার্থী নিজে আবেদন করছেন','Student is applying personally')}</option><option value="guardian">{tx('অভিভাবক শিক্ষার্থীর লগইন ব্যবহার করে আবেদন করছেন','Guardian is applying using the student login')}</option></select>}
           <form onSubmit={submitContactChange} className="grid sm:grid-cols-2 gap-2">
-            {user.role==='student'&&contactApplicantType==='guardian'&&<input className={inputClass+' sm:col-span-2'} required value={contactApplicantName} onChange={e=>setContactApplicantName(e.target.value)} placeholder="Guardian-এর পূর্ণ নাম"/>}
-            <input className={inputClass} type="email" value={contactEmail} onChange={e=>setContactEmail(e.target.value)} placeholder="নতুন Email (ফাঁকা রাখলে আগেরটি থাকবে)"/>
-            <input className={inputClass} type="tel" value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="নতুন Mobile (ফাঁকা রাখলে আগেরটি থাকবে)"/>
+            {user.role==='student'&&contactApplicantType==='guardian'&&<input className={inputClass+' sm:col-span-2'} required value={contactApplicantName} onChange={e=>setContactApplicantName(e.target.value)} placeholder="{tx('অভিভাবকের পূর্ণ নাম','Guardian full name')}"/>}
+            <input className={inputClass} type="email" value={contactEmail} onChange={e=>setContactEmail(e.target.value)} placeholder="{tx('নতুন ইমেইল (ফাঁকা রাখলে আগেরটি থাকবে)','New email (leave blank to keep current)')}"/>
+            <input className={inputClass} type="tel" value={contactPhone} onChange={e=>setContactPhone(e.target.value)} placeholder="{tx('নতুন মোবাইল (ফাঁকা রাখলে আগেরটি থাকবে)','New mobile (leave blank to keep current)')}"/>
             <button className={buttonClass+' sm:col-span-2'} disabled={busy||(!contactEmail.trim()&&!contactPhone.trim())||(user.role==='student'&&contactApplicantType==='guardian'&&!contactApplicantName.trim())}>Principal-এর অনুমোদনের জন্য {tx('আবেদন জমা দিন','Submit application')}</button>
           </form>
           {contactRequests.map(r=><p key={r.id} className="text-xs text-slate-500">আবেদন #{r.id} · {r.applicant_type} · {r.status} · {r.requested_at}</p>)}
@@ -714,7 +745,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         </section>}
         {(user.role==='principal'||user.role==='vartex_admin') && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="font-bold">{user.role==='vartex_admin'?'Principal account approval':'Ustad ও Student account approval'}</h2><button type="button" className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refresh(user.role)}>রিফ্রেশ</button></div>{approvals.length===0?<p className="text-sm text-slate-500">কোনো pending আবেদন নেই।</p>:approvals.map(a=><article key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap items-center justify-between gap-3"><div><div className="font-semibold">{a.display_name} · {a.requested_role}</div><div className="text-xs text-slate-500">{a.email} · {a.academy_name} ({a.academy_code})</div></div><div className="flex flex-wrap items-center gap-2">{user.role==='principal'&&a.requested_role==='student'&&<select className={inputClass+' min-w-[170px]'} required value={approvalUstadSelections[Number(a.id)]||String(assignableUstads[0]?.user_id??assignableUstads[0]?.id??'')} onChange={e=>setApprovalUstadSelections(previous=>({...previous,[Number(a.id)]:e.target.value}))}><option value="">Primary Ustad নির্বাচন</option>{assignableUstads.map(u=><option key={u.user_id??u.id} value={u.user_id??u.id}>{u.display_name}</option>)}</select>}<button className={buttonClass} disabled={busy||(user.role==='principal'&&a.requested_role==='student'&&assignableUstads.length===0)} onClick={()=>decideApproval(Number(a.id),'approve',user.role==='principal'&&a.requested_role==='student'?Number(approvalUstadSelections[Number(a.id)]||assignableUstads[0]?.user_id||assignableUstads[0]?.id||0):undefined)}>অনুমোদন</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideApproval(Number(a.id),'reject')}>বাতিল</button></div></article>)}</section>}
         {user.role==='principal' && <form onSubmit={saveAcademyBranding} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
-          <h2 className="font-bold">Academy Branding & Identity</h2>
+          <h2 className="font-bold">{tx('একাডেমির পরিচিতি ও ব্র্যান্ডিং','Academy Branding & Identity')}</h2>
           <p className="text-xs text-slate-500">এই প্রতিষ্ঠানের নাম, নিজস্ব লোগো ও accent colour শুধু এই Academy-তেই প্রয়োগ হবে। Vartex Engineering-এর platform identity অপরিবর্তিত থাকবে।</p>
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="text-sm">Academy Name<input className={inputClass+' mt-1'} maxLength={150} required value={brandingName} onChange={e=>setBrandingName(e.target.value)}/></label>
@@ -724,13 +755,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
           <div className="flex items-center gap-3"><img src={brandingLogoUrl || '/vartex-icon.png'} alt="Academy logo preview" className="h-12 w-12 rounded-xl border bg-white object-contain p-1"/><span className="text-xs text-slate-500">Preview · Powered by Vartex Engineering</span><button className={buttonClass+' ml-auto'} disabled={busy||!brandingName.trim()}>Save Branding</button></div>
         </form>}
         {user.role==='principal' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">নোটিশ ও নির্দেশনা · Notification Inbox</h2><span className="text-xs text-slate-500">{notifications.filter(n=>!n.read_at).length} unread</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{tx('নোটিশ ও নির্দেশনার ইনবক্স','Notification Inbox')}</h2><span className="text-xs text-slate-500">{notifications.filter(n=>!n.read_at).length} unread</span></div>
           {notifications.length===0?<p className="text-sm text-slate-500">এখনো কোনো নোটিশ নেই।</p>:notifications.map(n=><article key={n.id} className={'rounded-xl border p-3 space-y-1 '+(n.read_at?'opacity-70':'border-amber-300 bg-amber-50/60 dark:bg-amber-950/20')}><div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{n.title}</strong>{!n.read_at&&<button className="text-xs underline text-emerald-700" onClick={()=>markNotificationRead(n.id)}>পড়া হয়েছে</button>}</div><p className="text-sm whitespace-pre-wrap">{n.body}</p><div className="text-xs text-slate-500">{n.sender_name||'Academy'} · {n.created_at}</div></article>)}
           {(user.role==='principal'||user.role==='ustad')&&<form onSubmit={sendAcademyNotification} className="border-t pt-3 space-y-2"><h3 className="text-sm font-semibold">শিক্ষার্থীকে নির্দেশনা / Reminder পাঠান</h3><div className="grid sm:grid-cols-2 gap-2"><select className={inputClass} required value={notificationTarget} onChange={e=>setNotificationTarget(e.target.value)}><option value="">শিক্ষার্থী নির্বাচন করুন</option>{students.map(s=><option key={s.user_id??s.id} value={'s:'+(s.user_id??s.id)}>{s.display_name}{s.roll?' · '+tx('রোল','Roll')+' '+s.roll:''}</option>)}{user.role==='principal'&&ustads.map(u=><option key={'u'+(u.user_id??u.id)} value={'u:'+(u.user_id??u.id)}>Ustad · {u.display_name}{u.ustad_id?' · '+u.ustad_id:''}</option>)}</select><input className={inputClass} maxLength={120} value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)} placeholder="শিরোনাম"/></div><textarea className={inputClass} maxLength={1000} rows={2} required value={notificationBody} onChange={e=>setNotificationBody(e.target.value)} placeholder="পড়ার নির্দেশনা বা Reminder লিখুন"/><button className={buttonClass} disabled={busy||!notificationTarget||!notificationBody.trim()}>নোটিশ পাঠান</button><p className="text-xs text-slate-500">নোটিশ শিক্ষার্থীর Academy Inbox-এ সংরক্ষিত থাকবে।</p></form>}
         </section>}
-        {user.role==='ustad'&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong className="text-sm">Device Notifications</strong><p className="text-xs text-slate-500">নতুন পাঠ জমা হলে এই পোর্টাল খোলা থাকা অবস্থায় সতর্কবার্তা আসবে।</p></div><button className={buttonClass} onClick={enableDeviceNotifications} disabled={deviceNoticePermission==='granted'}>{deviceNoticePermission==='granted'?'Enabled':'Enable Notifications'}</button></section>}
+        {user.role==='ustad'&&<section className="rounded-2xl bg-white dark:bg-slate-900 p-3 flex flex-wrap items-center justify-between gap-2"><div><strong className="text-sm">{tx('ডিভাইস নোটিফিকেশন','Device Notifications')}</strong><p className="text-xs text-slate-500">নতুন পাঠ জমা হলে এই পোর্টাল খোলা থাকা অবস্থায় সতর্কবার্তা আসবে।</p></div><button className={buttonClass} onClick={enableDeviceNotifications} disabled={deviceNoticePermission==='granted'}>{deviceNoticePermission==='granted'?'Enabled':'Enable Notifications'}</button></section>}
         <details className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-          <summary className="cursor-pointer list-none p-4 text-sm font-semibold">ঐচ্ছিক: দৈনিক লাইভ অডিও ক্লাসের ৭ দিনের সময়সূচি</summary>
+          <summary className="cursor-pointer list-none p-4 text-sm font-semibold">{tx('ঐচ্ছিক: দৈনিক লাইভ অডিও ক্লাসের ৭ দিনের সময়সূচি','Optional: 7-day daily live audio class schedule')}</summary>
           <section className="p-4 pt-0 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">দৈনিক লাইভ অডিও ক্লাস</h2><button className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refreshLive().catch(e=>setError(e.message))}>{tx('রিফ্রেশ','Refresh')}</button></div>
           <p className="text-xs text-slate-500">Fajr ওয়াক্ত শুরুর ৯০ মিনিট পর এবং Maghrib ওয়াক্ত শুরুর ৪৫ মিনিট পর · প্রতিটি ক্লাস ৬০ মিনিট। সময় একাডেমির অবস্থান ও Prayer Time settings অনুযায়ী তৈরি হয়।</p>
@@ -747,10 +778,10 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
           </section>
         </details>
         <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{tx('উপস্থিতি রেজিস্টার','Attendance Register')}</h2><button className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refreshLive().catch(e=>setError(e.message))}>Refresh</button></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-bold">{tx('উপস্থিতি রেজিস্টার','Attendance Register')}</h2><button className="rounded-lg border px-3 py-1.5 text-sm" onClick={()=>refreshLive().catch(e=>setError(e.message))}}>{tx('রিফ্রেশ','Refresh')}</button></div>
           <div className="space-y-2">{attendance.length===0?<p className="text-sm text-slate-500">{tx('এখনো কোনো উপস্থিতির রিপোর্ট নেই।','No attendance records yet.')}</p>:attendance.map(a=><article key={(a.record_type||"live_session")+"-"+a.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-sm flex flex-wrap justify-between gap-2"><div><strong>{a.student_name}{a.roll?' · '+tx('রোল নং','Roll No')+': '+a.roll:''}</strong><div className="text-xs text-slate-500">{a.session_date} · {a.source==='hifz_live'?tx('হিফজ অডিও রুম','Hifz Audio Room'):(a.session_type==='fajr'?tx('ফজর','Fajr'):a.session_type==='maghrib'?tx('মাগরিব','Maghrib'):tx('অতিরিক্ত ক্লাস','Adhoc class'))+' · '+(a.source==='jitsi'?'Jitsi':'WhatsApp')} · {new Date(a.checkin_at).toLocaleString([], {timeZone:liveSettings.timezone||'Asia/Dhaka'})}{a.ustad_name?' · '+tx('উস্তাদ: ','Ustad: ')+a.ustad_name:''}</div><div className="text-xs">{tx('অবস্থা','Status')}: {a.status==='pending'?tx('অপেক্ষমাণ','Pending'):a.status==='verified'?tx('নিশ্চিত','Verified'):tx('বাতিল','Rejected')}{a.duration_seconds!=null?' · '+tx('সময়কাল: ','Duration: ')+Math.floor(a.duration_seconds/60)+tx(' মিনিট ',' min ')+(a.duration_seconds%60)+tx(' সেকেন্ড',' sec'):''}</div></div>{user.role!=='student'&&a.status==='pending'&&<div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>verifyAttendance(a.id,'verify',a.record_type)}>{tx('নিশ্চিত করুন','Verify')}</button><button className="rounded-xl bg-red-600 px-3 py-2 text-white" disabled={busy} onClick={()=>verifyAttendance(a.id,'reject',a.record_type)}>{tx('বাতিল করুন','Reject')}</button></div>}</article>)}</div>
         </section>
-        {user.role==='principal'&&<form onSubmit={saveLiveSettings} className="border-t pt-3 space-y-2"><h3 className="font-semibold text-sm">Academy Live Class Settings</h3><div className="grid sm:grid-cols-2 gap-2"><label className="text-xs">Latitude<input className={inputClass+' mt-1'} type="number" step="any" value={liveSettings.latitude} onChange={e=>setLiveSettings({...liveSettings,latitude:e.target.value})}/></label><label className="text-xs">Longitude<input className={inputClass+' mt-1'} type="number" step="any" value={liveSettings.longitude} onChange={e=>setLiveSettings({...liveSettings,longitude:e.target.value})}/></label><label className="text-xs">Timezone<input className={inputClass+' mt-1'} value={liveSettings.timezone} onChange={e=>setLiveSettings({...liveSettings,timezone:e.target.value})}/></label><label className="text-xs">Prayer calculation method<input className={inputClass+' mt-1'} type="number" min="0" max="23" value={liveSettings.prayer_method} onChange={e=>setLiveSettings({...liveSettings,prayer_method:e.target.value})}/></label></div><label className="block text-xs">WhatsApp Group Invite URL<input className={inputClass+' mt-1'} type="url" placeholder="https://chat.whatsapp.com/..." value={liveSettings.whatsapp_group_url||''} onChange={e=>setLiveSettings({...liveSettings,whatsapp_group_url:e.target.value})}/></label><button className={buttonClass} disabled={busy}>Save Settings</button></form>}
+        {user.role==='principal'&&<form onSubmit={saveLiveSettings} className="border-t pt-3 space-y-2"><h3 className="font-semibold text-sm">{tx('একাডেমির লাইভ ক্লাস সেটিংস','Academy Live Class Settings')}</h3><div className="grid sm:grid-cols-2 gap-2"><label className="text-xs">Latitude<input className={inputClass+' mt-1'} type="number" step="any" value={liveSettings.latitude} onChange={e=>setLiveSettings({...liveSettings,latitude:e.target.value})}/></label><label className="text-xs">Longitude<input className={inputClass+' mt-1'} type="number" step="any" value={liveSettings.longitude} onChange={e=>setLiveSettings({...liveSettings,longitude:e.target.value})}/></label><label className="text-xs">Timezone<input className={inputClass+' mt-1'} value={liveSettings.timezone} onChange={e=>setLiveSettings({...liveSettings,timezone:e.target.value})}/></label><label className="text-xs">Prayer calculation method<input className={inputClass+' mt-1'} type="number" min="0" max="23" value={liveSettings.prayer_method} onChange={e=>setLiveSettings({...liveSettings,prayer_method:e.target.value})}/></label></div><label className="block text-xs">WhatsApp Group Invite URL<input className={inputClass+' mt-1'} type="url" placeholder="https://chat.whatsapp.com/..." value={liveSettings.whatsapp_group_url||''} onChange={e=>setLiveSettings({...liveSettings,whatsapp_group_url:e.target.value})}/></label><button className={buttonClass} disabled={busy}>Save Settings</button></form>}
         {user.role==='principal' && <form onSubmit={createLesson} className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">{tx('শিক্ষার্থীর জন্য পাঠ নির্ধারণ','Assign a lesson to a student')}</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
