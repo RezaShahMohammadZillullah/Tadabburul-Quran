@@ -597,7 +597,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               }`}
             >
               <BookMarked className="w-3.5 h-3.5 shrink-0" />
-              <span>ছাত্র তালিকা ও সবক</span>
+              <span>{tx('শিক্ষার্থী তালিকা ও সবক','Student roster and lessons')}</span>
             </button>
           </div>
 
@@ -629,7 +629,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                   <Users className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  ছাত্রের তালিকা ({toBnDigits(rosterStudents.length)})
+                  {tx('শিক্ষার্থীর তালিকা','Student list')} ({toBnDigits(rosterStudents.length)})
                 </span>
                 {canAddStudent && <button
                   type="button"
@@ -649,7 +649,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>নতুন ছাত্র</span>
+                  <span>{tx('নতুন শিক্ষার্থী','New student')}</span>
                 </button>}
               </div>
               <div className="relative">
@@ -714,7 +714,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               </div>
               {!canEditStudentProfile && !isAddingStudent && (
                 <p className="rounded-lg bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-                  নাম, রোল, অভিভাবকের যোগাযোগ ও Ustad assignment Principal-এর মাধ্যমে পরিবর্তন করতে হবে। এখানে শুধু পাঠ/সবকের সীমা পরিবর্তন করা যাবে।
+                  {tx('নাম, রোল, অভিভাবকের যোগাযোগ ও উস্তাদ নির্ধারণ Principal-এর মাধ্যমে পরিবর্তন করতে হবে। এখানে শুধু পাঠ/সবকের সীমা পরিবর্তন করা যাবে।','Name, roll, guardian contact and Ustad assignment must be changed by the Principal. Only lesson ranges can be changed here.')}
                 </p>
               )}
 
