@@ -638,13 +638,13 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                ছাত্রকে নির্দেশনা (প্রাইভেট)
+                {tx('শিক্ষার্থীকে নির্দেশনা (প্রাইভেট)','Private instruction to student')}
               </button>
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
               {notifMode === 'ustad'
-                ? 'নির্দিষ্ট ওস্তাদকে পাঠালে তাঁর ও তাঁর ব্যাচের সকল ছাত্রের কাছে যাবে'
-                : 'ছাত্রকে পাঠালে ঐ ছাত্র এবং তাঁর দায়িত্বপ্রাপ্ত ওস্তাদ—উভয়েই নোটিফিকেশন পাবেন'}
+                ? tx('নির্দিষ্ট ওস্তাদকে পাঠালে তাঁর ও তাঁর ব্যাচের সকল শিক্ষার্থীর কাছে যাবে','Sending to a Ustad reaches the Ustad and all students in the assigned batch')
+                : tx('শিক্ষার্থীকে পাঠালে ঐ শিক্ষার্থী এবং তাঁর দায়িত্বপ্রাপ্ত ওস্তাদ—উভয়েই নোটিফিকেশন পাবেন','The student and assigned Ustad both receive the private instruction')}
             </span>
           </div>
 
@@ -709,7 +709,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 প্রিন্সিপাল মূল্যায়ন ও অডিও পরিদর্শন
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                {inspectedData.stu?.nameBn} (রোল {toBnDigits(inspectedData.stu?.roll ?? 0)}) —{' '}
+                {inspectedData.stu?.nameBn} ({tx('রোল','Roll')} {toBnDigits(inspectedData.stu?.roll ?? 0)}) —{' '}
                 {formatSurahRangeBn(
                   inspectedData.sub.surahId,
                   inspectedData.sub.fromAyah,
@@ -769,7 +769,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {isPlayingAudio ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{isPlayingAudio ? 'বিরতি' : 'ছাত্রের অডিও শুনুন'}</span>
+                <span>{isPlayingAudio ? tx('বিরতি','Pause') : tx('শিক্ষার্থীর অডিও শুনুন','Listen to student audio')}</span>
               </button>
               <span className="text-xs text-slate-600 dark:text-slate-300 tabular-nums inline-flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" />
@@ -838,10 +838,10 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-emerald-950/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {toBnDigits(students.length)} জন ছাত্রের দৈনিক পড়া জমা ও মূল্যায়ন রিপোর্ট
+              {toBnDigits(students.length)} {tx('জন শিক্ষার্থীর দৈনিক পড়া জমা ও মূল্যায়ন রিপোর্ট','students’ daily submission and review report')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              যেকোনো জমা দেওয়া ছাত্রের সারিতে ক্লিক করলে প্রিন্সিপাল অডিও, ভুলের শব্দ ও মন্তব্য দেখতে পাবেন
+              {tx('যেকোনো শিক্ষার্থীর জমা দেওয়া সারিতে ক্লিক করলে প্রিন্সিপাল অডিও, ভুলের শব্দ ও মন্তব্য দেখতে পাবেন','Select a student submission to review audio, marked mistakes and comments')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -851,7 +851,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="নাম বা রোল..."
+                placeholder={tx("নাম বা রোল...","Name or roll...")}
                 className="min-h-[40px] w-44 pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
               />
             </div>
