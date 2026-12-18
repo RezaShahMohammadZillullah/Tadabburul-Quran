@@ -2174,6 +2174,63 @@ try {
         api_json_response(['ok'=>true,'items'=>$items]);
     }
 
+    // Authenticated, tenant-scoped Jitsi credentials for the dedicated Hifz audio room.
+    if ($method === 'GET' && count($segments) === 4 &&
+        $segments[0] === 'hifz' && $segments[1] === 'live-rooms' &&
+        ctype_digit($segments[2]) && $segments[3] === 'room') {
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad', 'student']);
+        $academyId = (int) $user['academy_id'];
+        $ustadId = (int) $segments[2];
+        if ($user['role'] === 'ustad' && $ustadId !== (int) $user['id']) {
+            api_error('FORBIDDEN', 403);
+        }
+        $ustadCheck = $db->prepare(
+            "SELECT u.id FROM users u JOIN ustad_profiles up ON up.user_id=u.id
+             WHERE u.id=? AND u.academy_id=? AND u.role='ustad'
+               AND u.status='approved' AND up.status='active'"
+        );
+        $ustadCheck->execute([$ustadId, $academyId]);
+        if (!$ustadCheck->fetchColumn()) api_error('USTAD_NOT_ACTIVE', 404);
+        if ($user['role'] === 'student') {
+            $assignment = $db->prepare(
+                "SELECT sp.ustad_user_id FROM student_profiles sp
+                 WHERE sp.user_id=? AND sp.status='active'"
+            );
+            $assignment->execute([(int) $user['id']]);
+            if ((int) ($assignment->fetchColumn() ?: 0) !== $ustadId) {
+                api_error('HIFZ_ROOM_NOT_ASSIGNED', 403);
+            }
+        }
+        $live = $db->prepare(
+            'SELECT is_live,last_heartbeat FROM hifz_live_rooms
+             WHERE academy_id=? AND ustad_user_id=?'
+        );
+        $live->execute([$academyId, $ustadId]);
+        $liveRow = $live->fetch();
+        $freshAfter = gmdate('Y-m-d\\TH:i:s\\Z', time() - 180);
+        if (!$liveRow || !(int) $liveRow['is_live'] ||
+            empty($liveRow['last_heartbeat']) || $liveRow['last_heartbeat'] < $freshAfter) {
+            api_error('HIFZ_ROOM_NOT_LIVE', 409);
+        }
+        $academy = api_get_academy($db, $academyId);
+        $configuredDomain = trim(getenv('JITSI_DOMAIN') ?: '');
+        $configuredAppId = trim(getenv('JITSI_APP_ID') ?: '');
+        $configuredSecret = trim(getenv('JITSI_APP_SECRET') ?: '');
+        if ($configuredDomain === '' || $configuredAppId === '' || $configuredSecret === '') {
+            api_error('JITSI_AUDIO_AUTH_NOT_CONFIGURED', 503);
+        }
+        $domain = preg_replace('/[^a-z0-9.-]/i', '', $configuredDomain);
+        $roomName = 'TadabburHifz-' . preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $academy['code']) . '-' . $ustadId;
+        $token = api_jitsi_token($user, $domain, $roomName);
+        if ($token === null) api_error('JITSI_AUDIO_AUTH_NOT_CONFIGURED', 503);
+        $roomUrl = 'https://' . $domain . '/' . rawurlencode($roomName) . '?jwt=' . rawurlencode($token);
+        $roomUrl .= '#config.startAudioOnly=true&config.startWithVideoMuted=true&config.startWithAudioMuted='
+            . ($user['role'] === 'principal' ? 'true' : 'false')
+            . '&config.prejoinPageEnabled=false&config.disableDeepLinking=true';
+        api_json_response(['ok'=>true,'roomUrl'=>$roomUrl,'roomName'=>$roomName,'audioOnly'=>true]);
+    }
+
     if ($method === 'POST' && count($segments) === 5 &&
         $segments[0] === 'hifz' && $segments[1] === 'live-rooms' &&
         ctype_digit($segments[2]) && $segments[3] === 'presence' &&

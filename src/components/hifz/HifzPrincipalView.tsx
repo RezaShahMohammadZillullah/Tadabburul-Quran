@@ -33,6 +33,7 @@ import {
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
 
 interface HifzPrincipalViewProps {
+  lang?: 'bn' | 'en';
   ustads?: HifzUstad[];
   allowDemoFallback?: boolean;
   showStorageControls?: boolean;
@@ -54,6 +55,7 @@ interface HifzPrincipalViewProps {
     messageBn: string;
     cascadeScope?: 'cascade' | 'ustad-only';
   }) => void | Promise<void>;
+  getRoomUrl?: (ustadId: string) => Promise<string>;
   onSetStudentMicState: (
     ustadId: string,
     studentId: string,
@@ -63,6 +65,7 @@ interface HifzPrincipalViewProps {
 }
 
 export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
+  lang = 'bn',
   ustads,
   allowDemoFallback = true,
   showStorageControls = true,
@@ -78,7 +81,9 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   openSubmissionActionLabel = 'ওস্তাদের প্যানেলে খুলুন',
   onSendNotification,
   onSetStudentMicState,
+  getRoomUrl,
 }) => {
+  const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [searchText, setSearchText] = useState('');
@@ -574,7 +579,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
           <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-            ওস্তাদদের তদারকি ও নির্দেশনা পাঠান
+            {tx('ওস্তাদদের তদারকি ও নির্দেশনা পাঠান','Ustad supervision and instructions')}
           </h3>
           {notifStatus && (
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1">
@@ -598,8 +603,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             >
               <div className="font-semibold text-slate-900 dark:text-white truncate">{item.ustad.nameBn}</div>
               <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                ছাত্র {toBnDigits(item.total)} · মূল্যায়িত {toBnDigits(item.reviewed)} · বাকি{' '}
-                {toBnDigits(item.pending)} · দেয়নি {toBnDigits(item.missing)}
+                {tx('শিক্ষার্থী','Students')} {toBnDigits(item.total)} · {tx('মূল্যায়িত','Reviewed')} {toBnDigits(item.reviewed)} · {tx('বাকি','Pending')} {toBnDigits(item.pending)} · {tx('জমা দেয়নি','Not submitted')} {toBnDigits(item.missing)}
               </div>
             </button>
           ))}
@@ -634,13 +638,13 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                     : 'text-slate-600 dark:text-slate-300'
                 }`}
               >
-                ছাত্রকে নির্দেশনা (প্রাইভেট)
+                {tx('শিক্ষার্থীকে নির্দেশনা (প্রাইভেট)','Private instruction to student')}
               </button>
             </div>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
               {notifMode === 'ustad'
-                ? 'নির্দিষ্ট ওস্তাদকে পাঠালে তাঁর ও তাঁর ব্যাচের সকল ছাত্রের কাছে যাবে'
-                : 'ছাত্রকে পাঠালে ঐ ছাত্র এবং তাঁর দায়িত্বপ্রাপ্ত ওস্তাদ—উভয়েই নোটিফিকেশন পাবেন'}
+                ? tx('নির্দিষ্ট ওস্তাদকে পাঠালে তাঁর ও তাঁর ব্যাচের সকল শিক্ষার্থীর কাছে যাবে','Sending to a Ustad reaches the Ustad and all students in the assigned batch')
+                : tx('শিক্ষার্থীকে পাঠালে ঐ শিক্ষার্থী এবং তাঁর দায়িত্বপ্রাপ্ত ওস্তাদ—উভয়েই নোটিফিকেশন পাবেন','The student and assigned Ustad both receive the private instruction')}
             </span>
           </div>
 
@@ -668,7 +672,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? '';
                   return (
                     <option key={stu.id} value={stu.id}>
-                      রোল {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn} ({uName})
+                      {tx('রোল','Roll')} {toBnDigits(String(stu.roll).padStart(2, '0'))} — {stu.nameBn} ({uName})
                     </option>
                   );
                 })}
@@ -705,7 +709,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 প্রিন্সিপাল মূল্যায়ন ও অডিও পরিদর্শন
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                {inspectedData.stu?.nameBn} (রোল {toBnDigits(inspectedData.stu?.roll ?? 0)}) —{' '}
+                {inspectedData.stu?.nameBn} ({tx('রোল','Roll')} {toBnDigits(inspectedData.stu?.roll ?? 0)}) —{' '}
                 {formatSurahRangeBn(
                   inspectedData.sub.surahId,
                   inspectedData.sub.fromAyah,
@@ -765,7 +769,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {isPlayingAudio ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                <span>{isPlayingAudio ? 'বিরতি' : 'ছাত্রের অডিও শুনুন'}</span>
+                <span>{isPlayingAudio ? tx('বিরতি','Pause') : tx('শিক্ষার্থীর অডিও শুনুন','Listen to student audio')}</span>
               </button>
               <span className="text-xs text-slate-600 dark:text-slate-300 tabular-nums inline-flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" />
@@ -834,10 +838,10 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
         <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-emerald-950/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              {toBnDigits(students.length)} জন ছাত্রের দৈনিক পড়া জমা ও মূল্যায়ন রিপোর্ট
+              {toBnDigits(students.length)} {tx('জন শিক্ষার্থীর দৈনিক পড়া জমা ও মূল্যায়ন রিপোর্ট','students’ daily submission and review report')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              যেকোনো জমা দেওয়া ছাত্রের সারিতে ক্লিক করলে প্রিন্সিপাল অডিও, ভুলের শব্দ ও মন্তব্য দেখতে পাবেন
+              {tx('যেকোনো শিক্ষার্থীর জমা দেওয়া সারিতে ক্লিক করলে প্রিন্সিপাল অডিও, ভুলের শব্দ ও মন্তব্য দেখতে পাবেন','Select a student submission to review audio, marked mistakes and comments')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -847,7 +851,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                 type="text"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                placeholder="নাম বা রোল..."
+                placeholder={tx("নাম বা রোল...","Name or roll...")}
                 className="min-h-[40px] w-44 pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-800 dark:text-slate-100 focus:outline-none"
               />
             </div>
@@ -1076,6 +1080,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               onClose={() => setObserverBatchId(null)}
               onSwitchBatchForPrincipal={(id) => setObserverBatchId(id)}
               onSetStudentMicState={onSetStudentMicState}
+              getRoomUrl={getRoomUrl}
               onSendNotification={onSendNotification}
             />
           );

@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { LanguageCode } from '../types/app';
 import { HifzAcademyDemo } from './hifz/HifzAcademyDemo';
 import { MdoHsAcademyPortal } from './hifz/MdoHsAcademyPortal';
 
 interface EnterpriseAcademyModalProps {
   lang?: LanguageCode;
+  onChangeLang?: (lang: LanguageCode) => void;
   open: boolean;
   forcePortal?: boolean;
   onOpen?: () => void;
@@ -12,6 +13,8 @@ interface EnterpriseAcademyModalProps {
 }
 
 export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
+  lang = 'bn',
+  onChangeLang,
   open,
   forcePortal = false,
   onOpen,
@@ -21,9 +24,17 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
     ? (new URLSearchParams(window.location.search).get('academy') || '').trim()
     : '';
   const isAcademyPortal = /^[A-Z0-9-]{3,40}$/i.test(academyCode);
+  const [portalMounted, setPortalMounted] = useState(forcePortal || isAcademyPortal || (typeof window !== 'undefined' && !!sessionStorage.getItem('tadabbur_academy_return_code')));
+  useEffect(() => {
+    if (forcePortal || isAcademyPortal) setPortalMounted(true);
+  }, [forcePortal, isAcademyPortal]);
 
-  if (forcePortal || isAcademyPortal) {
-    return open ? <MdoHsAcademyPortal onClose={onClose} /> : null;
+  if (forcePortal || isAcademyPortal || portalMounted) {
+    // Keep the authenticated portal mounted while the user visits the Main App.
+    // This preserves the active role panel, selected sub-view, form state and scroll position.
+    return <div className={open ? 'contents' : 'hidden'} aria-hidden={!open}>
+      <MdoHsAcademyPortal lang={lang} onChangeLang={onChangeLang} onClose={onClose} />
+    </div>;
   }
 
   return (
