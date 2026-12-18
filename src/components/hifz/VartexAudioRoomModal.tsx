@@ -983,7 +983,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     {audioParticipants.map(participant => <div key={participant.id} className="flex items-center justify-between gap-2"><span>{participant.name}</span><button type="button" className="rounded bg-amber-700 px-2 py-1 text-white" onClick={() => audioRoomApiRef.current?.executeCommand('muteParticipant', participant.id)}>Mute</button></div>)}
                   </div>
                 )}
-                <div ref={audioRoomHostRef} className="min-h-[120px] overflow-hidden rounded-lg bg-slate-950" />
+                <div ref={audioRoomHostRef} className="h-[340px] w-full overflow-hidden rounded-lg bg-slate-950" />
                 {role === 'ustad' && audioRoomStatus === 'connected' && (
                   <button type="button" className="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white" onClick={() => audioRoomApiRef.current?.executeCommand('muteEveryone')}>Mute all participants</button>
                 )}
