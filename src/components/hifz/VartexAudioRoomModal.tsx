@@ -976,7 +976,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   </span>
                 </div>
                 {!getRoomUrl && <p className="text-xs text-amber-800">This preview room has no authenticated Academy audio endpoint.</p>}
-                {audioRoomStatus === 'failed' && <p role="alert" className="text-xs text-red-700">Audio room could not connect. Check Academy Jitsi settings and try again.</p>}
+                {audioRoomStatus === 'failed' && <p role="alert" className="text-xs text-red-700">{audioRoomError || "Audio room could not connect. Check Academy Jitsi settings and try again."}</p>}
                 {audioRoomStatus === 'loading' && <p className="text-xs">{audioRoomError || 'Secure audio room credentials are being requested…'}</p>}
                 {audioRoomStatus === 'connected' && <p className="text-xs">{audioParticipantCount} participant(s) connected · Microphone {audioMicMuted ? 'muted' : 'active'}</p>}
                 {(audioRoomStatus === 'failed' || audioRoomStatus === 'idle') && getRoomUrl && (
