@@ -169,7 +169,8 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
   </section>;
 };
 
-export const ForcedPasswordChange: React.FC<{csrf:string;minimumLength:number;request:RequestFn;onSuccess:()=>void|Promise<void>}> = ({csrf,minimumLength,request,onSuccess}) => {
+export const ForcedPasswordChange: React.FC<{csrf:string;minimumLength:number;request:RequestFn;onSuccess:()=>void|Promise<void>;lang?:'bn'|'en'}> = ({csrf,minimumLength,request,onSuccess,lang='bn'}) => {
+  const tx = (bn:string,en:string) => lang === 'bn' ? bn : en;
   const [currentPassword,setCurrentPassword]=useState('');
   const [newPassword,setNewPassword]=useState('');
   const [confirmPassword,setConfirmPassword]=useState('');
@@ -186,10 +187,10 @@ export const ForcedPasswordChange: React.FC<{csrf:string;minimumLength:number;re
     <p className="text-sm text-slate-600 dark:text-slate-300">Temporary Password দিয়ে প্রথম Login-এর পর নিরাপত্তার জন্য নতুন Password নির্ধারণ বাধ্যতামূলক।</p>
     {error&&<p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{error}</p>}
     <form onSubmit={submit} className="space-y-3">
-      <label className="block text-sm">বর্তমান Temporary Password<input className="mt-1 w-full rounded-xl border px-3 py-2 dark:bg-slate-800" type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
-      <label className="block text-sm">নতুন Password (কমপক্ষে {minimumLength} অক্ষর)<input className="mt-1 w-full rounded-xl border px-3 py-2 dark:bg-slate-800" type="password" autoComplete="new-password" minLength={minimumLength} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
-      <label className="block text-sm">নতুন Password আবার লিখুন<input className="mt-1 w-full rounded-xl border px-3 py-2 dark:bg-slate-800" type="password" autoComplete="new-password" required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>
-      <button className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-white" disabled={busy}>{busy?'সংরক্ষণ হচ্ছে…':'Password পরিবর্তন করুন'}</button>
+      <label className="block text-sm">{tx('বর্তমান অস্থায়ী পাসওয়ার্ড','Current temporary password')}<input className="mt-1 w-full rounded-xl border px-3 py-2 dark:bg-slate-800" type="password" autoComplete="current-password" required value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)}/></label>
+      <label className="block text-sm">{tx('নতুন পাসওয়ার্ড (কমপক্ষে '+minimumLength+' অক্ষর)','New password (at least '+minimumLength+' characters')}<input className="mt-1 w-full rounded-xl border px-3 py-2 dark:bg-slate-800" type="password" autoComplete="new-password" minLength={minimumLength} required value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label>
+      <label className="block text-sm">{tx('নতুন পাসওয়ার্ড আবার লিখুন','Confirm new password')}<input className="mt-1 w-full rounded-xl border px-3 py-2 dark:bg-slate-800" type="password" autoComplete="new-password" required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>
+      <button className="w-full rounded-xl bg-emerald-700 px-4 py-2.5 text-white" disabled={busy}>{busy?tx('সংরক্ষণ হচ্ছে…','Saving…'):tx('পাসওয়ার্ড পরিবর্তন করুন','Change password')}</button>
     </form>
   </section>;
 };
