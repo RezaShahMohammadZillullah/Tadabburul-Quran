@@ -189,6 +189,7 @@ export default function App() {
   const [sharedCardRequest, setSharedCardRequest] = useState<SharedAyahCardRequest | null>(() =>
     typeof window !== 'undefined' ? parseSharedCardParams(window.location.search) : null
   );
+  const [academyReturnCode, setAcademyReturnCode] = useState<string>(() => typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase() : '');
   const [showAcademyModal, setShowAcademyModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
@@ -208,9 +209,18 @@ export default function App() {
     if (!/^[A-Z0-9-]{3,40}$/.test(normalized)) return;
     const url = new URL(window.location.href);
     url.searchParams.set('academy', normalized);
+    setAcademyReturnCode(normalized);
     window.history.pushState({ academyPortal: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
   }, []);
+
+  const handleReturnToAcademyPortal = useCallback(() => {
+    if (!academyReturnCode) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('academy', academyReturnCode);
+    window.history.pushState({ academyPortal: true, restored: true }, '', url.pathname + url.search + url.hash);
+    setShowAcademyModal(true);
+  }, [academyReturnCode]);
 
   const handleCloseAcademyPortal = useCallback(() => {
     setShowAcademyModal(false);
@@ -1005,6 +1015,12 @@ export default function App() {
       />
 
       <OfflineIndicator lang={lang} />
+
+      {IS_ENTERPRISE_EDITION && !showAcademyModal && academyReturnCode && (
+        <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-20 z-[95] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
+          {lang === 'bn' ? 'মাদরাসা প্যানেলে ফিরে যান' : 'Return to Madrasa Panel'}
+        </button>
+      )}
 
       {IS_ENTERPRISE_EDITION && (
         <EnterpriseAcademyModal
