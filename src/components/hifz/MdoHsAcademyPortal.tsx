@@ -503,6 +503,10 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
       if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
       // Use the Academy Code returned from the authenticated account, not a possibly stale URL query.
       ACTIVE_ACADEMY_CODE = current.role === 'vartex_admin' ? '' : String(current.academy_code || academyCode).trim().toUpperCase();
+      if (current.role !== 'vartex_admin' && /^[A-Z0-9-]{3,40}$/.test(ACTIVE_ACADEMY_CODE)) {
+        try { sessionStorage.setItem('tadabbur_academy_return_code', ACTIVE_ACADEMY_CODE); } catch { /* storage may be unavailable */ }
+        window.dispatchEvent(new CustomEvent('tadabbur-academy-authenticated', { detail: { academyCode: ACTIVE_ACADEMY_CODE } }));
+      }
       setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); if (!current.must_change_password) await refresh(current.role);
     } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
     finally { setBusy(false); }
