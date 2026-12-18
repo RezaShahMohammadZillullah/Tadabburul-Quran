@@ -197,6 +197,12 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const [activeRoom,setActiveRoom] = useState<{sessionId:number;roomUrl:string}|null>(null);
   const [recordingFile,setRecordingFile] = useState<File|null>(null);
   const [deviceNoticePermission,setDeviceNoticePermission] = useState(typeof Notification!=='undefined'?Notification.permission:'unsupported');
+  const portalScrollRef = useRef<HTMLDivElement|null>(null);
+  const portalScrollKey = 'tadabbur_academy_portal_scroll_' + (ACADEMY_CODE || 'default');
+  useEffect(() => {
+    const saved = Number(sessionStorage.getItem(portalScrollKey) || 0);
+    if (portalScrollRef.current && Number.isFinite(saved) && saved > 0) portalScrollRef.current.scrollTop = saved;
+  }, [portalScrollKey]);
   const seenSubmissionIds=useRef<Set<number>>(new Set());
   const notificationPollStarted=useRef(false);
   const [ustads,setUstads] = useState<RosterItem[]>([]);
@@ -605,7 +611,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const tx = (bn:string,en:string) => isBn ? bn : en;
   const vartexLogo = `${import.meta.env.BASE_URL}vartex-icon.png`;
   const buttonClass='rounded-xl bg-[var(--academy-brand-color)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
-  return <div className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100" style={{'--academy-brand-color':brandColor} as React.CSSProperties}>
+  return <div ref={portalScrollRef} onScroll={e=>sessionStorage.setItem(portalScrollKey,String(e.currentTarget.scrollTop))} className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100" style={{'--academy-brand-color':brandColor} as React.CSSProperties}>
     <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-5">
       <header className="relative flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-2xl border border-emerald-100 bg-white px-4 py-4 shadow-sm dark:border-emerald-900 dark:bg-slate-900">
         <div className="absolute inset-y-0 left-0 w-1.5 bg-[var(--academy-brand-color)]" />
