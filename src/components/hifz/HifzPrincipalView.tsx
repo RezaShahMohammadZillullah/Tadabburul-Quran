@@ -54,6 +54,7 @@ interface HifzPrincipalViewProps {
     messageBn: string;
     cascadeScope?: 'cascade' | 'ustad-only';
   }) => void | Promise<void>;
+  getRoomUrl?: (ustadId: string) => Promise<string>;
   onSetStudentMicState: (
     ustadId: string,
     studentId: string,
@@ -78,6 +79,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   openSubmissionActionLabel = 'ওস্তাদের প্যানেলে খুলুন',
   onSendNotification,
   onSetStudentMicState,
+  getRoomUrl,
 }) => {
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
