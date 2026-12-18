@@ -144,7 +144,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
     const start = () => {
       if (!active || !audioRoomHostRef.current || !window.JitsiMeetExternalAPI) return;
       const parsed = new URL(secureRoomUrl);
-      const roomName = decodeURIComponent(parsed.pathname.replace(/^\\//, ''));
+      const roomName = decodeURIComponent(parsed.pathname.substring(1));
       api = new window.JitsiMeetExternalAPI(parsed.hostname, {
         roomName,
         parentNode: audioRoomHostRef.current,
