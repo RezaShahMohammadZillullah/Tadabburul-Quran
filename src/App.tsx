@@ -218,6 +218,16 @@ export default function App() {
     setShowAcademyModal(true);
   }, []);
 
+  useEffect(() => {
+    const onAcademyAuthenticated = (event: Event) => {
+      const detail = (event as CustomEvent<{ academyCode?: string }>).detail;
+      const code = String(detail?.academyCode || '').trim().toUpperCase();
+      if (/^[A-Z0-9-]{3,40}$/.test(code)) setAcademyReturnCode(code);
+    };
+    window.addEventListener('tadabbur-academy-authenticated', onAcademyAuthenticated);
+    return () => window.removeEventListener('tadabbur-academy-authenticated', onAcademyAuthenticated);
+  }, []);
+
   const handleReturnToAcademyPortal = useCallback(() => {
     if (!academyReturnCode) return;
     const url = new URL(window.location.href);
