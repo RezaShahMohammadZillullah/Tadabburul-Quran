@@ -189,7 +189,7 @@ export default function App() {
   const [sharedCardRequest, setSharedCardRequest] = useState<SharedAyahCardRequest | null>(() =>
     typeof window !== 'undefined' ? parseSharedCardParams(window.location.search) : null
   );
-  const [academyReturnCode, setAcademyReturnCode] = useState<string>(() => typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase() : '');
+  const [academyReturnCode, setAcademyReturnCode] = useState<string>(() => typeof window !== 'undefined' ? ((new URLSearchParams(window.location.search).get('academy') || sessionStorage.getItem('tadabbur_academy_return_code') || '').trim().toUpperCase()) : '');
   const [showAcademyModal, setShowAcademyModal] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
@@ -210,6 +210,7 @@ export default function App() {
     const url = new URL(window.location.href);
     url.searchParams.set('academy', normalized);
     setAcademyReturnCode(normalized);
+    sessionStorage.setItem('tadabbur_academy_return_code', normalized);
     window.history.pushState({ academyPortal: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
   }, []);
@@ -218,6 +219,7 @@ export default function App() {
     if (!academyReturnCode) return;
     const url = new URL(window.location.href);
     url.searchParams.set('academy', academyReturnCode);
+    sessionStorage.setItem('tadabbur_academy_return_code', academyReturnCode);
     window.history.pushState({ academyPortal: true, restored: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
   }, [academyReturnCode]);
