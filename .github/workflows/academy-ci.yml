@@ -2,7 +2,7 @@ name: Academy CI
 
 on:
   push:
-    branches: [Academy, academy-contact-change-workflow]
+    branches: [Academy, academy-contact-change-workflow, master-source-archive]
   pull_request:
     branches: [Academy, academy-email-phone-auth]
     types: [opened, synchronize, reopened]
