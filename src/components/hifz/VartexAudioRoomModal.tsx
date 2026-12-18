@@ -157,6 +157,8 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
     if (!secureRoomUrl || !audioRoomHostRef.current) return;
     let active = true;
     let api: any = null;
+    let script: HTMLScriptElement | null = null;
+    const onScriptError = () => { if (active) { setAudioRoomError('Jitsi audio service could not be loaded. Check the configured JITSI_DOMAIN and server availability.'); setAudioRoomStatus('failed'); } };
     const start = () => {
       if (!active || !audioRoomHostRef.current || !window.JitsiMeetExternalAPI) return;
       const parsed = new URL(secureRoomUrl);
@@ -217,7 +219,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
     };
     if (window.JitsiMeetExternalAPI) start();
     else {
-      let script = document.querySelector<HTMLScriptElement>('script[data-jitsi-external-api]');
+      script = document.querySelector<HTMLScriptElement>('script[data-jitsi-external-api]');
       if (!script) {
         script = document.createElement('script');
         script.src = 'https://' + new URL(secureRoomUrl).hostname + '/external_api.js';
@@ -225,10 +227,13 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
         script.dataset.jitsiExternalApi = 'true';
         document.head.appendChild(script);
       }
-      script.addEventListener('load', start);
+      script.addEventListener('load', start, { once: true });
+      script.addEventListener('error', onScriptError, { once: true });
     }
     return () => {
       active = false;
+      script?.removeEventListener('load', start);
+      script?.removeEventListener('error', onScriptError);
       if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
       audioConnectionActiveRef.current = false;
       try { api?.dispose(); } catch { /* ignore teardown errors */ }
@@ -972,7 +977,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 </div>
                 {!getRoomUrl && <p className="text-xs text-amber-800">This preview room has no authenticated Academy audio endpoint.</p>}
                 {audioRoomStatus === 'failed' && <p role="alert" className="text-xs text-red-700">Audio room could not connect. Check Academy Jitsi settings and try again.</p>}
-                {audioRoomStatus === 'loading' && <p className="text-xs">Secure audio room credentials are being requested…</p>}
+                {audioRoomStatus === 'loading' && <p className="text-xs">{audioRoomError || 'Secure audio room credentials are being requested…'}</p>}
                 {audioRoomStatus === 'connected' && <p className="text-xs">{audioParticipantCount} participant(s) connected · Microphone {audioMicMuted ? 'muted' : 'active'}</p>}
                 {(audioRoomStatus === 'failed' || audioRoomStatus === 'idle') && getRoomUrl && (
                   <button type="button" className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white" onClick={() => { setSecureRoomUrl(''); setAudioRoomError(''); setAudioRoomStatus('loading'); setRoomRequestVersion(value => value + 1); }}>Reconnect audio</button>
