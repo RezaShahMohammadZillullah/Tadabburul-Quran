@@ -198,7 +198,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const [recordingFile,setRecordingFile] = useState<File|null>(null);
   const [deviceNoticePermission,setDeviceNoticePermission] = useState(typeof Notification!=='undefined'?Notification.permission:'unsupported');
   const portalScrollRef = useRef<HTMLDivElement|null>(null);
-  const portalScrollKey = 'tadabbur_academy_portal_scroll_' + (ACADEMY_CODE || 'default');
+  const portalScrollKey = 'tadabbur_academy_portal_scroll_' + (user?.academy_code || ACADEMY_CODE || 'default');
   useEffect(() => {
     const saved = Number(sessionStorage.getItem(portalScrollKey) || 0);
     if (portalScrollRef.current && Number.isFinite(saved) && saved > 0) portalScrollRef.current.scrollTop = saved;
