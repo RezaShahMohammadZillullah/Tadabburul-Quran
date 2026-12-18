@@ -616,7 +616,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
       {notice && <div role="status" className="rounded-xl bg-emerald-50 text-emerald-800 p-3 text-sm">{notice}</div>}
       {user && user.role !== 'vartex_admin' && (
         <HifzAcademyLiveWorkspace
-          user={user} students={students} ustads={ustads} lessons={lessons}
+          user={user} lang={lang} students={students} ustads={ustads} lessons={lessons}
           recitations={recitations} notifications={notifications}
           storageSummary={storageSummary} driveStatus={driveStatus} csrf={csrf}
           apiUrl={apiUrl} request={request}
