@@ -20,7 +20,7 @@ jobs:
 
       - name: Fetch Standard and Qaida source snapshots
         run: |
-          git fetch origin main qaida
+          git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/qaida:refs/remotes/origin/qaida
 
       - name: Assemble source folders and inventory
         run: |
