@@ -133,8 +133,9 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
   };
 
   const [presenceNotice, setPresenceNotice] = useState<string | null>(null);
+  const [audioRoomConnected, setAudioRoomConnected] = useState(false);
   useEffect(() => {
-    if (!showLiveRoom || !currentRoom.isLive || !onRoomPresenceChange) return;
+    if (!showLiveRoom || !currentRoom.isLive || !audioRoomConnected || !onRoomPresenceChange) return;
     let active = true;
     const sendPresence = async (action: 'join' | 'heartbeat' | 'leave') => {
       try {
@@ -153,7 +154,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
       window.clearInterval(timer);
       void onRoomPresenceChange(currentUstad.id, 'leave').catch(() => {});
     };
-  }, [showLiveRoom, currentRoom.isLive, currentUstad.id, onRoomPresenceChange]);
+  }, [showLiveRoom, currentRoom.isLive, audioRoomConnected, currentUstad.id, onRoomPresenceChange]);
 
   const [surahId, setSurahId] = useState<number>(currentStudent.assignedSurahId);
   const [fromAyah, setFromAyah] = useState<number>(currentStudent.assignedFromAyah);
