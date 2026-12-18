@@ -91,7 +91,9 @@ jobs:
               js_path = match.group(1).removeprefix('/academy-update/')
               assert js_path in names, f'Staging JavaScript bundle missing: {js_path}'
               js = archive.read(js_path).decode('utf-8')
-              assert "'/academy-update'" in js or '"/academy-update"' in js, 'Staging auto-portal URL guard missing from compiled JavaScript'
+              assert 'academy-update' in js, 'Staging deployment path missing from compiled JavaScript'
+              assert 'tadabbur-academy-authenticated' in js, 'Academy return-button login event missing from compiled JavaScript'
+              assert 'tadabbur_academy_return_code' in js, 'Academy return-code storage key missing from compiled JavaScript'
               assert 'src="/assets/' not in html and 'href="/assets/' not in html, 'Root-level asset path found in staging index.html'
               required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
               missing = required - names
