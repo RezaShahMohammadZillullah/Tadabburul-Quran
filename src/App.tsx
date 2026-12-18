@@ -32,6 +32,7 @@ import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import { calculatePrayerSchedule } from './utils/astronomy';
 
 const IS_ENTERPRISE_EDITION = import.meta.env.MODE === 'enterprise';
+const IS_STAGING_DEPLOYMENT = import.meta.env.VITE_STAGING_DEPLOYMENT === 'true' || (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/academy-update');
 import {
   BookmarkItem,
   DailyAyahItem,
@@ -195,7 +196,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const academyCode = (params.get('academy') || '').trim();
     if (!academyCode && sessionStorage.getItem('tadabbur_academy_return_code') && sessionStorage.getItem('tadabbur_academy_portal_hidden') === '1') return false;
-    if (import.meta.env.VITE_STAGING_DEPLOYMENT === 'true') return true;
+    if (IS_STAGING_DEPLOYMENT) return true;
     return (
       /^[A-Z0-9-]{3,40}$/i.test(academyCode) ||
       params.get('demo') === 'hifz' ||
@@ -1034,7 +1035,7 @@ export default function App() {
           lang={lang}
           onChangeLang={setLang}
           open={showAcademyModal}
-          forcePortal={import.meta.env.VITE_STAGING_DEPLOYMENT === 'true'}
+          forcePortal={IS_STAGING_DEPLOYMENT}
           onOpen={() => setShowAcademyModal(true)}
           onClose={handleCloseAcademyPortal}
         />
