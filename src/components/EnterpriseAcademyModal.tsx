@@ -13,6 +13,8 @@ interface EnterpriseAcademyModalProps {
 }
 
 export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
+  lang = 'bn',
+  onChangeLang,
   open,
   forcePortal = false,
   onOpen,
