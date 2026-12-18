@@ -46,6 +46,8 @@ interface VartexAudioRoomModalProps {
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onClose: () => void;
   getRoomUrl?: (ustadId: string) => Promise<string>;
+  onAudioConnected?: () => void;
+  onAudioDisconnected?: () => void;
   onSwitchBatchForPrincipal?: (ustadId: string) => void;
   onToggleRoomLive?: (ustadId: string, isLive: boolean) => void;
   onMuteAllStudents?: (ustadId: string) => void;
@@ -82,6 +84,8 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   fullQuranMap,
   onClose,
   getRoomUrl,
+  onAudioConnected,
+  onAudioDisconnected,
   onSwitchBatchForPrincipal,
   onToggleRoomLive,
   onMuteAllStudents,
@@ -110,6 +114,11 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   const rafRef = useRef<number | null>(null);
   const audioRoomHostRef = useRef<HTMLDivElement | null>(null);
   const audioRoomApiRef = useRef<any>(null);
+  const audioConnectionActiveRef = useRef(false);
+  const onAudioConnectedRef = useRef(onAudioConnected);
+  const onAudioDisconnectedRef = useRef(onAudioDisconnected);
+  onAudioConnectedRef.current = onAudioConnected;
+  onAudioDisconnectedRef.current = onAudioDisconnected;
   const [secureRoomUrl, setSecureRoomUrl] = useState('');
   const [audioRoomStatus, setAudioRoomStatus] = useState('idle');
   const [audioParticipantCount, setAudioParticipantCount] = useState(0);
@@ -165,6 +174,8 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
       api.addListener('videoConferenceJoined', async () => {
         if (!active) return;
         setAudioRoomStatus('connected');
+        audioConnectionActiveRef.current = true;
+        onAudioConnectedRef.current?.();
         setAudioMicMuted(role === 'principal');
         try {
           const list = await api.getParticipantsInfo();
@@ -177,10 +188,19 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
           if (active && Array.isArray(list)) setAudioParticipantCount(list.length + 1);
         } catch { /* participant count is optional */ }
       };
+      api.addListener('videoConferenceLeft', () => {
+        if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
+        audioConnectionActiveRef.current = false;
+        setAudioRoomStatus('idle');
+      });
       api.addListener('participantJoined', refreshCount);
       api.addListener('participantLeft', refreshCount);
       api.addListener('audioMuteStatusChanged', (event: any) => setAudioMicMuted(Boolean(event?.muted)));
-      api.addListener('connectionFailed', () => { if (active) setAudioRoomStatus('failed'); });
+      api.addListener('connectionFailed', () => {
+        if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
+        audioConnectionActiveRef.current = false;
+        if (active) setAudioRoomStatus('failed');
+      });
     };
     if (window.JitsiMeetExternalAPI) start();
     else {
@@ -196,6 +216,8 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
     }
     return () => {
       active = false;
+      if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
+      audioConnectionActiveRef.current = false;
       try { api?.dispose(); } catch { /* ignore teardown errors */ }
       audioRoomApiRef.current = null;
       setAudioParticipantCount(0);
