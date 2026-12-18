@@ -50,6 +50,7 @@ type RequestFn = (path: string, method?: string, body?: unknown, csrf?: string) 
 
 interface Props {
   user: AcademyUser;
+  lang?: 'bn' | 'en';
   students: RosterItem[];
   ustads: RosterItem[];
   lessons: Lesson[];
@@ -78,7 +79,7 @@ const dateLabel = (value: string) => {
 };
 
 export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
-  user, students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
+  user, lang = 'bn', students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
   csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
   const refreshRef = useRef(refresh);
@@ -546,7 +547,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       {liveRoomNotice && <div role="status" className="rounded-xl bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{liveRoomNotice}</div>}
       {user.role === 'student' && (authenticatedStudent ? (
         <HifzStudentView
-          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={[authenticatedStudent]} submissions={hifzSubmissions}
+          lang={lang} allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={[authenticatedStudent]} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           selectedStudentId={authenticatedStudent.id} onSelectStudentId={() => {}}
           onDismissNotification={id => { void dismissNotification(id); }}
@@ -559,7 +560,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       ))}
       {user.role === 'ustad' && (
         <HifzUstadView
-          ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
+          lang={lang} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           allowDemoFallback={false} canAddStudent={false} canEditStudentProfile={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
@@ -572,7 +573,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       )}
       {user.role === 'principal' && (
         <HifzPrincipalView
-          ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
+          lang={lang} ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
           storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap} storageSummary={storageSummary}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={openSubmissionInUstad} openSubmissionActionLabel="ওস্তাদকে রিভিউ অনুরোধ পাঠান"
