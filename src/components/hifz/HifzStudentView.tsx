@@ -578,7 +578,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         <div className="px-4 py-2.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/70 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 dark:text-amber-100">
           <span className="font-medium inline-flex items-center gap-1.5">
             <Bell className="w-3.5 h-3.5 text-amber-700 dark:text-amber-300 shrink-0" />
-            <span>অন্য ছাত্রের তাগাদা এসেছে (দেখতে ক্লিক করুন):</span>
+            <span>{tx('অন্য শিক্ষার্থীর তাগাদা এসেছে (দেখতে ক্লিক করুন):','A reminder for another student is available (click to view):')}</span>
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {otherStudentsWithNotices.map(({ stu, count }) => (
@@ -593,7 +593,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                 }}
                 className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
               >
-                রোল {toBnDigits(stu.roll)} · {stu.nameBn} ({toBnDigits(count)})
+                {tx('রোল','Roll')} {toBnDigits(stu.roll)} · {stu.nameBn} ({toBnDigits(count)})
               </button>
             ))}
           </div>
