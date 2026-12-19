@@ -161,6 +161,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       amukhtaFromAyah: amukhta?.from_ayah,
       amukhtaToAyah: amukhta?.to_ayah,
       guardianPhone: item.guardian_phone || '',
+      curriculumSubject: lesson?.subject || 'hifz',
+      qaidaLessonNumber: lesson?.qaida_lesson_number || undefined,
     };
   }), [students, lessons, activeLessonsByStudent]);
 
@@ -401,14 +403,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     }
     if (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah) {
       const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
-      const current = activeLessonsByStudent.get(studentUserId)?.[lessonType];
-      if (current && current.surah_id === patch.assignedSurahId &&
-          current.from_ayah === patch.assignedFromAyah && current.to_ayah === patch.assignedToAyah) return;
+      const subject = patch.curriculumSubject || 'hifz';
+      const current = lessons.find(item => Number(item.student_user_id) === studentUserId && item.status === 'active' && (item.subject || 'hifz') === subject);
       if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
       await request('/hifz/lessons', 'POST', {
-        studentUserId, lessonType,
+        studentUserId, subject, lessonType,
+        qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
         surahId: patch.assignedSurahId, fromAyah: patch.assignedFromAyah,
-        toAyah: patch.assignedToAyah, notes: 'Hifz Demo workspace lesson assignment',
+        toAyah: patch.assignedToAyah, notes: subject === 'qaida'
+          ? 'Qaida lesson assignment' : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
       }, csrf);
       await refresh();
     }
