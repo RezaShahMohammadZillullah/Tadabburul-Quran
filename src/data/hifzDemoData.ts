@@ -49,6 +49,8 @@ export interface HifzSubmission {
   fromAyah: number;
   toAyah: number;
   lessonType: HifzLessonType;
+  curriculumSubject?: 'qaida' | 'quran' | 'hifz';
+  qaidaLessonNumber?: number;
   submittedAtLabel: string;
   listenedAt?: string | null;
   createdAtMs: number;
