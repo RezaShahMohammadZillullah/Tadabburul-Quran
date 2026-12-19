@@ -162,6 +162,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editFromAyah, setEditFromAyah] = useState(1);
   const [editToAyah, setEditToAyah] = useState(5);
   const [editLessonType, setEditLessonType] = useState<HifzLessonType>('নতুন সবক');
+  const [editSubject, setEditSubject] = useState<'qaida' | 'quran' | 'hifz'>('hifz');
+  const [editQaidaLesson, setEditQaidaLesson] = useState(1);
   const [editPhone, setEditPhone] = useState('+88017');
   const [assignSavedMsg, setAssignSavedMsg] = useState<string | null>(null);
   const [remindedStudents, setRemindedStudents] = useState<Record<string, boolean>>({});
@@ -794,9 +796,19 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               </div>
 
               <div className="pt-3 border-t border-slate-100 dark:border-emerald-950/60 space-y-3">
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  সবকের সূরা ও আয়াত নির্ধারণ (সম্পূর্ণ ১১৪ সূরা)
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">পাঠ্যক্রম ও পাঠ নির্ধারণ</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">বিষয়
+                    <select value={editSubject} onChange={e => setEditSubject(e.target.value as 'qaida' | 'quran' | 'hifz')} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white">
+                      <option value="qaida">নূরানী কায়দা</option><option value="quran">কুরআন তিলাওয়াত</option><option value="hifz">হিফজ</option>
+                    </select>
+                  </label>
+                  {editSubject === 'qaida' && <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">কায়দার পাঠ নম্বর
+                    <input type="number" min={1} max={1000} value={editQaidaLesson} onChange={e => setEditQaidaLesson(Math.max(1, Number(e.target.value) || 1))} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white"/>
+                  </label>}
                 </div>
+                {editSubject !== 'qaida' && <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{editSubject === 'hifz' ? 'হিফজের' : 'কুরআন তিলাওয়াতের'} সূরা ও আয়াত নির্ধারণ (১১৪ সূরা)</div>}
+
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-5">
