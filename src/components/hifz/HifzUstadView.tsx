@@ -813,7 +813,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">বিষয়
                     <select value={editSubject} onChange={e => setEditSubject(e.target.value as 'qaida' | 'quran' | 'hifz')} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white">
-                      <option value="qaida">নূরানী কায়দা</option><option value="quran">কুরআন তিলাওয়াত</option><option value="hifz">হিফজ</option>
+                      <option value="qaida">কায়দা</option><option value="quran">কুরআন তিলাওয়াত</option><option value="hifz">হিফজ</option>
                     </select>
                   </label>
                   {editSubject === 'qaida' && <>
