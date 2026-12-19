@@ -67,6 +67,7 @@ interface HifzStudentViewProps {
     fromAyah: number;
     toAyah: number;
     lessonType: HifzLessonType;
+    curriculumSubject?: 'qaida' | 'quran' | 'hifz';
     durationSec: number;
     fileSizeKb: number;
     peekCount: number;
@@ -466,6 +467,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         fromAyah,
         toAyah,
         lessonType,
+        curriculumSubject: currentStudent.curriculumSubject || 'hifz',
         durationSec: recordedDurationSec || 60,
         fileSizeKb: recordedAudioBlob ? Math.max(1, Math.round(recordedAudioBlob.size / 1024)) : estimatedSizeKb,
         peekCount,
