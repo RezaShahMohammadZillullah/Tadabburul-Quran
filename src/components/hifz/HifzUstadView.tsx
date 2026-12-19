@@ -1294,7 +1294,13 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </div>
                 </div>
 
-                {/* Word Marking */}
+                {activeSub?.curriculumSubject === 'qaida' ? (
+                  <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/25 p-4 text-sm text-emerald-900 dark:text-emerald-100">
+                    <strong>কায়দা পাঠের মূল্যায়ন</strong>
+                    <p className="mt-1 text-xs">অডিও শুনে মাখরাজ, হরকত, উচ্চারণ ও সাবলীলতা যাচাই করুন। নিচে নম্বর ও সংশোধনী লিখে মূল্যায়ন সংরক্ষণ করুন।</p>
+                  </div>
+                ) : (
+{/* Word Marking */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
@@ -1360,6 +1366,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </div>
                 </div>
 
+                
+                )}
                 {/* Score, Decision, Notes & Next Lesson */}
                 <div className="pt-2 border-t border-slate-100 dark:border-emerald-950/60 space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
