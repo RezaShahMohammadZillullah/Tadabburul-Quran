@@ -1071,7 +1071,7 @@ export default function App() {
 
       <OfflineIndicator lang={lang} />
 
-      {IS_ENTERPRISE_EDITION && (
+      {IS_ENTERPRISE_EDITION && !showAcademyModal && (
         <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-3 z-[110] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
           {lang === 'bn' ? 'মাদরাসা প্যানেলে ফিরে যান' : 'Return to Madrasa Panel'}
         </button>
