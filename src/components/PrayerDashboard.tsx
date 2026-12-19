@@ -18,6 +18,7 @@ import {
   toLocalizedDigits,
 } from '../utils/astronomy';
 import { VartexIslamicLogo } from './VartexIslamicLogo';
+import { QiblaCompass } from './QiblaCompass';
 
 interface PrayerDashboardProps {
   lang: LanguageCode;
@@ -634,6 +635,13 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
           </div>
         </section>
       </div>
+
+      <section className="rounded-2xl border border-emerald-950/10 dark:border-emerald-200/10 bg-white dark:bg-[#0E1D18] p-4 sm:p-5 shadow-sm">
+        <h2 className="text-base font-bold text-emerald-950 dark:text-amber-200 mb-3">
+          {lang === 'bn' ? 'কিবলা দিকনির্দেশনা' : 'Qibla Direction'}
+        </h2>
+        <QiblaCompass lang={lang} location={location} onChangeLocation={onChangeLocation} />
+      </section>
 
       {/* City Selection Modal */}
       {showCityPicker && (
