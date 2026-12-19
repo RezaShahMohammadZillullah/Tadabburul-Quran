@@ -55,6 +55,7 @@ import {
 interface QaidaViewProps {
   lang: LanguageCode;
   onOpenQuranLocation: (chapterId: number, verseNumber?: number | null) => void;
+  initialLessonNumber?: number;
 }
 
 type QaidaStudioMode = 'learn' | 'game' | 'mic' | 'trace' | 'exam';
@@ -165,7 +166,7 @@ function loadInitialProgress(): QaidaProgressState {
   };
 }
 
-export const QaidaView: React.FC<QaidaViewProps> = ({ lang, onOpenQuranLocation }) => {
+export const QaidaView: React.FC<QaidaViewProps> = ({ lang, onOpenQuranLocation, initialLessonNumber }) => {
   const initial = useMemo(() => loadInitialProgress(), []);
   const [method, setMethod] = useState<QaidaMethod>(initial.method);
   const [learnerAge, setLearnerAge] = useState<QaidaLearnerAge>(initial.learnerAge);
@@ -218,6 +219,15 @@ export const QaidaView: React.FC<QaidaViewProps> = ({ lang, onOpenQuranLocation 
     () => lessons.find((l) => l.id === selectedLessonId) ?? lessons[0],
     [lessons, selectedLessonId]
   );
+  useEffect(() => {
+    if (!initialLessonNumber) return;
+    const assigned = lessons.find((lesson) => lesson.number === initialLessonNumber);
+    if (assigned) {
+      setSelectedLessonId(assigned.id);
+      setSelectedTileId(assigned.tiles[0]?.id ?? '');
+    }
+  }, [initialLessonNumber, lessons]);
+
   const activeLessonIdx = useMemo(
     () => Math.max(0, lessons.findIndex((l) => l.id === activeLesson.id)),
     [lessons, activeLesson]
