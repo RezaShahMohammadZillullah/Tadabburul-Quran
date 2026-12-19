@@ -163,6 +163,9 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       guardianPhone: item.guardian_phone || '',
       curriculumSubject: lesson?.subject || 'hifz',
       qaidaLessonNumber: lesson?.qaida_lesson_number || undefined,
+      qaidaCurriculum: lesson?.notes?.startsWith('curriculum:')
+        ? (lesson.notes.slice('curriculum:'.length) as 'nadia' | 'noorani' | 'adult20')
+        : undefined,
     };
   }), [students, lessons, activeLessonsByStudent]);
 
@@ -416,7 +419,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         surahId: subject === 'qaida' ? 1 : patch.assignedSurahId,
         fromAyah: subject === 'qaida' ? 1 : patch.assignedFromAyah,
         toAyah: subject === 'qaida' ? 1 : patch.assignedToAyah,
-        notes: subject === 'qaida' ? 'Qaida lesson assignment' : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
+        notes: subject === 'qaida' ? 'curriculum:' + (patch.qaidaCurriculum || currentStudent?.qaidaCurriculum || 'noorani') : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
       }, csrf);
       await refresh();
     }
