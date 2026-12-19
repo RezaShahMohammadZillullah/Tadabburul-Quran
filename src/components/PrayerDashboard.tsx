@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, BellRing, BookOpen, Calendar, ChevronRight, LocateFixed, MapPin, Search, Sparkles, X } from 'lucide-react';
+import { Bell, BellRing, BookOpen, Calendar, ChevronRight, Clock3, Compass, LocateFixed, MapPin, Search, Sparkles, X } from 'lucide-react';
 import { PRESET_CITIES } from '../data/cities';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
 import { TRANSLATIONS } from '../i18n/translations';
@@ -218,14 +218,15 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
 
       {/* Prayer time and Qibla are selectable panels; show only the active detail. */}
       <section className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 dark:bg-[#07110E] p-1.5 border border-emerald-950/10 dark:border-emerald-200/10" role="tablist" aria-label={lang === 'bn' ? 'নামাজ ও কিবলা' : 'Prayer and Qibla'}>
+        <div className="flex items-center justify-start gap-2" role="tablist" aria-label={lang === 'bn' ? 'নামাজ ও কিবলা' : 'Prayer and Qibla'}>
           <button
             type="button"
             role="tab"
             aria-selected={activePrayerPanel === 'prayer'}
             onClick={() => setActivePrayerPanel('prayer')}
-            className={`min-h-[48px] rounded-xl px-3 py-2 text-sm font-bold transition-colors cursor-pointer ${activePrayerPanel === 'prayer' ? 'bg-white dark:bg-[#0E1D18] text-emerald-800 dark:text-amber-200 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-emerald-950/40'}`}
+            className={`min-h-[38px] rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${activePrayerPanel === 'prayer' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-slate-100 dark:bg-[#07110E] text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'}`}
           >
+            <Clock3 className="w-4 h-4 shrink-0" />
             {lang === 'bn' ? 'নামাজের সময়' : 'Prayer Time'}
           </button>
           <button
@@ -233,8 +234,9 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
             role="tab"
             aria-selected={activePrayerPanel === 'qibla'}
             onClick={() => setActivePrayerPanel('qibla')}
-            className={`min-h-[48px] rounded-xl px-3 py-2 text-sm font-bold transition-colors cursor-pointer ${activePrayerPanel === 'qibla' ? 'bg-white dark:bg-[#0E1D18] text-emerald-800 dark:text-amber-200 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-emerald-950/40'}`}
+            className={`min-h-[38px] rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${activePrayerPanel === 'qibla' ? 'bg-emerald-700 text-white shadow-sm' : 'bg-slate-100 dark:bg-[#07110E] text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'}`}
           >
+            <Compass className="w-4 h-4 shrink-0" />
             {lang === 'bn' ? 'কিবলা কম্পাস' : 'Qibla Compass'}
           </button>
         </div>
