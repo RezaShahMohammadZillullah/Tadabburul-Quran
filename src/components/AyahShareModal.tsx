@@ -100,9 +100,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     setPrintTheme(null);
   }, []);
 
-  if (!verse || !content) return null;
-
-  const hasTranslit = Boolean(content.translitText);
+  const hasTranslit = Boolean(content?.translitText);
   const effectiveOptions: AyahCardOptions = hasTranslit
     ? options
     : sanitizeAyahCardOptions({ ...options, showTransliteration: false });
@@ -110,6 +108,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   const cacheKey = `${verse.verseKey}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
 
   useEffect(() => {
+    if (!verse || !content) return;
     let active = true;
     const timer = window.setTimeout(() => {
       generateAyahCardBlob(content, effectiveOptions, arabicScript).then((blob) => {
@@ -122,7 +121,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [cacheKey, content, effectiveOptions, arabicScript]);
+  }, [verse, content, cacheKey, effectiveOptions, arabicScript]);
 
   const handleCopyText = async () => {
     try {
@@ -204,6 +203,8 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     (effectiveOptions.showArabic ? 1 : 0) +
     (effectiveOptions.showTransliteration ? 1 : 0) +
     (effectiveOptions.showMeaning ? 1 : 0);
+
+  if (!verse || !content) return null;
 
   return (
     <div
