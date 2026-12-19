@@ -185,6 +185,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
       setEditFromAyah(editingStudent.assignedFromAyah);
       setEditToAyah(editingStudent.assignedToAyah);
       setEditLessonType(editingStudent.assignedLessonType);
+      setEditSubject(editingStudent.curriculumSubject || 'hifz');
+      setEditQaidaLesson(editingStudent.qaidaLessonNumber || 1);
       setEditPhone(editingStudent.guardianPhone);
     }
   }, [editingStudent, isAddingStudent]);
