@@ -173,6 +173,9 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
     } else if (/(কুরআন|কোরআন|quran|qur'an)/i.test(norm)) {
       result.tab = 'quran';
       result.matched = true;
+    } else if (/(কায়দা|কায়দা|নূরানী|নাদিয়া|নাদিয়া|qaida|qaaida|noorani)/i.test(norm)) {
+      result.tab = 'qaida';
+      result.matched = true;
     } else if (/(হিফজ|মুখস্থ|hifz|memoriz)/i.test(norm)) {
       result.tab = 'hifz';
       result.matched = true;
@@ -301,6 +304,7 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
         qibla: 'কেবলা',
         quran: 'কুরআন',
         hifz: 'হিফজ',
+        qaida: 'কায়দা',
         dua: 'দোয়া',
         settings: 'সেটিংস',
       };
