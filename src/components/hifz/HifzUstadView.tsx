@@ -429,6 +429,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         assignedFromAyah: f,
         assignedToAyah: t,
         assignedLessonType: editLessonType,
+        curriculumSubject: editSubject,
+        qaidaLessonNumber: editSubject === 'qaida' ? editQaidaLesson : undefined,
         sabakiSurahId: sabaki.surahId,
         sabakiFromAyah: sabaki.fromAyah,
         sabakiToAyah: sabaki.toAyah,
