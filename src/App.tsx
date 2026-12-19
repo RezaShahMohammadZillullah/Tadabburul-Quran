@@ -1056,7 +1056,7 @@ export default function App() {
       <OfflineIndicator lang={lang} />
 
       {(IS_ENTERPRISE_EDITION || IS_STAGING_DEPLOYMENT) && !showAcademyModal && (academyReturnCode || (typeof window !== 'undefined' && sessionStorage.getItem('tadabbur_academy_return_code'))) && (
-        <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-20 z-[95] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
+        <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-3 z-[110] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
           {lang === 'bn' ? 'মাদরাসা প্যানেলে ফিরে যান' : 'Return to Madrasa Panel'}
         </button>
       )}
