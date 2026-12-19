@@ -433,18 +433,25 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     const student = students.find(item => String(item.user_id ?? item.id) === studentId);
     const ustad = ustads.find(item => String(item.user_id ?? item.id) === ustadId);
     if (!student || !ustad) throw new Error('নির্বাচিত শিক্ষার্থী বা ওস্তাদ এই একাডেমিতে পাওয়া যায়নি।');
-    await request('/students/' + encodeURIComponent(studentId), 'PATCH', { ustadUserId: Number(ustadId) }, csrf);
+    const created = await request('/hifz/lessons', 'POST', {
+      studentUserId: Number(studentId), subject: 'qaida', lessonType: 'new_sabaq',
+      qaidaLessonNumber: lessonNumber, surahId: 1, fromAyah: 1, toAyah: 1,
+      notes: 'curriculum:' + curriculum,
+    }, csrf);
+    try {
+      await request('/students/' + encodeURIComponent(studentId), 'PATCH', { ustadUserId: Number(ustadId) }, csrf);
+    } catch (error) {
+      if (created?.lessonId) {
+        await request('/hifz/lessons/' + created.lessonId, 'PATCH', { status: 'cancelled' }, csrf).catch(() => undefined);
+      }
+      throw error;
+    }
     const activeQaida = lessons.filter(item =>
       Number(item.student_user_id) === Number(studentId) && item.status === 'active' && item.subject === 'qaida'
     );
     for (const lesson of activeQaida) {
       await request('/hifz/lessons/' + lesson.id, 'PATCH', { status: 'cancelled' }, csrf);
     }
-    await request('/hifz/lessons', 'POST', {
-      studentUserId: Number(studentId), subject: 'qaida', lessonType: 'new_sabaq',
-      qaidaLessonNumber: lessonNumber, surahId: 1, fromAyah: 1, toAyah: 1,
-      notes: 'curriculum:' + curriculum,
-    }, csrf);
     await refresh();
   };
 
