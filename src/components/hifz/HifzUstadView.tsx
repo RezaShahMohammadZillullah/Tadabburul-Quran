@@ -1299,8 +1299,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     <strong>কায়দা পাঠের মূল্যায়ন</strong>
                     <p className="mt-1 text-xs">অডিও শুনে মাখরাজ, হরকত, উচ্চারণ ও সাবলীলতা যাচাই করুন। নিচে নম্বর ও সংশোধনী লিখে মূল্যায়ন সংরক্ষণ করুন।</p>
                   </div>
-                ) : (
-{/* Word Marking */}
+                 ) : (
+                  <>
+                    {/* Word Marking */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
@@ -1366,7 +1367,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </div>
                 </div>
 
-                
+                  </>
                 )}
                 {/* Score, Decision, Notes & Next Lesson */}
                 <div className="pt-2 border-t border-slate-100 dark:border-emerald-950/60 space-y-4">
