@@ -40,6 +40,7 @@ export interface HifzStudent {
   guardianPhone: string;
   curriculumSubject?: 'qaida' | 'quran' | 'hifz';
   qaidaLessonNumber?: number;
+  qaidaCurriculum?: 'nadia' | 'noorani' | 'adult20';
 }
 
 export interface HifzSubmission {

@@ -164,6 +164,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editLessonType, setEditLessonType] = useState<HifzLessonType>('নতুন সবক');
   const [editSubject, setEditSubject] = useState<'qaida' | 'quran' | 'hifz'>('hifz');
   const [editQaidaLesson, setEditQaidaLesson] = useState(1);
+  const [editQaidaCurriculum, setEditQaidaCurriculum] = useState<'nadia' | 'noorani' | 'adult20'>('noorani');
   const [editPhone, setEditPhone] = useState('+88017');
   const [assignSavedMsg, setAssignSavedMsg] = useState<string | null>(null);
   const [remindedStudents, setRemindedStudents] = useState<Record<string, boolean>>({});
@@ -187,6 +188,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
       setEditLessonType(editingStudent.assignedLessonType);
       setEditSubject(editingStudent.curriculumSubject || 'hifz');
       setEditQaidaLesson(editingStudent.qaidaLessonNumber || 1);
+      setEditQaidaCurriculum(editingStudent.qaidaCurriculum || 'noorani');
       setEditPhone(editingStudent.guardianPhone);
     }
   }, [editingStudent, isAddingStudent]);
@@ -429,6 +431,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         assignedFromAyah: f,
         assignedToAyah: t,
         assignedLessonType: editLessonType,
+        curriculumSubject: editSubject,
+        qaidaLessonNumber: editSubject === 'qaida' ? editQaidaLesson : undefined,
+        qaidaCurriculum: editSubject === 'qaida' ? editQaidaCurriculum : undefined,
         sabakiSurahId: sabaki.surahId,
         sabakiFromAyah: sabaki.fromAyah,
         sabakiToAyah: sabaki.toAyah,
@@ -438,7 +443,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         guardianPhone: editPhone.trim(),
       });
       setAssignSavedMsg(
-        `সেভ হয়েছে: ${editName.trim()} — ${formatSurahRangeBn(editSurahId, f, t)} (${editLessonType})`
+        editSubject === 'qaida'
+          ? `সেভ হয়েছে: ${editName.trim()} — ${editQaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : editQaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'}, পাঠ ${toBnDigits(editQaidaLesson)}`
+          : `সেভ হয়েছে: ${editName.trim()} — ${formatSurahRangeBn(editSurahId, f, t)} (${editLessonType})`
       );
     }
   };
@@ -806,12 +813,19 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">বিষয়
                     <select value={editSubject} onChange={e => setEditSubject(e.target.value as 'qaida' | 'quran' | 'hifz')} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white">
-                      <option value="qaida">নূরানী কায়দা</option><option value="quran">কুরআন তিলাওয়াত</option><option value="hifz">হিফজ</option>
+                      <option value="qaida">কায়দা</option><option value="quran">কুরআন তিলাওয়াত</option><option value="hifz">হিফজ</option>
                     </select>
                   </label>
-                  {editSubject === 'qaida' && <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">কায়দার পাঠ নম্বর
-                    <input type="number" min={1} max={1000} value={editQaidaLesson} onChange={e => setEditQaidaLesson(Math.max(1, Number(e.target.value) || 1))} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white"/>
-                  </label>}
+                  {editSubject === 'qaida' && <>
+                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">কায়দার পাঠ্যক্রম
+                      <select value={editQaidaCurriculum} onChange={e => setEditQaidaCurriculum(e.target.value as 'nadia' | 'noorani' | 'adult20')} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white">
+                        <option value="nadia">নাদিয়া কায়দা</option><option value="noorani">নূরানী কায়দা</option><option value="adult20">বয়স্কদের ২০ দিনের নাজেরা</option>
+                      </select>
+                    </label>
+                    <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">কায়দার পাঠ নম্বর
+                      <input type="number" min={1} max={1000} value={editQaidaLesson} onChange={e => setEditQaidaLesson(Math.max(1, Number(e.target.value) || 1))} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white"/>
+                    </label>
+                  </>}
                 </div>
                 {editSubject !== 'qaida' && <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{editSubject === 'hifz' ? 'হিফজের' : 'কুরআন তিলাওয়াতের'} সূরা ও আয়াত নির্ধারণ (১১৪ সূরা)</div>}
 

@@ -89,6 +89,7 @@ export default function App() {
   });
   const [historyStack, setHistoryStack] = useState<NavigationPoint[]>([]);
   const [assignedQaidaLessonNumber, setAssignedQaidaLessonNumber] = useState<number | undefined>(undefined);
+  const [assignedQaidaCurriculum, setAssignedQaidaCurriculum] = useState<'nadia' | 'noorani' | 'adult20' | undefined>(undefined);
 
   const [lang, setLang] = useState<LanguageCode>(() =>
     readStored<LanguageCode>(STORAGE_KEYS.lang, 'bn')
@@ -321,9 +322,11 @@ export default function App() {
 
   useEffect(() => {
     const openAssignedQaidaLesson = (event: Event) => {
-      const lessonNumber = Number((event as CustomEvent<{ lessonNumber?: number }>).detail?.lessonNumber);
+      const detail = (event as CustomEvent<{ lessonNumber?: number; curriculum?: 'nadia' | 'noorani' | 'adult20' }>).detail;
+      const lessonNumber = Number(detail?.lessonNumber);
       if (!Number.isInteger(lessonNumber) || lessonNumber < 1 || lessonNumber > 1000) return;
       setAssignedQaidaLessonNumber(lessonNumber);
+      setAssignedQaidaCurriculum(detail?.curriculum === 'nadia' || detail?.curriculum === 'adult20' ? detail.curriculum : 'noorani');
       navigateTo({ tab: 'qaida', chapterId: null, verseNumber: null });
     };
     window.addEventListener('tadabbur-open-qaida-lesson', openAssignedQaidaLesson);
@@ -1011,6 +1014,7 @@ export default function App() {
           <QaidaView
             lang={lang}
             initialLessonNumber={assignedQaidaLessonNumber}
+            initialMethod={assignedQaidaCurriculum}
             onOpenQuranLocation={(chapterId, verseNumber = null) =>
               navigateTo({ tab: 'quran', chapterId, verseNumber })
             }

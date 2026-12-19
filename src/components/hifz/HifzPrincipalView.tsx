@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BookMarked,
@@ -46,6 +46,7 @@ interface HifzPrincipalViewProps {
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onUpdateStorageConfig: (patch: Partial<HifzStorageConfig>) => void;
   onOpenSubmissionInUstad: (subId: string) => void | Promise<void>;
+  onAssignQaidaStudent: (studentId: string, ustadId: string, lessonNumber: number, curriculum: 'nadia' | 'noorani' | 'adult20') => void | Promise<void>;
   openSubmissionActionLabel?: string;
   onSendNotification: (payload: {
     targetType: 'student' | 'ustad';
@@ -78,6 +79,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   fullQuranMap,
   onUpdateStorageConfig,
   onOpenSubmissionInUstad,
+  onAssignQaidaStudent,
   openSubmissionActionLabel = 'ওস্তাদের প্যানেলে খুলুন',
   onSendNotification,
   onSetStudentMicState,
@@ -104,6 +106,15 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [notifMessage, setNotifMessage] = useState('');
   const [notifStatus, setNotifStatus] = useState<string | null>(null);
   const [reviewRequestStatus, setReviewRequestStatus] = useState('');
+  const [qaidaStudentId, setQaidaStudentId] = useState(students[0]?.id ?? '');
+  const [qaidaUstadId, setQaidaUstadId] = useState(ustadDirectory[0]?.id ?? '');
+  const [qaidaCurriculum, setQaidaCurriculum] = useState<'nadia' | 'noorani' | 'adult20'>('noorani');
+  const [qaidaLessonNumber, setQaidaLessonNumber] = useState(1);
+  const [qaidaAssignStatus, setQaidaAssignStatus] = useState('');
+  useEffect(() => {
+    if (!qaidaStudentId && students.length) setQaidaStudentId(students[0].id);
+    if (!qaidaUstadId && ustadDirectory.length) setQaidaUstadId(ustadDirectory[0].id);
+  }, [students, ustadDirectory, qaidaStudentId, qaidaUstadId]);
 
   const latestByStudent = useMemo(() => {
     const map = new Map<string, HifzSubmission>();
@@ -253,6 +264,24 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
     }
   };
 
+  const handleAssignQaida = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!qaidaStudentId || !qaidaUstadId || !Number.isInteger(qaidaLessonNumber) || qaidaLessonNumber < 1 || qaidaLessonNumber > 1000) {
+      setQaidaAssignStatus('শিক্ষার্থী, ওস্তাদ ও সঠিক পাঠ নম্বর নির্বাচন করুন।');
+      return;
+    }
+    setQaidaAssignStatus('কায়দা পাঠ বরাদ্দ করা হচ্ছে…');
+    try {
+      await onAssignQaidaStudent(qaidaStudentId, qaidaUstadId, qaidaLessonNumber, qaidaCurriculum);
+      const studentName = students.find(item => item.id === qaidaStudentId)?.nameBn ?? 'নির্বাচিত শিক্ষার্থী';
+      const ustadName = ustadDirectory.find(item => item.id === qaidaUstadId)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
+      const curriculumName = qaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : qaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা';
+      setQaidaAssignStatus(`${studentName}-কে ${ustadName}-এর কাছে ${curriculumName}, পাঠ ${toBnDigits(qaidaLessonNumber)} বরাদ্দ করা হয়েছে।`);
+    } catch (error) {
+      setQaidaAssignStatus(error instanceof Error ? error.message : 'কায়দা পাঠ বরাদ্দ করা যায়নি।');
+    }
+  };
+
   const handleSendDirective = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!notifMessage.trim()) return;
@@ -336,6 +365,34 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <section className="rounded-2xl border border-emerald-200 dark:border-emerald-900/70 bg-white dark:bg-[#0C1B16] p-4 sm:p-5 space-y-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">শিক্ষার্থীকে ওস্তাদের সঙ্গে কায়দা পড়ার জন্য যুক্ত করুন</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">প্রিন্সিপাল শিক্ষার্থী ও দায়িত্বপ্রাপ্ত ওস্তাদ নির্বাচন করে কায়দার নির্দিষ্ট পাঠ বরাদ্দ করতে পারবেন।</p>
+        </div>
+        <form onSubmit={handleAssignQaida} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">শিক্ষার্থী
+            <select value={qaidaStudentId} onChange={e => setQaidaStudentId(e.target.value)} className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] px-3 text-sm">
+              {students.map(item => <option key={item.id} value={item.id}>{item.nameBn} · রোল {toBnDigits(item.roll)}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">দায়িত্বপ্রাপ্ত ওস্তাদ
+            <select value={qaidaUstadId} onChange={e => setQaidaUstadId(e.target.value)} className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] px-3 text-sm">
+              {ustadDirectory.map(item => <option key={item.id} value={item.id}>{item.nameBn}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">কায়দার পাঠ্যক্রম
+            <select value={qaidaCurriculum} onChange={e => setQaidaCurriculum(e.target.value as 'nadia' | 'noorani' | 'adult20')} className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] px-3 text-sm">
+              <option value="nadia">নাদিয়া কায়দা</option><option value="noorani">নূরানী কায়দা</option><option value="adult20">বয়স্কদের ২০ দিনের নাজেরা</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium text-slate-600 dark:text-slate-300">পাঠ নম্বর
+            <input type="number" min={1} max={1000} value={qaidaLessonNumber} onChange={e => setQaidaLessonNumber(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))} className="mt-1 w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] px-3 text-sm"/>
+          </label>
+          <button type="submit" disabled={!students.length || !ustadDirectory.length} className="min-h-[42px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">ওস্তাদকে বরাদ্দ করুন</button>
+        </form>
+        {qaidaAssignStatus && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{qaidaAssignStatus}</p>}
+      </section>
       {/* 4 Summary Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4">
