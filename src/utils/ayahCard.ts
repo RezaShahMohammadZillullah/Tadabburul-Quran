@@ -112,8 +112,13 @@ export function getVerseTransliterationText(
 }
 
 export function getVerseMeaningText(verse: QuranVerse, lang: LanguageCode): string {
-  return (lang === 'bn' ? verse.bnSegments : verse.enSegments)
-    .filter((s) => s.type === 'text')
+  // Cached verses from older app builds may not contain translation segments.
+  // Treat missing or malformed segment arrays as empty instead of crashing the
+  // entire React tree when the Share modal builds its preview.
+  const segments = lang === 'bn' ? verse?.bnSegments : verse?.enSegments;
+  if (!Array.isArray(segments)) return '';
+  return segments
+    .filter((s) => s && s.type === 'text' && typeof s.content === 'string')
     .map((s) => s.content)
     .join('')
     .replace(/\s+/g, ' ')
