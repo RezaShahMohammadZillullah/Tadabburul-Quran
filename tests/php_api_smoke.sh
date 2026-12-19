@@ -285,6 +285,41 @@ api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$PHONE_STUDENT_ID" "$princi
   '{"roll":"M002","level":"primary"}'
 expect_status 200 "Principal assigns phone-only Student ID"
 
+# Principal can create individual Student/Ustad accounts and receive one-time credentials.
+api_request "$PRINCIPAL_COOKIE" POST "/api/accounts" "$principal_csrf" \
+  '{"role":"ustad","displayName":"Directly Added Ustad","email":"direct.ustad@mdohs.test","specialty":"Quran"}'
+expect_status 200 "Principal creates individual Ustad account"
+DIRECT_USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+DIRECT_USTAD_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value temporaryPassword)"
+[[ -n "$DIRECT_USTAD_ID" && \${#DIRECT_USTAD_PASSWORD} -eq 12 ]] || fail "Direct Ustad creation did not return one-time credentials"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+DIRECT_USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$DIRECT_USTAD_ID")"
+[[ -n "$DIRECT_USTAD_APPROVAL_ID" ]] || fail "Direct Ustad approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$DIRECT_USTAD_APPROVAL_ID/decision" "$principal_csrf" '{"decision":"approve"}'
+expect_status 200 "Principal approves individually added Ustad"
+
+api_request "$PRINCIPAL_COOKIE" POST "/api/accounts" "$principal_csrf" \
+  '{"role":"student","displayName":"Directly Added Student","email":"direct.student@mdohs.test","studentId":"M-DIRECT","level":"primary"}'
+expect_status 200 "Principal creates individual Student account"
+DIRECT_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
+DIRECT_STUDENT_LOGIN_ID="$(printf '%s' "$LAST_BODY" | json_value loginId)"
+[[ -n "$DIRECT_STUDENT_ID" && "$DIRECT_STUDENT_LOGIN_ID" == "M-DIRECT" ]] || fail "Direct Student creation did not return Student ID"
+api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
+DIRECT_STUDENT_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$DIRECT_STUDENT_ID")"
+[[ -n "$DIRECT_STUDENT_APPROVAL_ID" ]] || fail "Direct Student approval request missing"
+api_request "$PRINCIPAL_COOKIE" POST "/api/approvals/$DIRECT_STUDENT_APPROVAL_ID/decision" "$principal_csrf" "{\"decision\":\"approve\",\"ustadUserId\":$USTAD_ID}"
+expect_status 200 "Principal approves individually added Student"
+
+# Student deactivation must only suspend login access, never write an invalid profile status.
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$DIRECT_STUDENT_ID" "$principal_csrf" '{"status":"inactive"}'
+expect_status 200 "Principal deactivates Student without database constraint error"
+api_request "$PRINCIPAL_COOKIE" GET "/api/students" "" ""
+DIRECT_STUDENT_STATUS="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo ($item["account_status"]??"")."|".($item["status"]??"");break;}' "$DIRECT_STUDENT_ID")"
+[[ "$DIRECT_STUDENT_STATUS" == "suspended|active" ]] || fail "Student deactivation changed profile state or did not suspend login"
+api_request "$PRINCIPAL_COOKIE" PATCH "/api/students/$DIRECT_STUDENT_ID" "$principal_csrf" '{"status":"active"}'
+expect_status 200 "Principal reactivates Student without losing profile"
+
+
 api_request "$PHONE_STUDENT_COOKIE" POST "/api/auth/login" "$phone_student_csrf" \
   '{"studentId":"M002","identifier":"+8801712345678","password":"Phone1","academyCode":"MDOHS-2026"}'
 expect_status 200 "Student ID plus shared mobile login"
