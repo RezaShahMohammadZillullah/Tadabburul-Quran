@@ -372,6 +372,21 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
             </div>
           </div>
 
+          {/* Editable card heading */}
+          <div className="space-y-1.5">
+            <label htmlFor="ayah-share-heading" className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+              {lang === 'bn' ? 'কার্ডের শিরোনাম (ইচ্ছামতো সম্পাদনা বা মুছে দিন)' : 'Card heading (edit or clear)'}
+            </label>
+            <input
+              id="ayah-share-heading"
+              type="text"
+              value={heading}
+              onChange={(event) => setHeading(event.target.value)}
+              placeholder={lang === 'bn' ? 'শিরোনাম ফাঁকা রাখতে পারেন' : 'Leave blank for no heading'}
+              className="w-full min-h-[44px] rounded-xl border border-emerald-950/15 dark:border-emerald-200/15 bg-white dark:bg-[#0E1D18] px-3 text-sm text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-600"
+            />
+          </div>
+
           {/* Live Customizable Card Preview */}
           <AyahCardVisual
             content={displayContent}
