@@ -222,8 +222,13 @@ export default function App() {
   useEffect(() => {
     const onAcademyAuthenticated = (event: Event) => {
       const detail = (event as CustomEvent<{ academyCode?: string }>).detail;
-      const code = String(detail?.academyCode || '').trim().toUpperCase();
-      if (/^[A-Z0-9-]{3,40}$/.test(code)) setAcademyReturnCode(code);
+      let storedCode = '';
+      try { storedCode = sessionStorage.getItem('tadabbur_academy_return_code') || ''; } catch { /* storage may be unavailable */ }
+      const code = String(detail?.academyCode || storedCode || '').trim().toUpperCase();
+      if (/^[A-Z0-9-]{3,40}$/.test(code)) {
+        try { sessionStorage.setItem('tadabbur_academy_return_code', code); } catch { /* storage may be unavailable */ }
+        setAcademyReturnCode(code);
+      }
     };
     window.addEventListener('tadabbur-academy-authenticated', onAcademyAuthenticated);
     return () => window.removeEventListener('tadabbur-academy-authenticated', onAcademyAuthenticated);
@@ -245,12 +250,18 @@ export default function App() {
   }, [academyReturnCode]);
 
   const handleCloseAcademyPortal = useCallback(() => {
-    // Keep the staging build (including Qaida) active, but let users enter its Main App.
-    // The portal remains mounted in the background so the authenticated session is preserved.
-    setShowAcademyModal(false);
+    // Preserve the authenticated tenant code before hiding the portal.
+    // The return-to-portal control must remain available from the Main App.
     if (typeof window === 'undefined') return;
-    sessionStorage.setItem('tadabbur_academy_portal_hidden', '1');
-    if (academyReturnCode) sessionStorage.setItem('tadabbur_academy_return_code', academyReturnCode);
+    let storedCode = '';
+    try { storedCode = sessionStorage.getItem('tadabbur_academy_return_code') || ''; } catch { /* storage may be unavailable */ }
+    const code = (academyReturnCode || storedCode || new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
+    if (/^[A-Z0-9-]{3,40}$/.test(code)) {
+      setAcademyReturnCode(code);
+      try { sessionStorage.setItem('tadabbur_academy_return_code', code); } catch { /* storage may be unavailable */ }
+    }
+    setShowAcademyModal(false);
+    try { sessionStorage.setItem('tadabbur_academy_portal_hidden', '1'); } catch { /* storage may be unavailable */ }
     const url = new URL(window.location.href);
     url.searchParams.delete('academy');
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
@@ -1055,7 +1066,11 @@ export default function App() {
 
       <OfflineIndicator lang={lang} />
 
-      {(IS_ENTERPRISE_EDITION || IS_STAGING_DEPLOYMENT) && !showAcademyModal && (academyReturnCode || (typeof window !== 'undefined' && sessionStorage.getItem('tadabbur_academy_return_code'))) && (
+      {(IS_ENTERPRISE_EDITION || IS_STAGING_DEPLOYMENT) && !showAcademyModal && (() => {
+        let storedCode = '';
+        try { storedCode = typeof window !== 'undefined' ? (sessionStorage.getItem('tadabbur_academy_return_code') || '') : ''; } catch { /* storage may be unavailable */ }
+        return /^[A-Z0-9-]{3,40}$/.test((academyReturnCode || storedCode).trim().toUpperCase());
+      })() && (
         <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-3 z-[110] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
           {lang === 'bn' ? 'মাদরাসা প্যানেলে ফিরে যান' : 'Return to Madrasa Panel'}
         </button>
