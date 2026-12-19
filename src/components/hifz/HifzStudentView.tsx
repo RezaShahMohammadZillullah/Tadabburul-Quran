@@ -806,7 +806,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">ওস্তাদের নির্ধারিত কায়দা পাঠ</div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white">পাঠ {toBnDigits(currentStudent.qaidaLessonNumber || 1)}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300">প্রথমে মূল অ্যাপের “কায়দা” ট্যাব থেকে নির্ধারিত পাঠটি ভালোভাবে অনুশীলন করুন। এরপর ডান পাশের রেকর্ডার ব্যবহার করে আপনার পড়া রেকর্ড করে ওস্তাদের কাছে জমা দিন।</p>
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tadabbur-open-qaida-lesson', { detail: { lessonNumber: currentStudent.qaidaLessonNumber || 1 } }))} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">নির্ধারিত কায়দা পাঠ খুলুন</button>
+            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tadabbur-open-qaida-lesson', { detail: { lessonNumber: currentStudent.qaidaLessonNumber || 1, curriculum: currentStudent.qaidaCurriculum || 'noorani' } }))} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">নির্ধারিত কায়দা পাঠ খুলুন</button>
             <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-100">জমা দেওয়া অডিও এই কায়দা পাঠের সঙ্গেই সংরক্ষিত হবে। ওস্তাদ শুনে নম্বর ও সংশোধনী দিতে পারবেন।</div>
           </section>
         ) : (
