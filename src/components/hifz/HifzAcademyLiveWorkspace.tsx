@@ -307,11 +307,11 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const submitRecitation = async (payload: {
     studentId: string; surahId: number; fromAyah: number; toAyah: number; lessonType: HifzLessonType;
-    durationSec: number; fileSizeKb: number; peekCount: number; hiddenMushafUsed: boolean;
+    curriculumSubject?: 'qaida' | 'quran' | 'hifz'; durationSec: number; fileSizeKb: number; peekCount: number; hiddenMushafUsed: boolean;
     hidePercentUsed: HifzHidePercent; audioUrl: string; audioSourceType: 'recorded' | 'sample'; audioBlob?: Blob;
   }) => {
     const studentId = Number(payload.studentId);
-    const lesson = activeLessonsByStudent.get(studentId)?.[lessonTypeToApi(payload.lessonType)];
+    const lesson = lessons.find(item => Number(item.student_user_id) === studentId && item.status === 'active' && item.lesson_type === lessonTypeToApi(payload.lessonType) && (item.subject || 'hifz') === (payload.curriculumSubject || 'hifz'));
     if (!lesson) throw new Error('আপনার জন্য কোনো সক্রিয় পাঠ নির্ধারিত নেই। Ustad-এর সঙ্গে যোগাযোগ করুন।');
     if (payload.audioSourceType !== 'recorded' || !payload.audioBlob) {
       throw new Error('বাস্তব তিলাওয়াতের অডিও রেকর্ড বা আপলোড করে জমা দিন।');
