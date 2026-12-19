@@ -1,0 +1,68 @@
+name: Restore Qaida audio assets
+
+on:
+  push:
+    branches:
+      - feature/restore-qaida-module
+
+permissions:
+  contents: write
+
+jobs:
+  extract-qaida-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/restore-qaida-module
+      - name: Find and extract Qaida audio from uploaded public archive
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil
+
+          candidates = [Path("public.zip"), Path("qaida-public-assets.zip"), Path("qaida-module-patch.zip")]
+          archive = next((p for p in candidates if p.is_file()), None)
+          if archive is None:
+              raise SystemExit("No uploaded public/Qaida ZIP archive found at repository root.")
+
+          target = Path("public/qaida-audio")
+          target.mkdir(parents=True, exist_ok=True)
+          extracted = 0
+          with ZipFile(archive) as zf:
+              matches = [
+                  info for info in zf.infolist()
+                  if not info.is_dir()
+                  and info.filename.lower().endswith(".mp3")
+                  and "qaida-audio/" in info.filename.lower()
+              ]
+              if not matches:
+                  names = [n for n in zf.namelist() if "qaida" in n.lower() or n.lower().endswith(".mp3")]
+                  print("Archive:", archive, "entries:", len(zf.infolist()))
+                  print("Qaida/audio-related entries:", names[:80])
+                  raise SystemExit("Archive does not contain MP3 files under a qaida-audio folder.")
+              for info in matches:
+                  name = Path(info.filename).name
+                  if not name:
+                      continue
+                  with zf.open(info) as src, (target / name).open("wb") as dst:
+                      shutil.copyfileobj(src, dst)
+                  extracted += 1
+
+          print(f"Extracted {extracted} Qaida audio files into {target}.")
+          if extracted == 0:
+              raise SystemExit("No Qaida audio files were extracted.")
+          PY
+      - name: Commit extracted audio assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/qaida-audio
+          if git diff --cached --quiet; then
+            echo "No new audio assets to commit."
+          else
+            git commit -m "Add extracted Qaida audio assets"
+            git push origin HEAD:feature/restore-qaida-module
+          fi
