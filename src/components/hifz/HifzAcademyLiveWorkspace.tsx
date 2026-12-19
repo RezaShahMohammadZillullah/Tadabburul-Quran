@@ -405,20 +405,44 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     if (patch.ustadId && user.role === 'ustad' && patch.ustadId !== String(user.id)) {
       throw new Error('ওস্তাদ অন্য ওস্তাদের শিক্ষার্থী পুনর্বণ্টন করতে পারবেন না।');
     }
-    if (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah) {
+    const subject = patch.curriculumSubject || 'hifz';
+    if (subject === 'qaida' || (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah)) {
       const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
-      const subject = patch.curriculumSubject || 'hifz';
       const current = lessons.find(item => Number(item.student_user_id) === studentUserId && item.status === 'active' && (item.subject || 'hifz') === subject);
       if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
       await request('/hifz/lessons', 'POST', {
         studentUserId, subject, lessonType,
         qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
-        surahId: patch.assignedSurahId, fromAyah: patch.assignedFromAyah,
-        toAyah: patch.assignedToAyah, notes: subject === 'qaida'
-          ? 'Qaida lesson assignment' : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
+        surahId: subject === 'qaida' ? 1 : patch.assignedSurahId,
+        fromAyah: subject === 'qaida' ? 1 : patch.assignedFromAyah,
+        toAyah: subject === 'qaida' ? 1 : patch.assignedToAyah,
+        notes: subject === 'qaida' ? 'Qaida lesson assignment' : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
       }, csrf);
       await refresh();
     }
+  };
+
+  const assignQaidaStudent = async (
+    studentId: string, ustadId: string, lessonNumber: number,
+    curriculum: 'nadia' | 'noorani' | 'adult20'
+  ) => {
+    if (user.role !== 'principal') throw new Error('শুধু Principal শিক্ষার্থীকে ওস্তাদের সঙ্গে পুনর্বণ্টন করতে পারবেন।');
+    const student = students.find(item => String(item.user_id ?? item.id) === studentId);
+    const ustad = ustads.find(item => String(item.user_id ?? item.id) === ustadId);
+    if (!student || !ustad) throw new Error('নির্বাচিত শিক্ষার্থী বা ওস্তাদ এই একাডেমিতে পাওয়া যায়নি।');
+    await request('/students/' + encodeURIComponent(studentId), 'PATCH', { ustadUserId: Number(ustadId) }, csrf);
+    const activeQaida = lessons.filter(item =>
+      Number(item.student_user_id) === Number(studentId) && item.status === 'active' && item.subject === 'qaida'
+    );
+    for (const lesson of activeQaida) {
+      await request('/hifz/lessons/' + lesson.id, 'PATCH', { status: 'cancelled' }, csrf);
+    }
+    await request('/hifz/lessons', 'POST', {
+      studentUserId: Number(studentId), subject: 'qaida', lessonType: 'new_sabaq',
+      qaidaLessonNumber: lessonNumber, surahId: 1, fromAyah: 1, toAyah: 1,
+      notes: 'curriculum:' + curriculum,
+    }, csrf);
+    await refresh();
   };
 
   const sendNotification = async (payload: {
@@ -585,6 +609,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={openSubmissionInUstad} openSubmissionActionLabel="ওস্তাদকে রিভিউ অনুরোধ পাঠান"
           onSendNotification={sendNotification}
+          onAssignQaidaStudent={assignQaidaStudent}
           onSetStudentMicState={setStudentMicState} getRoomUrl={getAudioRoomUrl}
         />
       )}
