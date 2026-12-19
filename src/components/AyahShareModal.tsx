@@ -144,7 +144,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   };
 
   const handleDownloadPng = async () => {
-    if (busyPng) return;
+    if (!verse || !content || busyPng) return;
     setBusyPng(true);
     try {
       const blob =
@@ -168,7 +168,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   };
 
   const handleNativeShare = async () => {
-    if (busyPng) return;
+    if (!verse || !content || busyPng) return;
     setShareNotice(null);
     const cached = cachedBlobRef.current?.key === cacheKey ? cachedBlobRef.current.blob : null;
     if (!cached) setBusyPng(true);
