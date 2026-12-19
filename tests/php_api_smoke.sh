@@ -365,7 +365,7 @@ api_request "$USTAD_COOKIE" POST "/api/hifz/live-rooms/$((USTAD_ID + 999999))" "
 expect_status 403 "Ustad cannot start another Ustad live room"
 api_request "$PRINCIPAL_COOKIE" GET "/api/hifz/live-rooms" "" ""
 expect_status 200 "Principal reads Academy Hifz live-room statuses"
-PRINCIPAL_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+PRINCIPAL_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["ustad_user_id"]??0)===(int)$argv[1]){echo !empty($item["is_live"])?"1":"0";break;}' "$USTAD_ID")"
 [[ "$PRINCIPAL_ROOM_LIVE" == "1" ]] || fail "Principal did not see the active Ustad Hifz room"
 
 # A stale Ustad heartbeat must mark the batch room offline.
@@ -392,8 +392,9 @@ student_csrf="$(printf '%s' "$LAST_BODY" | json_value csrfToken)"
 
 api_request "$STUDENT_COOKIE" GET "/api/hifz/live-rooms" "" ""
 expect_status 200 "Student reads only assigned Ustad Hifz room"
-STUDENT_ROOM_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.ustad_user_id)"
-STUDENT_ROOM_LIVE="$(printf '%s' "$LAST_BODY" | json_value items.0.is_live)"
+STUDENT_ROOM_DATA="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["ustad_user_id"]??0)===(int)$argv[1]){echo (int)$item["ustad_user_id"]."|".(!empty($item["is_live"])?"1":"0");break;}' "$USTAD_ID")"
+STUDENT_ROOM_ID="${STUDENT_ROOM_DATA%%|*}"
+STUDENT_ROOM_LIVE="${STUDENT_ROOM_DATA#*|}"
 [[ "$STUDENT_ROOM_ID" == "$USTAD_ID" && "$STUDENT_ROOM_LIVE" == "1" ]] || fail "Student did not receive the assigned Ustad live-room status"
 
 # The authenticated Student session supplies identity for Hifz room presence.
