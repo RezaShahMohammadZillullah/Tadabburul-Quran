@@ -184,7 +184,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     if (!cached) setBusyPng(true);
     try {
       const blob =
-        cached ?? (await generateAyahCardBlob(content, effectiveOptions, arabicScript));
+        cached ?? (await generateAyahCardBlob(displayContent, effectiveOptions, arabicScript));
       if (blob) {
         cachedBlobRef.current = { key: cacheKey, blob };
       }
