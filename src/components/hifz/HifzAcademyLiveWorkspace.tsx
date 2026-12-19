@@ -542,7 +542,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">{lang === 'bn' ? 'সম্পূর্ণ হিফজ শিক্ষার কর্মক্ষেত্র' : 'Full Hifz Learning Workspace'}</h2>
           <p className="text-xs text-slate-500">{lang === 'bn' ? 'সার্ভারে সংরক্ষিত একাডেমির তথ্য' : 'Server-saved academy data'} · {academyCode}</p>
         </div>
-        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">{lang === 'bn' ? 'ডেমো ফিচার ইন্টারফেস · লাইভ একাডেমি তথ্য' : 'Demo feature interface · Live tenant data'}</span>
+
       </div>
       {liveRoomNotice && <div role="status" className="rounded-xl bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{liveRoomNotice}</div>}
       {user.role === 'student' && (authenticatedStudent ? (
