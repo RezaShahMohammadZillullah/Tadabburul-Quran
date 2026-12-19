@@ -6,6 +6,7 @@ import { EnterpriseAcademyModal } from './components/EnterpriseAcademyModal';
 import { HifzulQuranView } from './components/HifzulQuranView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PrayerDashboard } from './components/PrayerDashboard';
+import { QaidaView } from './components/QaidaView';
 import { QiblaCompass } from './components/QiblaCompass';
 import { QuranReader } from './components/QuranReader';
 import { SettingsView } from './components/SettingsView';
@@ -979,6 +980,15 @@ export default function App() {
             onRecordPractice={recordHifzPractice}
             onEnableNotifications={handleEnableDailyNotif}
             timezone={location.timezone}
+          />
+        )}
+
+        {navState.tab === 'qaida' && (
+          <QaidaView
+            lang={lang}
+            onOpenQuranLocation={(chapterId, verseNumber = null) =>
+              navigateTo({ tab: 'quran', chapterId, verseNumber })
+            }
           />
         )}
 
