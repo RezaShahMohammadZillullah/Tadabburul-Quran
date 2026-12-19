@@ -1346,6 +1346,18 @@ try {
         $student = $stmt->fetch();
         if (!$student || (int) $student['academy_id'] !== (int) $user['academy_id']) api_error('STUDENT_NOT_FOUND', 404);
 
+        // Reversible access control: retain the student profile and all learning history.
+        if (array_key_exists('status', $body)) {
+            $status = (string) $body['status'];
+            if (!in_array($status, ['active', 'inactive'], true)) api_error('INVALID_STUDENT_STATUS', 422);
+            $db->beginTransaction();
+            $db->prepare('UPDATE student_profiles SET status = ? WHERE user_id = ?')->execute([$status, $studentId]);
+            $db->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$status === 'active' ? 'approved' : 'suspended', $studentId]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'student.access_' . $status, 'student', (string) $studentId);
+            $db->commit();
+            api_json_response(['ok' => true, 'studentUserId' => $studentId, 'status' => $status]);
+        }
+
         $name = isset($body['displayName']) ? trim((string) $body['displayName']) : null;
         if ($name !== null && ($name === '' || api_text_length($name) > 120)) api_error('INVALID_DISPLAY_NAME', 422);
         $roll = array_key_exists('roll', $body) ? trim((string) $body['roll']) : $student['roll'];
@@ -1468,7 +1480,12 @@ try {
         }
         if (isset($body['status'])) {
             if (!in_array($body['status'], ['active', 'inactive'], true)) api_error('INVALID_USTAD_STATUS', 422);
+            $db->beginTransaction();
             $db->prepare('UPDATE ustad_profiles SET status = ? WHERE user_id = ?')->execute([$body['status'], $ustadId]);
+            $db->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$body['status'] === 'active' ? 'approved' : 'suspended', $ustadId]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'ustad.access_' . $body['status'], 'ustad', (string) $ustadId);
+            $db->commit();
+            api_json_response(['ok' => true, 'ustadUserId' => $ustadId, 'status' => $body['status']]);
         }
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'ustad.updated', 'ustad', (string) $ustadId, $body);
         api_json_response(['ok' => true, 'ustadUserId' => $ustadId]);
