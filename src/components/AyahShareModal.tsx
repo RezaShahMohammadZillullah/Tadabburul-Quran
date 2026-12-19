@@ -36,6 +36,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   const t = TRANSLATIONS[lang].quran;
   const [options, setOptions] = useState<AyahCardOptions>(() => loadAyahCardPrefs());
   const [copiedText, setCopiedText] = useState(false);
+  const [heading, setHeading] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [busyPng, setBusyPng] = useState(false);
   const [printTheme, setPrintTheme] = useState<AyahCardTheme | null>(null);
@@ -80,6 +81,15 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     );
   }, [verse, chapter, lang, arabicScript, useWaqfPronunciation]);
 
+  useEffect(() => {
+    setHeading(content?.surahLabel ?? '');
+  }, [verse?.verseKey]);
+
+  const displayContent = useMemo(() => {
+    if (!content) return null;
+    return { ...content, surahLabel: heading };
+  }, [content, heading]);
+
   const shareUrl = useMemo(() => {
     if (!verse) return 'https://tadabbur.vartexengg.com/';
     return buildSharedCardUrl(
@@ -93,8 +103,8 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
 
   const plainCopy = useMemo(() => {
     if (!content) return '';
-    return buildPlainShareText(content, options, shareUrl);
-  }, [content, options, shareUrl]);
+    return buildPlainShareText(displayContent ?? content, options, shareUrl);
+  }, [content, displayContent, options, shareUrl]);
 
   const handleFinishPrint = useCallback(() => {
     setPrintTheme(null);
@@ -105,13 +115,13 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     ? options
     : sanitizeAyahCardOptions({ ...options, showTransliteration: false });
 
-  const cacheKey = `${verse?.verseKey ?? ''}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
+  const cacheKey = `${verse?.verseKey ?? ''}|${heading}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
 
   useEffect(() => {
-    if (!verse || !content) return;
+    if (!verse || !displayContent) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      generateAyahCardBlob(content, effectiveOptions, arabicScript).then((blob) => {
+      generateAyahCardBlob(displayContent, effectiveOptions, arabicScript).then((blob) => {
         if (active && blob) {
           cachedBlobRef.current = { key: cacheKey, blob };
         }
@@ -121,7 +131,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [verse, content, cacheKey, effectiveOptions, arabicScript]);
+  }, [verse, displayContent, cacheKey, effectiveOptions, arabicScript]);
 
   const handleCopyText = async () => {
     try {
@@ -144,13 +154,13 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   };
 
   const handleDownloadPng = async () => {
-    if (!verse || !content || busyPng) return;
+    if (!verse || !displayContent || busyPng) return;
     setBusyPng(true);
     try {
       const blob =
         cachedBlobRef.current?.key === cacheKey
           ? cachedBlobRef.current.blob
-          : await generateAyahCardBlob(content, effectiveOptions, arabicScript);
+          : await generateAyahCardBlob(displayContent, effectiveOptions, arabicScript);
       if (blob) {
         cachedBlobRef.current = { key: cacheKey, blob };
         const url = URL.createObjectURL(blob);
@@ -168,7 +178,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   };
 
   const handleNativeShare = async () => {
-    if (!verse || !content || busyPng) return;
+    if (!verse || !displayContent || busyPng) return;
     setShareNotice(null);
     const cached = cachedBlobRef.current?.key === cacheKey ? cachedBlobRef.current.blob : null;
     if (!cached) setBusyPng(true);
@@ -181,7 +191,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
       const outcome = await shareCardPngWithFallback({
         blob,
         fileName: `tadabbur-${verse.verseKey.replace(':', '-')}-${effectiveOptions.theme}.png`,
-        title: `${content.surahLabel} (${content.refLabel})`,
+        title: `${heading} (${displayContent.refLabel})`,
         text: plainCopy,
         shareUrl,
         lang,
@@ -204,7 +214,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     (effectiveOptions.showTransliteration ? 1 : 0) +
     (effectiveOptions.showMeaning ? 1 : 0);
 
-  if (!verse || !content) return null;
+  if (!verse || !content || !displayContent) return null;
 
   return (
     <div
@@ -212,7 +222,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
       onClick={onClose}
     >
       <AyahCardPrintPortal
-        content={content}
+        content={displayContent}
         options={effectiveOptions}
         arabicScript={arabicScript}
         printTheme={printTheme ?? effectiveOptions.theme}
@@ -364,7 +374,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
 
           {/* Live Customizable Card Preview */}
           <AyahCardVisual
-            content={content}
+            content={displayContent}
             options={effectiveOptions}
             arabicScript={arabicScript}
           />
