@@ -162,6 +162,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editFromAyah, setEditFromAyah] = useState(1);
   const [editToAyah, setEditToAyah] = useState(5);
   const [editLessonType, setEditLessonType] = useState<HifzLessonType>('নতুন সবক');
+  const [editSubject, setEditSubject] = useState<'qaida' | 'quran' | 'hifz'>('hifz');
+  const [editQaidaLesson, setEditQaidaLesson] = useState(1);
   const [editPhone, setEditPhone] = useState('+88017');
   const [assignSavedMsg, setAssignSavedMsg] = useState<string | null>(null);
   const [remindedStudents, setRemindedStudents] = useState<Record<string, boolean>>({});
@@ -183,6 +185,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
       setEditFromAyah(editingStudent.assignedFromAyah);
       setEditToAyah(editingStudent.assignedToAyah);
       setEditLessonType(editingStudent.assignedLessonType);
+      setEditSubject(editingStudent.curriculumSubject || 'hifz');
+      setEditQaidaLesson(editingStudent.qaidaLessonNumber || 1);
       setEditPhone(editingStudent.guardianPhone);
     }
   }, [editingStudent, isAddingStudent]);
@@ -251,6 +255,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
     [filteredSubmissions, submissions, selectedSubmissionId]
   );
 
+  const activeSubCurriculumLabel = (activeSub?.curriculumSubject === 'qaida' ? 'কায়দা' : activeSub?.curriculumSubject === 'quran' ? 'কুরআন তিলাওয়াত' : 'হিফজ');
+
   const activeSubStudent = useMemo(
     () => (activeSub ? (students.find((s) => s.id === activeSub.studentId) ?? null) : null),
     [activeSub, students]
@@ -266,7 +272,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
 
   const activeSubVerses = useMemo(
     () =>
-      activeSub
+      activeSub && activeSub.curriculumSubject !== 'qaida'
         ? getVersesRangeFromMap(activeSub.surahId, activeSub.fromAyah, activeSub.toAyah, fullQuranMap)
         : [],
     [activeSub, fullQuranMap]
@@ -398,6 +404,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         assignedFromAyah: f,
         assignedToAyah: t,
         assignedLessonType: editLessonType,
+        curriculumSubject: editSubject,
+        qaidaLessonNumber: editQaidaLesson,
         sabakiSurahId: sabaki.surahId,
         sabakiFromAyah: sabaki.fromAyah,
         sabakiToAyah: sabaki.toAyah,
@@ -794,9 +802,19 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               </div>
 
               <div className="pt-3 border-t border-slate-100 dark:border-emerald-950/60 space-y-3">
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                  সবকের সূরা ও আয়াত নির্ধারণ (সম্পূর্ণ ১১৪ সূরা)
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100">পাঠ্যক্রম ও পাঠ নির্ধারণ</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">বিষয়
+                    <select value={editSubject} onChange={e => setEditSubject(e.target.value as 'qaida' | 'quran' | 'hifz')} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white">
+                      <option value="qaida">নূরানী কায়দা</option><option value="quran">কুরআন তিলাওয়াত</option><option value="hifz">হিফজ</option>
+                    </select>
+                  </label>
+                  {editSubject === 'qaida' && <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">কায়দার পাঠ নম্বর
+                    <input type="number" min={1} max={1000} value={editQaidaLesson} onChange={e => setEditQaidaLesson(Math.max(1, Number(e.target.value) || 1))} className="mt-1 w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-sm text-slate-900 dark:text-white"/>
+                  </label>}
                 </div>
+                {editSubject !== 'qaida' && <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{editSubject === 'hifz' ? 'হিফজের' : 'কুরআন তিলাওয়াতের'} সূরা ও আয়াত নির্ধারণ (১১৪ সূরা)</div>}
+
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-5">
@@ -1131,8 +1149,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                       {activeSubStudent.nameBn} (রোল {toBnDigits(activeSubStudent.roll)})
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {formatSurahRangeBn(activeSub.surahId, activeSub.fromAyah, activeSub.toAyah)}{' '}
-                      · {activeSub.lessonType} · ওস্তাদ: {activeSubUstad?.nameBn} · উঁকি:{' '}
+                      {activeSub.curriculumSubject === 'qaida' ? `কায়দা পাঠ ${toBnDigits(activeSub.qaidaLessonNumber || 1)}` : formatSurahRangeBn(activeSub.surahId, activeSub.fromAyah, activeSub.toAyah)}{' '}
+                      · {activeSubCurriculumLabel} · {activeSub.lessonType} · ওস্তাদ: {activeSubUstad?.nameBn} · উঁকি:{' '}
                       {toBnDigits(activeSub.peekCount)} বার
                       {typeof activeSub.hidePercentUsed === 'number'
                         ? ` · মোড: ${toBnDigits(activeSub.hidePercentUsed)}% অফ`
@@ -1276,7 +1294,14 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </div>
                 </div>
 
-                {/* Word Marking */}
+                {activeSub?.curriculumSubject === 'qaida' ? (
+                  <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/25 p-4 text-sm text-emerald-900 dark:text-emerald-100">
+                    <strong>কায়দা পাঠের মূল্যায়ন</strong>
+                    <p className="mt-1 text-xs">অডিও শুনে মাখরাজ, হরকত, উচ্চারণ ও সাবলীলতা যাচাই করুন। নিচে নম্বর ও সংশোধনী লিখে মূল্যায়ন সংরক্ষণ করুন।</p>
+                  </div>
+                 ) : (
+                  <>
+                    {/* Word Marking */}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
@@ -1342,6 +1367,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                   </div>
                 </div>
 
+                  </>
+                )}
                 {/* Score, Decision, Notes & Next Lesson */}
                 <div className="pt-2 border-t border-slate-100 dark:border-emerald-950/60 space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

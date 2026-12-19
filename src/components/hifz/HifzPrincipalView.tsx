@@ -710,11 +710,9 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                 {inspectedData.stu?.nameBn} ({tx('রোল','Roll')} {toBnDigits(inspectedData.stu?.roll ?? 0)}) —{' '}
-                {formatSurahRangeBn(
-                  inspectedData.sub.surahId,
-                  inspectedData.sub.fromAyah,
-                  inspectedData.sub.toAyah
-                )}
+                {inspectedData.sub.curriculumSubject === 'qaida'
+                  ? `কায়দা পাঠ ${toBnDigits(inspectedData.sub.qaidaLessonNumber || 1)}`
+                  : formatSurahRangeBn(inspectedData.sub.surahId, inspectedData.sub.fromAyah, inspectedData.sub.toAyah)}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 ওস্তাদ: {inspectedData.ustad?.nameBn} · {inspectedData.sub.submittedAtLabel} · উঁকি:{' '}
@@ -943,8 +941,12 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               ) : (
                 filteredRows.map(({ stu, sub, ustad, majorCount, tajweedCount }) => {
                   const rangeLabel = sub
-                    ? formatSurahRangeBn(sub.surahId, sub.fromAyah, sub.toAyah)
-                    : formatSurahRangeBn(stu.assignedSurahId, stu.assignedFromAyah, stu.assignedToAyah);
+                    ? (sub.curriculumSubject === 'qaida'
+                      ? `কায়দা পাঠ ${toBnDigits(sub.qaidaLessonNumber || 1)}`
+                      : formatSurahRangeBn(sub.surahId, sub.fromAyah, sub.toAyah))
+                    : (stu.curriculumSubject === 'qaida'
+                      ? `কায়দা পাঠ ${toBnDigits(stu.qaidaLessonNumber || 1)}`
+                      : formatSurahRangeBn(stu.assignedSurahId, stu.assignedFromAyah, stu.assignedToAyah));
                   const alreadyReminded = !!remindedStudents[stu.id];
 
                   return (

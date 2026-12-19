@@ -30,12 +30,12 @@ type RosterItem = {
 };
 type Lesson = {
   id: number; student_user_id: number; student_name: string; student_roll?: string | null;
-  lesson_type: 'new_sabaq' | 'sabqi' | 'amukhta'; surah_id: number; from_ayah: number; to_ayah: number;
+  lesson_type: 'new_sabaq' | 'sabqi' | 'amukhta'; subject?: 'qaida' | 'quran' | 'hifz'; qaida_lesson_number?: number | null; surah_id: number; from_ayah: number; to_ayah: number;
   due_date?: string | null; notes?: string | null; status: string; created_at?: string;
 };
 type Recitation = {
   id: number; audio_id?: string | null; lesson_id: number; student_user_id: number;
-  student_name: string; student_roll?: string | null; lesson_type: string; surah_id: number;
+  student_name: string; student_roll?: string | null; lesson_type: string; subject?: 'qaida' | 'quran' | 'hifz'; qaida_lesson_number?: number | null; surah_id: number;
   from_ayah: number; to_ayah: number; status: string; score?: number | null;
   review_note?: string | null; submitted_at: string; listened_at?: string | null;
   peek_count?: number; hidden_mushaf_used?: number; hide_percent_used?: number;
@@ -161,6 +161,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       amukhtaFromAyah: amukhta?.from_ayah,
       amukhtaToAyah: amukhta?.to_ayah,
       guardianPhone: item.guardian_phone || '',
+      curriculumSubject: lesson?.subject || 'hifz',
+      qaidaLessonNumber: lesson?.qaida_lesson_number || undefined,
     };
   }), [students, lessons, activeLessonsByStudent]);
 
@@ -180,6 +182,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       fromAyah: Number(item.from_ayah),
       toAyah: Number(item.to_ayah),
       lessonType: lessonTypeFromApi(item.lesson_type),
+      curriculumSubject: item.subject || 'hifz',
+      qaidaLessonNumber: item.qaida_lesson_number || undefined,
       submittedAtLabel: dateLabel(submitted),
       listenedAt: item.listened_at || null,
       createdAtMs: Date.parse(submitted) || 0,
@@ -303,11 +307,11 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const submitRecitation = async (payload: {
     studentId: string; surahId: number; fromAyah: number; toAyah: number; lessonType: HifzLessonType;
-    durationSec: number; fileSizeKb: number; peekCount: number; hiddenMushafUsed: boolean;
+    curriculumSubject?: 'qaida' | 'quran' | 'hifz'; durationSec: number; fileSizeKb: number; peekCount: number; hiddenMushafUsed: boolean;
     hidePercentUsed: HifzHidePercent; audioUrl: string; audioSourceType: 'recorded' | 'sample'; audioBlob?: Blob;
   }) => {
     const studentId = Number(payload.studentId);
-    const lesson = activeLessonsByStudent.get(studentId)?.[lessonTypeToApi(payload.lessonType)];
+    const lesson = lessons.find(item => Number(item.student_user_id) === studentId && item.status === 'active' && item.lesson_type === lessonTypeToApi(payload.lessonType) && (item.subject || 'hifz') === (payload.curriculumSubject || 'hifz'));
     if (!lesson) throw new Error('আপনার জন্য কোনো সক্রিয় পাঠ নির্ধারিত নেই। Ustad-এর সঙ্গে যোগাযোগ করুন।');
     if (payload.audioSourceType !== 'recorded' || !payload.audioBlob) {
       throw new Error('বাস্তব তিলাওয়াতের অডিও রেকর্ড বা আপলোড করে জমা দিন।');
@@ -369,14 +373,16 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       status: review.status === 'retry' ? 'needs_revision' : 'reviewed',
       score: Math.round(review.score * 10), reviewNote: review.ustadNote, marks,
     }, csrf);
-    if (review.status === 'reviewed' && review.nextRange) {
+    if (review.status === 'reviewed' && recitation.subject === 'qaida') {
       await request('/hifz/lessons/' + recitation.lesson_id, 'PATCH', { status: 'completed' }, csrf);
-      const currentNewSabaq = activeLessonsByStudent.get(Number(recitation.student_user_id))?.new_sabaq;
+    } else if (review.status === 'reviewed' && review.nextRange) {
+      await request('/hifz/lessons/' + recitation.lesson_id, 'PATCH', { status: 'completed' }, csrf);
+      const currentNewSabaq = lessons.find(item => Number(item.student_user_id) === Number(recitation.student_user_id) && item.status === 'active' && (item.subject || 'hifz') === (recitation.subject || 'hifz'));
       if (currentNewSabaq && currentNewSabaq.id !== recitation.lesson_id) {
         await request('/hifz/lessons/' + currentNewSabaq.id, 'PATCH', { status: 'cancelled' }, csrf);
       }
       await request('/hifz/lessons', 'POST', {
-        studentUserId: recitation.student_user_id, lessonType: 'new_sabaq',
+        studentUserId: recitation.student_user_id, subject: recitation.subject || 'hifz', lessonType: 'new_sabaq',
         surahId: review.nextRange.surahId, fromAyah: review.nextRange.fromAyah,
         toAyah: review.nextRange.toAyah, notes: review.nextSabaqBn,
       }, csrf);
@@ -401,14 +407,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     }
     if (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah) {
       const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
-      const current = activeLessonsByStudent.get(studentUserId)?.[lessonType];
-      if (current && current.surah_id === patch.assignedSurahId &&
-          current.from_ayah === patch.assignedFromAyah && current.to_ayah === patch.assignedToAyah) return;
+      const subject = patch.curriculumSubject || 'hifz';
+      const current = lessons.find(item => Number(item.student_user_id) === studentUserId && item.status === 'active' && (item.subject || 'hifz') === subject);
       if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
       await request('/hifz/lessons', 'POST', {
-        studentUserId, lessonType,
+        studentUserId, subject, lessonType,
+        qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
         surahId: patch.assignedSurahId, fromAyah: patch.assignedFromAyah,
-        toAyah: patch.assignedToAyah, notes: 'Hifz Demo workspace lesson assignment',
+        toAyah: patch.assignedToAyah, notes: subject === 'qaida'
+          ? 'Qaida lesson assignment' : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
       }, csrf);
       await refresh();
     }

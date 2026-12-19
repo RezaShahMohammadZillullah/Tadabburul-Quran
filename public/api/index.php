@@ -1346,6 +1346,18 @@ try {
         $student = $stmt->fetch();
         if (!$student || (int) $student['academy_id'] !== (int) $user['academy_id']) api_error('STUDENT_NOT_FOUND', 404);
 
+        // Reversible access control: retain the student profile and all learning history.
+        if (array_key_exists('status', $body)) {
+            $status = (string) $body['status'];
+            if (!in_array($status, ['active', 'inactive'], true)) api_error('INVALID_STUDENT_STATUS', 422);
+            $db->beginTransaction();
+            $db->prepare('UPDATE student_profiles SET status = ? WHERE user_id = ?')->execute([$status, $studentId]);
+            $db->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$status === 'active' ? 'approved' : 'suspended', $studentId]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'student.access_' . $status, 'student', (string) $studentId);
+            $db->commit();
+            api_json_response(['ok' => true, 'studentUserId' => $studentId, 'status' => $status]);
+        }
+
         $name = isset($body['displayName']) ? trim((string) $body['displayName']) : null;
         if ($name !== null && ($name === '' || api_text_length($name) > 120)) api_error('INVALID_DISPLAY_NAME', 422);
         $roll = array_key_exists('roll', $body) ? trim((string) $body['roll']) : $student['roll'];
@@ -1468,7 +1480,12 @@ try {
         }
         if (isset($body['status'])) {
             if (!in_array($body['status'], ['active', 'inactive'], true)) api_error('INVALID_USTAD_STATUS', 422);
+            $db->beginTransaction();
             $db->prepare('UPDATE ustad_profiles SET status = ? WHERE user_id = ?')->execute([$body['status'], $ustadId]);
+            $db->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$body['status'] === 'active' ? 'approved' : 'suspended', $ustadId]);
+            api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'ustad.access_' . $body['status'], 'ustad', (string) $ustadId);
+            $db->commit();
+            api_json_response(['ok' => true, 'ustadUserId' => $ustadId, 'status' => $body['status']]);
         }
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'ustad.updated', 'ustad', (string) $ustadId, $body);
         api_json_response(['ok' => true, 'ustadUserId' => $ustadId]);
@@ -2381,17 +2398,23 @@ try {
         api_require_role($user, ['principal', 'ustad']);
         $body = api_request_json();
         $studentId = (int) ($body['studentUserId'] ?? 0);
-        $type = (string) ($body['lessonType'] ?? '');
-        $surah = (int) ($body['surahId'] ?? 0);
-        $from = (int) ($body['fromAyah'] ?? 0);
-        $to = (int) ($body['toAyah'] ?? 0);
+        $subject = (string) ($body['subject'] ?? 'hifz');
+        $type = (string) ($body['lessonType'] ?? 'new_sabaq');
+        $surah = (int) ($body['surahId'] ?? 1);
+        $from = (int) ($body['fromAyah'] ?? 1);
+        $to = (int) ($body['toAyah'] ?? 1);
+        $qaidaLesson = (int) ($body['qaidaLessonNumber'] ?? 0);
         $due = trim((string) ($body['dueDate'] ?? ''));
         $notes = trim((string) ($body['notes'] ?? ''));
-        if ($studentId <= 0 || !in_array($type, ['new_sabaq', 'sabqi', 'amukhta'], true) ||
-            $surah < 1 || $surah > 114 || $from < 1 || $to < $from || $to > 286 ||
-            ($due !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $due)) ||
+        $validSubject = in_array($subject, ['qaida', 'quran', 'hifz'], true);
+        $validRange = $surah >= 1 && $surah <= 114 && $from >= 1 && $to >= $from && $to <= 286;
+        $validCurriculum = $subject === 'qaida'
+            ? ($qaidaLesson >= 1 && $qaidaLesson <= 1000)
+            : ($validRange && in_array($type, ['new_sabaq', 'sabqi', 'amukhta'], true));
+        if ($studentId <= 0 || !$validSubject || !$validCurriculum ||
+            ($due !== '' && !preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $due)) ||
             api_text_length($notes) > 1000) {
-            api_error('INVALID_HIFZ_LESSON', 422);
+            api_error('INVALID_ACADEMY_LESSON', 422);
         }
         $studentCheck = $db->prepare(
             "SELECT COUNT(*) FROM users u JOIN student_profiles sp ON sp.user_id = u.id
@@ -2404,13 +2427,13 @@ try {
 
         $now = api_now();
         $stmt = $db->prepare(
-            'INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at)
-             VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'
+            'INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at,subject,qaida_lesson_number)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         );
-        $stmt->execute([(int) $user['academy_id'], $studentId, (int) $user['id'], $type, $surah, $from, $to, $due ?: null, $notes ?: null, 'active', $now, $now]);
+        $stmt->execute([(int) $user['academy_id'], $studentId, (int) $user['id'], $type, $surah, $from, $to, $due ?: null, $notes ?: null, 'active', $now, $now, $subject, $subject === 'qaida' ? $qaidaLesson : null]);
         $id = (int) $db->lastInsertId();
         api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.lesson_created', 'hifz_lesson', (string) $id, [
-            'studentUserId' => $studentId, 'lessonType' => $type, 'surahId' => $surah, 'fromAyah' => $from, 'toAyah' => $to,
+            'studentUserId' => $studentId, 'subject' => $subject, 'lessonType' => $type, 'qaidaLessonNumber' => $qaidaLesson ?: null, 'surahId' => $surah, 'fromAyah' => $from, 'toAyah' => $to,
         ]);
         api_json_response(['ok' => true, 'lessonId' => $id], 201);
     }
@@ -2440,7 +2463,7 @@ try {
 
     if ($method === 'GET' && $path === 'hifz/recitations') {
         $user = api_current_user($db);
-        $sql = 'SELECT r.*, l.lesson_type, l.surah_id, l.from_ayah, l.to_ayah,
+        $sql = 'SELECT r.*, l.lesson_type, l.subject, l.qaida_lesson_number, l.surah_id, l.from_ayah, l.to_ayah,
                        student.display_name AS student_name, sp.roll AS student_roll, reviewer.display_name AS reviewer_name
                 FROM hifz_recitations r
                 JOIN hifz_lessons l ON l.id = r.lesson_id
