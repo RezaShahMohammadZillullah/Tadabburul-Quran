@@ -2446,7 +2446,7 @@ try {
 
     if ($method === 'GET' && $path === 'hifz/recitations') {
         $user = api_current_user($db);
-        $sql = 'SELECT r.*, l.lesson_type, l.surah_id, l.from_ayah, l.to_ayah,
+        $sql = 'SELECT r.*, l.lesson_type, l.subject, l.qaida_lesson_number, l.surah_id, l.from_ayah, l.to_ayah,
                        student.display_name AS student_name, sp.roll AS student_roll, reviewer.display_name AS reviewer_name
                 FROM hifz_recitations r
                 JOIN hifz_lessons l ON l.id = r.lesson_id
