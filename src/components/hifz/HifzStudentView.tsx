@@ -804,6 +804,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         {currentStudent.curriculumSubject === 'qaida' ? (
           <section className="lg:col-span-7 bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900/80 rounded-2xl p-5 space-y-3">
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">ওস্তাদের নির্ধারিত কায়দা পাঠ</div>
+            <div className="text-sm font-semibold text-slate-700 dark:text-slate-200">{currentStudent.qaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : currentStudent.qaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'}</div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white">পাঠ {toBnDigits(currentStudent.qaidaLessonNumber || 1)}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300">প্রথমে মূল অ্যাপের “কায়দা” ট্যাব থেকে নির্ধারিত পাঠটি ভালোভাবে অনুশীলন করুন। এরপর ডান পাশের রেকর্ডার ব্যবহার করে আপনার পড়া রেকর্ড করে ওস্তাদের কাছে জমা দিন।</p>
             <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('tadabbur-open-qaida-lesson', { detail: { lessonNumber: currentStudent.qaidaLessonNumber || 1, curriculum: currentStudent.qaidaCurriculum || 'noorani' } }))} className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">নির্ধারিত কায়দা পাঠ খুলুন</button>
