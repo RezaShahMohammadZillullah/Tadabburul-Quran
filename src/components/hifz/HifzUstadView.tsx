@@ -272,7 +272,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
 
   const activeSubVerses = useMemo(
     () =>
-      activeSub
+      activeSub && activeSub.curriculumSubject !== 'qaida'
         ? getVersesRangeFromMap(activeSub.surahId, activeSub.fromAyah, activeSub.toAyah, fullQuranMap)
         : [],
     [activeSub, fullQuranMap]
@@ -1149,8 +1149,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                       {activeSubStudent.nameBn} (রোল {toBnDigits(activeSubStudent.roll)})
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {formatSurahRangeBn(activeSub.surahId, activeSub.fromAyah, activeSub.toAyah)}{' '}
-                      · {activeSub.lessonType} · ওস্তাদ: {activeSubUstad?.nameBn} · উঁকি:{' '}
+                      {activeSub.curriculumSubject === 'qaida' ? `কায়দা পাঠ ${toBnDigits(activeSub.qaidaLessonNumber || 1)}` : formatSurahRangeBn(activeSub.surahId, activeSub.fromAyah, activeSub.toAyah)}{' '}
+                      · {activeSubCurriculumLabel} · {activeSub.lessonType} · ওস্তাদ: {activeSubUstad?.nameBn} · উঁকি:{' '}
                       {toBnDigits(activeSub.peekCount)} বার
                       {typeof activeSub.hidePercentUsed === 'number'
                         ? ` · মোড: ${toBnDigits(activeSub.hidePercentUsed)}% অফ`
