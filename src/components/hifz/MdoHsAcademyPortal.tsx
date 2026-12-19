@@ -327,9 +327,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
       const session = await request('/auth/me');
       const current = session.user || session;
       if (current?.role && ['principal','ustad','student','vartex_admin'].includes(current.role)) {
-        setUser(current);
         if (session.csrfToken) setCsrf(session.csrfToken);
+        // Load the authenticated tenant roster and student data before mounting
+        // the role workspace, so the first render never sees an empty roster.
         if (!current.must_change_password) await refresh(current.role);
+        setUser(current);
       }
     } catch { /* not logged in */ }
   }, [refresh]);
@@ -507,7 +509,11 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         try { sessionStorage.setItem('tadabbur_academy_return_code', ACTIVE_ACADEMY_CODE); } catch { /* storage may be unavailable */ }
         window.dispatchEvent(new CustomEvent('tadabbur-academy-authenticated', { detail: { academyCode: ACTIVE_ACADEMY_CODE } }));
       }
-      setUser(current); if (result.csrfToken) setCsrf(result.csrfToken); setPassword(''); if (!current.must_change_password) await refresh(current.role);
+      if (result.csrfToken) setCsrf(result.csrfToken);
+      setPassword('');
+      // Do not mount the student workspace until its tenant roster has loaded.
+      if (!current.must_change_password) await refresh(current.role);
+      setUser(current);
     } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
     finally { setBusy(false); }
   };
