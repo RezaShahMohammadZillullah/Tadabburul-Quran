@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BookMarked,
@@ -111,6 +111,10 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const [qaidaCurriculum, setQaidaCurriculum] = useState<'nadia' | 'noorani' | 'adult20'>('noorani');
   const [qaidaLessonNumber, setQaidaLessonNumber] = useState(1);
   const [qaidaAssignStatus, setQaidaAssignStatus] = useState('');
+  useEffect(() => {
+    if (!qaidaStudentId && students.length) setQaidaStudentId(students[0].id);
+    if (!qaidaUstadId && ustadDirectory.length) setQaidaUstadId(ustadDirectory[0].id);
+  }, [students, ustadDirectory, qaidaStudentId, qaidaUstadId]);
 
   const latestByStudent = useMemo(() => {
     const map = new Map<string, HifzSubmission>();
