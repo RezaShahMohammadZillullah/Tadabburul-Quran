@@ -89,6 +89,7 @@ export default function App() {
     verseNumber: null,
   });
   const [historyStack, setHistoryStack] = useState<NavigationPoint[]>([]);
+  const [assignedQaidaLessonNumber, setAssignedQaidaLessonNumber] = useState<number | undefined>(undefined);
 
   const [lang, setLang] = useState<LanguageCode>(() =>
     readStored<LanguageCode>(STORAGE_KEYS.lang, 'bn')
@@ -297,6 +298,17 @@ export default function App() {
       return next;
     });
   }, [quranPrefs.lastRead.chapterId, quranPrefs.lastRead.verseNumber]);
+
+  useEffect(() => {
+    const openAssignedQaidaLesson = (event: Event) => {
+      const lessonNumber = Number((event as CustomEvent<{ lessonNumber?: number }>).detail?.lessonNumber);
+      if (!Number.isInteger(lessonNumber) || lessonNumber < 1 || lessonNumber > 1000) return;
+      setAssignedQaidaLessonNumber(lessonNumber);
+      navigateTo({ tab: 'qaida', chapterId: null, verseNumber: null });
+    };
+    window.addEventListener('tadabbur-open-qaida-lesson', openAssignedQaidaLesson);
+    return () => window.removeEventListener('tadabbur-open-qaida-lesson', openAssignedQaidaLesson);
+  }, [navigateTo]);
 
   const goBack = useCallback(() => {
     setHistoryStack((stack) => {
@@ -986,6 +998,7 @@ export default function App() {
         {navState.tab === 'qaida' && (
           <QaidaView
             lang={lang}
+            initialLessonNumber={assignedQaidaLessonNumber}
             onOpenQuranLocation={(chapterId, verseNumber = null) =>
               navigateTo({ tab: 'quran', chapterId, verseNumber })
             }
