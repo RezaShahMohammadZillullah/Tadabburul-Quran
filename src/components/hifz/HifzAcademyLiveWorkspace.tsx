@@ -136,7 +136,15 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   const hifzStudents = useMemo<HifzStudent[]>(() => students.map((item, index) => {
     const id = Number(item.user_id ?? item.id);
     const assignments = activeLessonsByStudent.get(id) || {};
-    const lesson = assignments.new_sabaq || assignments.sabqi || assignments.amukhta ||
+    // Qaida is a separate curriculum but shares the API's lesson_type values.
+    // Prefer its active lesson for the Student's current learning screen; once
+    // the Ustad passes it, the existing Quran/Hifz assignment becomes visible again.
+    const activeQaidaLesson = lessons.find(candidate =>
+      Number(candidate.student_user_id) === id &&
+      candidate.status === 'active' &&
+      candidate.subject === 'qaida'
+    );
+    const lesson = activeQaidaLesson || assignments.new_sabaq || assignments.sabqi || assignments.amukhta ||
       lessons.find(candidate => Number(candidate.student_user_id) === id);
     const surahId = assignments.new_sabaq?.surah_id ?? lesson?.surah_id ?? 1;
     const fromAyah = assignments.new_sabaq?.from_ayah ?? lesson?.from_ayah ?? 1;
