@@ -30,7 +30,7 @@ type RosterItem = {
 };
 type Lesson = {
   id: number; student_user_id: number; student_name: string; student_roll?: string | null;
-  lesson_type: 'new_sabaq' | 'sabqi' | 'amukhta'; surah_id: number; from_ayah: number; to_ayah: number;
+  lesson_type: 'new_sabaq' | 'sabqi' | 'amukhta'; subject?: 'qaida' | 'quran' | 'hifz'; qaida_lesson_number?: number | null; surah_id: number; from_ayah: number; to_ayah: number;
   due_date?: string | null; notes?: string | null; status: string; created_at?: string;
 };
 type Recitation = {
