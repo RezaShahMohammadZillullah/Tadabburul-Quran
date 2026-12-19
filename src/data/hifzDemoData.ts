@@ -38,6 +38,8 @@ export interface HifzStudent {
   amukhtaFromAyah?: number;
   amukhtaToAyah?: number;
   guardianPhone: string;
+  curriculumSubject?: 'qaida' | 'quran' | 'hifz';
+  qaidaLessonNumber?: number;
 }
 
 export interface HifzSubmission {
