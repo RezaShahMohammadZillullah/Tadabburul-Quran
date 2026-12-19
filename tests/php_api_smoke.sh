@@ -291,7 +291,7 @@ api_request "$PRINCIPAL_COOKIE" POST "/api/accounts" "$principal_csrf" \
 expect_status 200 "Principal creates individual Ustad account"
 DIRECT_USTAD_ID="$(printf '%s' "$LAST_BODY" | json_value userId)"
 DIRECT_USTAD_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value temporaryPassword)"
-[[ -n "$DIRECT_USTAD_ID" && \${#DIRECT_USTAD_PASSWORD} -eq 12 ]] || fail "Direct Ustad creation did not return one-time credentials"
+[[ -n "$DIRECT_USTAD_ID" && ${#DIRECT_USTAD_PASSWORD} -eq 12 ]] || fail "Direct Ustad creation did not return one-time credentials"
 api_request "$PRINCIPAL_COOKIE" GET "/api/approvals" "" ""
 DIRECT_USTAD_APPROVAL_ID="$(printf '%s' "$LAST_BODY" | php -r '$d=json_decode(stream_get_contents(STDIN),true); foreach(($d["items"]??[]) as $item) if((int)($item["user_id"]??0)===(int)$argv[1]){echo $item["id"];break;}' "$DIRECT_USTAD_ID")"
 [[ -n "$DIRECT_USTAD_APPROVAL_ID" ]] || fail "Direct Ustad approval request missing"
