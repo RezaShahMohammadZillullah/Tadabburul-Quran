@@ -239,12 +239,8 @@ export default function App() {
   }, [academyReturnCode]);
 
   const handleCloseAcademyPortal = useCallback(() => {
-    // The staging URL must remain inside the Qaida-enabled Academy build.
-    // Never reveal the legacy Main App from the forced Academy portal.
-    if (IS_STAGING_DEPLOYMENT) {
-      setShowAcademyModal(true);
-      return;
-    }
+    // Keep the staging build (including Qaida) active, but let users enter its Main App.
+    // The portal remains mounted in the background so the authenticated session is preserved.
     setShowAcademyModal(false);
     if (typeof window === 'undefined') return;
     sessionStorage.setItem('tadabbur_academy_portal_hidden', '1');
