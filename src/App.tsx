@@ -235,20 +235,22 @@ export default function App() {
   }, []);
 
   const handleReturnToAcademyPortal = useCallback(() => {
+    // The Academy panel is kept mounted while the Main App is open.
+    // Re-show that same authenticated panel; do not start a new login/portal flow.
     const storedCode = (() => {
       try { return sessionStorage.getItem('tadabbur_academy_return_code') || ''; } catch { return ''; }
     })();
-    const code = (academyReturnCode || storedCode).trim().toUpperCase();
-    if (!/^[A-Z0-9-]{3,40}$/.test(code)) {
-      setShowAcademyModal(true);
-      return;
+    const code = (academyReturnCode || storedCode || new URLSearchParams(window.location.search).get('academy') || '').trim().toUpperCase();
+    if (/^[A-Z0-9-]{3,40}$/.test(code)) {
+      setAcademyReturnCode(code);
+      try {
+        sessionStorage.setItem('tadabbur_academy_return_code', code);
+        sessionStorage.setItem('tadabbur_academy_portal_hidden', '0');
+      } catch { /* storage may be unavailable */ }
+      const url = new URL(window.location.href);
+      url.searchParams.set('academy', code);
+      window.history.replaceState({ academyPortal: true, restored: true }, '', url.pathname + url.search + url.hash);
     }
-    setAcademyReturnCode(code);
-    const url = new URL(window.location.href);
-    url.searchParams.set('academy', code);
-    sessionStorage.setItem('tadabbur_academy_return_code', code);
-    sessionStorage.setItem('tadabbur_academy_portal_hidden', '0');
-    window.history.pushState({ academyPortal: true, restored: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
   }, [academyReturnCode]);
 
