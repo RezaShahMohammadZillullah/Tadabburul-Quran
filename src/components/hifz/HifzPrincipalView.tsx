@@ -275,7 +275,8 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       await onAssignQaidaStudent(qaidaStudentId, qaidaUstadId, qaidaLessonNumber, qaidaCurriculum);
       const studentName = students.find(item => item.id === qaidaStudentId)?.nameBn ?? 'নির্বাচিত শিক্ষার্থী';
       const ustadName = ustadDirectory.find(item => item.id === qaidaUstadId)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
-      setQaidaAssignStatus(`${studentName}-কে ${ustadName}-এর কাছে কায়দা পাঠ ${toBnDigits(qaidaLessonNumber)} বরাদ্দ করা হয়েছে।`);
+      const curriculumName = qaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : qaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা';
+      setQaidaAssignStatus(`${studentName}-কে ${ustadName}-এর কাছে ${curriculumName}, পাঠ ${toBnDigits(qaidaLessonNumber)} বরাদ্দ করা হয়েছে।`);
     } catch (error) {
       setQaidaAssignStatus(error instanceof Error ? error.message : 'কায়দা পাঠ বরাদ্দ করা যায়নি।');
     }
