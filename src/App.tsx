@@ -230,10 +230,15 @@ export default function App() {
   }, []);
 
   const handleReturnToAcademyPortal = useCallback(() => {
-    if (!academyReturnCode) return;
+    const storedCode = (() => {
+      try { return sessionStorage.getItem('tadabbur_academy_return_code') || ''; } catch { return ''; }
+    })();
+    const code = (academyReturnCode || storedCode).trim().toUpperCase();
+    if (!/^[A-Z0-9-]{3,40}$/.test(code)) return;
+    setAcademyReturnCode(code);
     const url = new URL(window.location.href);
-    url.searchParams.set('academy', academyReturnCode);
-    sessionStorage.setItem('tadabbur_academy_return_code', academyReturnCode);
+    url.searchParams.set('academy', code);
+    sessionStorage.setItem('tadabbur_academy_return_code', code);
     sessionStorage.setItem('tadabbur_academy_portal_hidden', '0');
     window.history.pushState({ academyPortal: true, restored: true }, '', url.pathname + url.search + url.hash);
     setShowAcademyModal(true);
@@ -1050,8 +1055,8 @@ export default function App() {
 
       <OfflineIndicator lang={lang} />
 
-      {IS_ENTERPRISE_EDITION && !showAcademyModal && academyReturnCode && (
-        <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-20 z-[95] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
+      {(IS_ENTERPRISE_EDITION || IS_STAGING_DEPLOYMENT) && !showAcademyModal && (academyReturnCode || (typeof window !== 'undefined' && sessionStorage.getItem('tadabbur_academy_return_code'))) && (
+        <button type="button" onClick={handleReturnToAcademyPortal} className="fixed right-4 top-3 z-[110] rounded-xl bg-emerald-700 px-4 py-3 text-sm font-semibold text-white shadow-xl hover:bg-emerald-800">
           {lang === 'bn' ? 'মাদরাসা প্যানেলে ফিরে যান' : 'Return to Madrasa Panel'}
         </button>
       )}
