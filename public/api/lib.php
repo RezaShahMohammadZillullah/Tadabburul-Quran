@@ -671,6 +671,12 @@ SQL);
         $pdo->exec('ALTER TABLE student_profiles ADD COLUMN date_of_birth TEXT');
     }
 
+    // Additive unified curriculum fields; all existing lessons remain Hifz.
+    $hifzLessonColumns = $pdo->query('PRAGMA table_info(hifz_lessons)')->fetchAll(PDO::FETCH_COLUMN, 1);
+    if (!in_array('subject', $hifzLessonColumns, true)) $pdo->exec("ALTER TABLE hifz_lessons ADD COLUMN subject TEXT NOT NULL DEFAULT 'hifz'");
+    if (!in_array('qaida_lesson_number', $hifzLessonColumns, true)) $pdo->exec('ALTER TABLE hifz_lessons ADD COLUMN qaida_lesson_number INTEGER');
+    $pdo->exec("CREATE INDEX IF NOT EXISTS idx_hifz_lessons_subject ON hifz_lessons(academy_id,subject,student_user_id,status)");
+
     // Safe, idempotent migration: add persistent Ustad audio-listened timestamp without replacing data.
     $recitationColumns = $pdo->query('PRAGMA table_info(hifz_recitations)')->fetchAll();
     $hasListenedAt = false;
