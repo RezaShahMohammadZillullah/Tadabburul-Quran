@@ -35,7 +35,7 @@ type Lesson = {
 };
 type Recitation = {
   id: number; audio_id?: string | null; lesson_id: number; student_user_id: number;
-  student_name: string; student_roll?: string | null; lesson_type: string; surah_id: number;
+  student_name: string; student_roll?: string | null; lesson_type: string; subject?: 'qaida' | 'quran' | 'hifz'; qaida_lesson_number?: number | null; surah_id: number;
   from_ayah: number; to_ayah: number; status: string; score?: number | null;
   review_note?: string | null; submitted_at: string; listened_at?: string | null;
   peek_count?: number; hidden_mushaf_used?: number; hide_percent_used?: number;
@@ -182,6 +182,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       fromAyah: Number(item.from_ayah),
       toAyah: Number(item.to_ayah),
       lessonType: lessonTypeFromApi(item.lesson_type),
+      curriculumSubject: item.subject || 'hifz',
+      qaidaLessonNumber: item.qaida_lesson_number || undefined,
       submittedAtLabel: dateLabel(submitted),
       listenedAt: item.listened_at || null,
       createdAtMs: Date.parse(submitted) || 0,
