@@ -32,6 +32,8 @@ import {
   toBnDigits,
 } from '../../data/hifzDemoData';
 
+declare global { interface Window { JitsiMeetExternalAPI?: new (domain: string, options: any) => any } }
+
 interface VartexAudioRoomModalProps {
   role: 'student' | 'ustad' | 'principal';
   ustad: HifzUstad;
@@ -43,6 +45,9 @@ interface VartexAudioRoomModalProps {
   storageConfig?: HifzStorageConfig;
   fullQuranMap?: Record<string, QuranVerseEntry> | null;
   onClose: () => void;
+  getRoomUrl?: (ustadId: string) => Promise<string>;
+  onAudioConnected?: () => void;
+  onAudioDisconnected?: () => void;
   onSwitchBatchForPrincipal?: (ustadId: string) => void;
   onToggleRoomLive?: (ustadId: string, isLive: boolean) => void;
   onMuteAllStudents?: (ustadId: string) => void;
@@ -78,6 +83,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   currentStudent,
   fullQuranMap,
   onClose,
+  getRoomUrl,
+  onAudioConnected,
+  onAudioDisconnected,
   onSwitchBatchForPrincipal,
   onToggleRoomLive,
   onMuteAllStudents,
@@ -104,12 +112,136 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   const micStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const rafRef = useRef<number | null>(null);
+  const audioRoomHostRef = useRef<HTMLDivElement | null>(null);
+  const audioRoomApiRef = useRef<any>(null);
+  const audioConnectionActiveRef = useRef(false);
+  const onAudioConnectedRef = useRef(onAudioConnected);
+  const onAudioDisconnectedRef = useRef(onAudioDisconnected);
+  onAudioConnectedRef.current = onAudioConnected;
+  onAudioDisconnectedRef.current = onAudioDisconnected;
+  const [secureRoomUrl, setSecureRoomUrl] = useState('');
+  const [audioRoomStatus, setAudioRoomStatus] = useState('idle');
+  const [audioRoomError, setAudioRoomError] = useState('');
+  const [audioParticipantCount, setAudioParticipantCount] = useState(0);
+  const [audioParticipants, setAudioParticipants] = useState<Array<{id:string;name:string}>>([]);
+  const [roomRequestVersion, setRoomRequestVersion] = useState(0);
+  const [audioMicMuted, setAudioMicMuted] = useState(role === 'principal');
 
   useEffect(() => {
     if (!room.isLive) return;
     const id = window.setInterval(() => setElapsedSec((prev) => prev + 1), 1000);
     return () => window.clearInterval(id);
   }, [room.isLive]);
+
+  useEffect(() => {
+    let active = true;
+    if (!room.isLive || !getRoomUrl) {
+      setSecureRoomUrl('');
+      setAudioRoomStatus('idle');
+      return () => { active = false; };
+    }
+    setAudioRoomStatus('loading');
+    setAudioRoomError('');
+    getRoomUrl(ustad.id).then((url) => {
+      if (active) setSecureRoomUrl(url);
+    }).catch((error) => {
+      if (active) {
+        setAudioRoomError(error instanceof Error ? error.message : 'Audio room setup failed.');
+        setAudioRoomStatus('failed');
+      }
+    });
+    return () => { active = false; };
+  }, [room.isLive, ustad.id, getRoomUrl, roomRequestVersion]);
+
+  useEffect(() => {
+    if (!secureRoomUrl || !audioRoomHostRef.current) return;
+    let active = true;
+    let api: any = null;
+    let script: HTMLScriptElement | null = null;
+    const onScriptError = () => { if (active) { setAudioRoomError('Jitsi audio service could not be loaded. Check the configured JITSI_DOMAIN and server availability.'); setAudioRoomStatus('failed'); } };
+    const start = () => {
+      if (!active || !audioRoomHostRef.current || !window.JitsiMeetExternalAPI) return;
+      const parsed = new URL(secureRoomUrl);
+      const roomName = decodeURIComponent(parsed.pathname.substring(1));
+      api = new window.JitsiMeetExternalAPI(parsed.hostname, {
+        roomName,
+        parentNode: audioRoomHostRef.current,
+        jwt: parsed.searchParams.get('jwt') || undefined,
+        configOverwrite: {
+          startAudioOnly: true,
+          startWithVideoMuted: true,
+          startWithAudioMuted: role === 'principal',
+          prejoinPageEnabled: false,
+          disableDeepLinking: true,
+          toolbarButtons: role === 'principal' ? ['hangup'] : ['microphone', 'hangup'],
+        },
+        interfaceConfigOverwrite: {
+          TOOLBAR_BUTTONS: role === 'principal' ? ['hangup'] : ['microphone', 'hangup'],
+        },
+      });
+      audioRoomApiRef.current = api;
+      api.addListener('videoConferenceJoined', async () => {
+        if (!active) return;
+        setAudioRoomStatus('connected');
+        audioConnectionActiveRef.current = true;
+        onAudioConnectedRef.current?.();
+        setAudioMicMuted(role === 'principal');
+        try {
+          const list = await api.getParticipantsInfo();
+          if (active && Array.isArray(list)) {
+            setAudioParticipantCount(list.length + 1);
+            setAudioParticipants(list.map((item: any) => ({ id: String(item.participantId || item.id), name: String(item.displayName || 'Participant') })).filter((item: any) => item.id));
+          }
+        } catch { /* participant count is optional */ }
+      });
+      const refreshCount = async () => {
+        try {
+          const list = await api.getParticipantsInfo();
+          if (active && Array.isArray(list)) {
+            setAudioParticipantCount(list.length + 1);
+            setAudioParticipants(list.map((item: any) => ({ id: String(item.participantId || item.id), name: String(item.displayName || 'Participant') })).filter((item: any) => item.id));
+          }
+        } catch { /* participant list is optional */ }
+      };
+      api.addListener('videoConferenceLeft', () => {
+        if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
+        audioConnectionActiveRef.current = false;
+        setAudioRoomStatus('idle');
+      });
+      api.addListener('participantJoined', refreshCount);
+      api.addListener('participantLeft', refreshCount);
+      api.addListener('audioMuteStatusChanged', (event: any) => setAudioMicMuted(Boolean(event?.muted)));
+      api.addListener('connectionFailed', () => {
+        if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
+        audioConnectionActiveRef.current = false;
+        if (active) setAudioRoomStatus('failed');
+      });
+    };
+    if (window.JitsiMeetExternalAPI) start();
+    else {
+      script = document.querySelector<HTMLScriptElement>('script[data-jitsi-external-api]');
+      if (!script) {
+        script = document.createElement('script');
+        script.src = 'https://' + new URL(secureRoomUrl).hostname + '/external_api.js';
+        script.async = true;
+        script.dataset.jitsiExternalApi = 'true';
+        document.head.appendChild(script);
+      }
+      script.addEventListener('load', start, { once: true });
+      script.addEventListener('error', onScriptError, { once: true });
+    }
+    return () => {
+      active = false;
+      script?.removeEventListener('load', start);
+      script?.removeEventListener('error', onScriptError);
+      if (audioConnectionActiveRef.current) onAudioDisconnectedRef.current?.();
+      audioConnectionActiveRef.current = false;
+      try { api?.dispose(); } catch { /* ignore teardown errors */ }
+      audioRoomApiRef.current = null;
+      setAudioParticipantCount(0);
+      setAudioParticipants([]);
+    };
+  }, [secureRoomUrl, role]);
 
   useEffect(() => {
     if (peekTimer <= 0) return;
@@ -833,12 +965,34 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
             )}
 
             {room.isLive && (
-              <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/25 space-y-2 text-xs">
-                <div className="font-bold text-amber-950 dark:text-amber-100">নিজস্ব Live Audio Server</div>
-                <p className="text-amber-900 dark:text-amber-200 leading-relaxed">
-                  Academy-র নিজস্ব অডিও সংযোগ সার্ভার এখনো সংযুক্ত/কনফিগার করা হয়নি। এই রুমের ক্লাস তালিকা ও পাঠ-নিয়ন্ত্রণ দেখা যাবে, কিন্তু এই মুহূর্তে মাইক্রোফোনের শব্দ অন্য অংশগ্রহণকারীর কাছে পৌঁছাবে না। ভবিষ্যতে আমাদের নিজস্ব WebRTC Audio Server/Connecting Software যুক্ত করার জন্য অডিও ইঞ্জিন আলাদা রাখা হবে। Jitsi Room আলাদা জায়গায় থাকবে।
-                </p>
-              </div>
+              <section className="rounded-xl border border-emerald-300 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/25 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-sm text-emerald-950 dark:text-emerald-100">Dedicated Academy Audio Room</div>
+                    <p className="text-xs text-emerald-800 dark:text-emerald-200">Live two-way audio · Camera disabled · Tenant-secured room</p>
+                  </div>
+                  <span className="rounded-full bg-white/80 dark:bg-slate-900 px-3 py-1 text-xs font-semibold">
+                    {audioRoomStatus === 'connected' ? 'Connected' : audioRoomStatus === 'loading' ? 'Connecting…' : audioRoomStatus === 'failed' ? 'Connection failed' : 'Waiting'}
+                  </span>
+                </div>
+                {!getRoomUrl && <p className="text-xs text-amber-800">This preview room has no authenticated Academy audio endpoint.</p>}
+                {audioRoomStatus === 'failed' && <p role="alert" className="text-xs text-red-700">{audioRoomError || "Audio room could not connect. Check Academy Jitsi settings and try again."}</p>}
+                {audioRoomStatus === 'loading' && <p className="text-xs">{audioRoomError || 'Secure audio room credentials are being requested…'}</p>}
+                {audioRoomStatus === 'connected' && <p className="text-xs">{audioParticipantCount} participant(s) connected · Microphone {audioMicMuted ? 'muted' : 'active'}</p>}
+                {(audioRoomStatus === 'failed' || audioRoomStatus === 'idle') && getRoomUrl && (
+                  <button type="button" className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white" onClick={() => { setSecureRoomUrl(''); setAudioRoomError(''); setAudioRoomStatus('loading'); setRoomRequestVersion(value => value + 1); }}>Reconnect audio</button>
+                )}
+                {role === 'ustad' && audioParticipants.length > 0 && (
+                  <div className="space-y-1 rounded-lg bg-white/70 dark:bg-slate-900/70 p-2 text-xs">
+                    <div className="font-semibold">Connected participants</div>
+                    {audioParticipants.map(participant => <div key={participant.id} className="flex items-center justify-between gap-2"><span>{participant.name}</span><button type="button" className="rounded bg-amber-700 px-2 py-1 text-white" onClick={() => audioRoomApiRef.current?.executeCommand('muteParticipant', participant.id)}>Mute</button></div>)}
+                  </div>
+                )}
+                <div ref={audioRoomHostRef} className="h-[340px] w-full overflow-hidden rounded-lg bg-slate-950" />
+                {role === 'ustad' && audioRoomStatus === 'connected' && (
+                  <button type="button" className="rounded-lg bg-amber-700 px-3 py-2 text-xs font-semibold text-white" onClick={() => audioRoomApiRef.current?.executeCommand('muteEveryone')}>Mute all participants</button>
+                )}
+              </section>
             )}
           </section>
         </div>

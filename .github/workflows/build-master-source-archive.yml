@@ -1,0 +1,110 @@
+name: Build Master Source Archive
+
+on:
+  push:
+    branches:
+      - master-source-archive
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-master-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout current consolidated development snapshot
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch Standard and Qaida source snapshots
+        run: |
+          git fetch origin +refs/heads/main:refs/remotes/origin/main +refs/heads/qaida:refs/remotes/origin/qaida
+
+      - name: Assemble source folders and inventory
+        run: |
+          python3 - <<'PY'
+          import os, shutil, subprocess, zipfile
+          from pathlib import Path
+
+          root = Path.cwd()
+          out = root / "MASTER-SOURCE"
+          out.mkdir(exist_ok=True)
+
+          # Current Academy/Enterprise development source: all tracked non-archive files.
+          academy = out / "01-Academy-Enterprise-Development"
+          academy.mkdir()
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+          excluded_parts = {".git", "node_modules", "dist", "coverage"}
+          for rel in filter(None, tracked):
+              p = Path(rel)
+              if any(part in excluded_parts for part in p.parts):
+                  continue
+              if p.name.lower().endswith(".zip") or p.name == ".env":
+                  continue
+              src = root / p
+              if src.is_file():
+                  dest = academy / p
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(src, dest)
+
+          # Pull selected Standard release/source archives from main and Qaida archive from qaida.
+          packages = [
+              ("main", "tadabbur-source-latest-fixed(4).zip", "02-Standard-Source-Candidates/tadabbur-source-latest-fixed(4).zip"),
+              ("main", "tadabbur-source-updated.zip", "02-Standard-Source-Candidates/tadabbur-source-updated.zip"),
+              ("qaida", "tadabbur-standard-cpanel-final(6).zip", "02-Standard-Source-Candidates/tadabbur-standard-cpanel-final(6).zip"),
+              ("qaida", "qaida-module-patch.zip", "03-Qaida-Module/qaida-module-patch.zip"),
+          ]
+          for ref, src_path, dest_path in packages:
+              data = subprocess.check_output(["git", "show", f"origin/{ref}:{src_path}"])
+              dest = out / dest_path
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(data)
+              with zipfile.ZipFile(dest) as z:
+                  bad = z.testzip()
+                  if bad:
+                      raise RuntimeError(f"Corrupt archive member in {dest.name}: {bad}")
+                  extract_dir = dest.parent / (dest.stem + "-extracted")
+                  extract_dir.mkdir(exist_ok=True)
+                  z.extractall(extract_dir)
+
+          manifest = """# Tadabburul Quran — Master Source Archive
+
+          This archive is a consolidated working source snapshot, not a production deployment package.
+
+          ## Included source sets
+          - 01-Academy-Enterprise-Development: full tracked React/TypeScript/PHP Academy project from branch master-source-archive (based on fix/mdo-hs-navigation-i18n-audio-room).
+          - 02-Standard-Source-Candidates: Standard source/release ZIPs preserved and extracted for review. These are candidates, not yet confirmed against the live tadabbur.vartexengg.com document root.
+          - 03-Qaida-Module: Qaida patch from the separate qaida branch, preserved and extracted for review.
+
+          ## Source references
+          - Academy baseline: b4baefa9a4d6fdcd242d880e37fa3c576665d535 (Academy)
+          - Current development snapshot: 534cf1cb41d5e268ebd2878db01ee60eebe7c4b5 (fix/mdo-hs-navigation-i18n-audio-room)
+          - Standard candidates: main branch e5cdd8e6e875173bfcf1c1524710c10111e57db5
+          - Qaida patch source: qaida branch 51bd6e4df5717b1142767456301ac2c3c3fe91ae
+
+          ## Important source-of-truth limitations
+          - The exact deployed Standard source has not yet been compared with the cPanel live document root.
+          - The Qaida patch is kept as a separate module snapshot; it has not been merged blindly into the current Academy code because that could overwrite newer changes.
+          - Private cPanel configuration, Jitsi secrets, SQLite databases, student/guardian records, and live audio recordings are intentionally excluded. They are operational/private data, not source code, and must remain in protected storage.
+          - Do not deploy this archive as-is. Review, build, and prepare a separate cPanel deployment package after source parity checks.
+
+          ## Recommended development baseline
+          Use the Academy/Enterprise source folder as the current development workspace. Keep Standard and Qaida candidate snapshots for controlled comparison and integration. Never develop directly on the production main branch.
+          """
+          (out / "MASTER-SOURCE-MANIFEST.md").write_text(manifest, encoding="utf-8")
+          PY
+
+      - name: Create one ZIP archive
+        run: |
+          cd MASTER-SOURCE
+          zip -qr ../Tadabburul-Quran-MASTER-SOURCE.zip .
+
+      - name: Upload master source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tadabburul-Quran-MASTER-SOURCE
+          path: Tadabburul-Quran-MASTER-SOURCE.zip
+          if-no-files-found: error
+          retention-days: 90

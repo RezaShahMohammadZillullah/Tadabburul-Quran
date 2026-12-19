@@ -50,6 +50,7 @@ type RequestFn = (path: string, method?: string, body?: unknown, csrf?: string) 
 
 interface Props {
   user: AcademyUser;
+  lang?: 'bn' | 'en';
   students: RosterItem[];
   ustads: RosterItem[];
   lessons: Lesson[];
@@ -78,12 +79,17 @@ const dateLabel = (value: string) => {
 };
 
 export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
-  user, students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
+  user, lang = 'bn', students, ustads, lessons, recitations, notifications, storageSummary, driveStatus,
   csrf, apiUrl, request, refresh, onConnectStorage,
 }) => {
   const refreshRef = useRef(refresh);
   useEffect(() => { refreshRef.current = refresh; }, [refresh]);
   const academyCode = user.academy_code || new URLSearchParams(window.location.search).get('academy') || '';
+  const getAudioRoomUrl = useCallback(async (ustadId: string) => {
+    const result = await request('/hifz/live-rooms/' + encodeURIComponent(ustadId) + '/room');
+    if (!result.roomUrl) throw new Error('Secure audio room URL was not returned by the server.');
+    return String(result.roomUrl);
+  }, [request]);
   const [fullQuranMap, setFullQuranMap] = useState<Record<string, QuranVerseEntry> | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState(String(user.id));
   const [activeUstadId, setActiveUstadId] = useState(user.role === 'ustad' ? String(user.id) : 'all');
@@ -533,19 +539,19 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">পূর্ণ Hifz Learning Workspace</h2>
-          <p className="text-xs text-slate-500">সার্ভার-সংরক্ষিত একাডেমি ডেটা · {academyCode}</p>
+          <h2 className="text-lg font-bold text-slate-900 dark:text-white">{lang === 'bn' ? 'সম্পূর্ণ হিফজ শিক্ষার কর্মক্ষেত্র' : 'Full Hifz Learning Workspace'}</h2>
+          <p className="text-xs text-slate-500">{lang === 'bn' ? 'সার্ভারে সংরক্ষিত একাডেমির তথ্য' : 'Server-saved academy data'} · {academyCode}</p>
         </div>
-        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Demo feature interface · Live tenant data</span>
+        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">{lang === 'bn' ? 'ডেমো ফিচার ইন্টারফেস · লাইভ একাডেমি তথ্য' : 'Demo feature interface · Live tenant data'}</span>
       </div>
       {liveRoomNotice && <div role="status" className="rounded-xl bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">{liveRoomNotice}</div>}
       {user.role === 'student' && (authenticatedStudent ? (
         <HifzStudentView
-          allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={[authenticatedStudent]} submissions={hifzSubmissions}
+          lang={lang} allowSampleAudio={false} allowDemoFallback={false} availableLessonTypes={Object.keys(activeLessonsByStudent.get(user.id) || {}).map(value => lessonTypeFromApi(value))} ustads={ustadDirectory} students={[authenticatedStudent]} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           selectedStudentId={authenticatedStudent.id} onSelectStudentId={() => {}}
           onDismissNotification={id => { void dismissNotification(id); }}
-          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState} onRoomPresenceChange={updateHifzRoomPresence}
+          onSubmitRecitation={submitRecitation} onSetStudentMicState={setStudentMicState} onRoomPresenceChange={updateHifzRoomPresence} getRoomUrl={getAudioRoomUrl}
         />
       ) : (
         <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -554,7 +560,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       ))}
       {user.role === 'ustad' && (
         <HifzUstadView
-          ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
+          lang={lang} ustads={ustadDirectory} students={hifzStudents} submissions={hifzSubmissions}
           notifications={hifzNotifications} storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap}
           allowDemoFallback={false} canAddStudent={false} canEditStudentProfile={false} activeUstadId={activeUstadId} onChangeActiveUstadId={setActiveUstadId}
           selectedSubmissionId={selectedSubmissionId} onSelectSubmissionId={setSelectedSubmissionId}
@@ -562,21 +568,21 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
           onAddStudent={() => ''} onSendNotification={sendNotification}
           onDismissNotification={id => { void dismissNotification(id); }}
           onToggleRoomLive={toggleRoomLive} onMuteAllStudents={muteAllStudents}
-          onSetStudentMicState={setStudentMicState} onCompleteLivePass={completeLivePass}
+          onSetStudentMicState={setStudentMicState} onCompleteLivePass={completeLivePass} getRoomUrl={getAudioRoomUrl}
         />
       )}
       {user.role === 'principal' && (
         <HifzPrincipalView
-          ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
+          lang={lang} ustads={ustadDirectory} allowDemoFallback={false} showStorageControls={false} enableObserverRooms={true} students={hifzStudents} submissions={hifzSubmissions}
           storageConfig={storageConfig} liveRooms={liveRooms} fullQuranMap={fullQuranMap} storageSummary={storageSummary}
           onUpdateStorageConfig={patch => setLocalStorageConfig(previous => ({ ...previous, ...patch }))}
           onOpenSubmissionInUstad={openSubmissionInUstad} openSubmissionActionLabel="ওস্তাদকে রিভিউ অনুরোধ পাঠান"
           onSendNotification={sendNotification}
-          onSetStudentMicState={setStudentMicState}
+          onSetStudentMicState={setStudentMicState} getRoomUrl={getAudioRoomUrl}
         />
       )}
       {user.role === 'principal' && onConnectStorage && (
-        <p className="text-xs text-slate-500">Google Drive backup connection is managed by the Academy storage controls below.</p>
+        <p className="text-xs text-slate-500">{lang === 'bn' ? 'Google Drive ব্যাকআপ সংযোগ নিচের একাডেমি স্টোরেজ নিয়ন্ত্রণ থেকে পরিচালিত হয়।' : 'Google Drive backup connection is managed by the Academy storage controls below.'}</p>
       )}
     </section>
   );

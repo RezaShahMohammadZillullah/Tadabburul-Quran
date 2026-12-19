@@ -2,7 +2,7 @@ name: Academy CI
 
 on:
   push:
-    branches: [Academy, academy-contact-change-workflow]
+    branches: [Academy, academy-contact-change-workflow, master-source-archive]
   pull_request:
     branches: [Academy, academy-email-phone-auth]
     types: [opened, synchronize, reopened]
@@ -13,11 +13,12 @@ permissions:
 
 concurrency:
   group: academy-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout exact pushed commit
         uses: actions/checkout@v4
@@ -84,6 +85,15 @@ jobs:
               names = set(archive.namelist())
               html = archive.read('index.html').decode('utf-8')
               assert '/academy-update/assets/' in html, 'Staging JS/CSS assets must use /academy-update/ base path'
+              import re
+              match = re.search(r'<script[^>]+src="([^"]+\.js)"', html)
+              assert match, 'Staging JavaScript bundle reference missing'
+              js_path = match.group(1).removeprefix('/academy-update/')
+              assert js_path in names, f'Staging JavaScript bundle missing: {js_path}'
+              js = archive.read(js_path).decode('utf-8')
+              assert 'academy-update' in js, 'Staging deployment path missing from compiled JavaScript'
+              assert 'tadabbur-academy-authenticated' in js, 'Academy return-button login event missing from compiled JavaScript'
+              assert 'tadabbur_academy_return_code' in js, 'Academy return-code storage key missing from compiled JavaScript'
               assert 'src="/assets/' not in html and 'href="/assets/' not in html, 'Root-level asset path found in staging index.html'
               required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
               missing = required - names
