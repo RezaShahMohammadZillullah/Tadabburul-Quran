@@ -224,9 +224,11 @@ export function buildPlainShareText(
   if (options.showMeaning && content.meaningText) {
     parts.push(`“${content.meaningText}”`);
   }
+  const heading = content.surahLabel.trim();
+  const reference = heading ? `${heading} (${content.refLabel})` : content.refLabel;
   const attribution = options.showMeaning
-    ? `— ${content.surahLabel} (${content.refLabel}) · ${content.translatorLabel}`
-    : `— ${content.surahLabel} (${content.refLabel})`;
+    ? `— ${reference}${content.translatorLabel ? ` · ${content.translatorLabel}` : ''}`
+    : `— ${reference}`;
 
   parts.push(attribution);
   parts.push(`Tadabburul Quran · ${shareUrl}`);
@@ -403,13 +405,19 @@ export async function generateAyahCardBlob(
   ctx.textAlign = 'center';
   ctx.fillStyle = isWhite ? '#065F46' : '#E6C674';
   ctx.font = '700 28px "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(`${content.surahLabel}  ·  ${content.refLabel}`, width / 2, 118);
+  if (content.surahLabel.trim()) {
+    ctx.fillText(content.surahLabel, width / 2, 104);
+    ctx.font = '600 24px "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif';
+    ctx.fillText(content.refLabel, width / 2, 142);
+  } else {
+    ctx.fillText(content.refLabel, width / 2, 118);
+  }
 
   ctx.strokeStyle = isWhite ? '#CBD5E1' : 'rgba(197, 160, 73, 0.45)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(width / 2 - 90, 146);
-  ctx.lineTo(width / 2 + 90, 146);
+  ctx.moveTo(width / 2 - 90, 166);
+  ctx.lineTo(width / 2 + 90, 166);
   ctx.stroke();
 
   // Vertically center sections comfortably inside body area

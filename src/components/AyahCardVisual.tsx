@@ -39,13 +39,12 @@ export const AyahCardVisual: React.FC<AyahCardVisualProps> = ({
           : 'bg-gradient-to-br from-[#072A20] via-[#041B14] to-[#03110D] text-white border border-[#C5A049]/50'
       }`}
     >
-      <p
-        className={`text-xs sm:text-sm font-bold tracking-wide tabular-nums ${
-          isWhite ? 'text-emerald-800' : 'text-[#E6C674]'
-        }`}
-      >
-        {content.surahLabel} · {content.refLabel}
-      </p>
+      <div className={`text-xs sm:text-sm font-bold tracking-wide tabular-nums ${
+        isWhite ? 'text-emerald-800' : 'text-[#E6C674]'
+      }`}>
+        {content.surahLabel.trim() && <p>{content.surahLabel}</p>}
+        <p>{content.refLabel}</p>
+      </div>
 
       <div
         className={`w-16 h-px mx-auto ${
