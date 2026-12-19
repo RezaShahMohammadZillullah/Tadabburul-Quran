@@ -798,6 +798,14 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
       {/* Main Two-Column Reading + Recording Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Hidden Mushaf / 20%-50%-100% Off Reading Stage */}
+        {currentStudent.curriculumSubject === 'qaida' ? (
+          <section className="lg:col-span-7 bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900/80 rounded-2xl p-5 space-y-3">
+            <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">ওস্তাদের নির্ধারিত কায়দা পাঠ</div>
+            <h3 className="text-xl font-bold text-slate-900 dark:text-white">পাঠ {toBnDigits(currentStudent.qaidaLessonNumber || 1)}</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">প্রথমে মূল অ্যাপের “কায়দা” ট্যাব থেকে নির্ধারিত পাঠটি ভালোভাবে অনুশীলন করুন। এরপর ডান পাশের রেকর্ডার ব্যবহার করে আপনার পড়া রেকর্ড করে ওস্তাদের কাছে জমা দিন।</p>
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 p-3 text-xs text-emerald-900 dark:text-emerald-100">জমা দেওয়া অডিও এই কায়দা পাঠের সঙ্গেই সংরক্ষিত হবে। ওস্তাদ শুনে নম্বর ও সংশোধনী দিতে পারবেন।</div>
+          </section>
+        ) : (
         <section className="lg:col-span-7 bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-emerald-950/60">
             <div>
@@ -990,6 +998,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
             )}
           </div>
         </section>
+        )}
 
         {/* Right Aside: Recorder & Recent Submissions */}
         <aside className="lg:col-span-5 space-y-5">
