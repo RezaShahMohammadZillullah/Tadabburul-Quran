@@ -443,7 +443,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         guardianPhone: editPhone.trim(),
       });
       setAssignSavedMsg(
-        `সেভ হয়েছে: ${editName.trim()} — ${formatSurahRangeBn(editSurahId, f, t)} (${editLessonType})`
+        editSubject === 'qaida'
+          ? `সেভ হয়েছে: ${editName.trim()} — ${editQaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : editQaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'}, পাঠ ${toBnDigits(editQaidaLesson)}`
+          : `সেভ হয়েছে: ${editName.trim()} — ${formatSurahRangeBn(editSurahId, f, t)} (${editLessonType})`
       );
     }
   };
