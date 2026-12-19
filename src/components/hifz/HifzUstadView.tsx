@@ -255,6 +255,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
     [filteredSubmissions, submissions, selectedSubmissionId]
   );
 
+  const activeSubCurriculumLabel = (activeSub?.curriculumSubject === 'qaida' ? 'কায়দা' : activeSub?.curriculumSubject === 'quran' ? 'কুরআন তিলাওয়াত' : 'হিফজ');
+
   const activeSubStudent = useMemo(
     () => (activeSub ? (students.find((s) => s.id === activeSub.studentId) ?? null) : null),
     [activeSub, students]
