@@ -798,6 +798,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
       {/* Main Two-Column Reading + Recording Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Hidden Mushaf / 20%-50%-100% Off Reading Stage */}
+        {/* Qaida assignments use the shared recorder but do not render a Quran ayah range. */}
         {currentStudent.curriculumSubject === 'qaida' ? (
           <section className="lg:col-span-7 bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900/80 rounded-2xl p-5 space-y-3">
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">ওস্তাদের নির্ধারিত কায়দা পাঠ</div>
