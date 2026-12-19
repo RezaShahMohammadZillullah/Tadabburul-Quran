@@ -373,14 +373,16 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       status: review.status === 'retry' ? 'needs_revision' : 'reviewed',
       score: Math.round(review.score * 10), reviewNote: review.ustadNote, marks,
     }, csrf);
-    if (review.status === 'reviewed' && review.nextRange) {
+    if (review.status === 'reviewed' && recitation.subject === 'qaida') {
       await request('/hifz/lessons/' + recitation.lesson_id, 'PATCH', { status: 'completed' }, csrf);
-      const currentNewSabaq = activeLessonsByStudent.get(Number(recitation.student_user_id))?.new_sabaq;
+    } else if (review.status === 'reviewed' && review.nextRange) {
+      await request('/hifz/lessons/' + recitation.lesson_id, 'PATCH', { status: 'completed' }, csrf);
+      const currentNewSabaq = lessons.find(item => Number(item.student_user_id) === Number(recitation.student_user_id) && item.status === 'active' && (item.subject || 'hifz') === (recitation.subject || 'hifz'));
       if (currentNewSabaq && currentNewSabaq.id !== recitation.lesson_id) {
         await request('/hifz/lessons/' + currentNewSabaq.id, 'PATCH', { status: 'cancelled' }, csrf);
       }
       await request('/hifz/lessons', 'POST', {
-        studentUserId: recitation.student_user_id, lessonType: 'new_sabaq',
+        studentUserId: recitation.student_user_id, subject: recitation.subject || 'hifz', lessonType: 'new_sabaq',
         surahId: review.nextRange.surahId, fromAyah: review.nextRange.fromAyah,
         toAyah: review.nextRange.toAyah, notes: review.nextSabaqBn,
       }, csrf);
