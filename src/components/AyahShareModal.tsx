@@ -105,7 +105,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     ? options
     : sanitizeAyahCardOptions({ ...options, showTransliteration: false });
 
-  const cacheKey = `${verse.verseKey}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
+  const cacheKey = `${verse?.verseKey ?? ''}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
 
   useEffect(() => {
     if (!verse || !content) return;
