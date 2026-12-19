@@ -25,7 +25,7 @@ interface AyahShareModalProps {
   onClose: () => void;
 }
 
-export const AyahShareModal: React.FC<AyahShareModalProps> = ({
+const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
   lang,
   verse,
   chapter,
@@ -481,3 +481,51 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     </div>
   );
 };
+
+
+/**
+ * Keep an unexpected share-preview rendering error from unmounting the whole
+ * Tadabbur app. The boundary resets when a new ayah is selected or the modal
+ * is closed, so a later share attempt can recover normally.
+ */
+class AyahShareErrorBoundary extends React.Component<
+  { children: React.ReactNode; onClose: () => void },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('Ayah Share preview failed to render:', error, info.componentStack);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div role="alertdialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0E1D18] p-5 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Ayah Share সাময়িকভাবে খুলতে পারেনি
+            </h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              অ্যাপটি সচল আছে। Share বন্ধ করে আবার চেষ্টা করুন।
+            </p>
+            <button type="button" onClick={this.props.onClose} className="mt-4 min-h-[44px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white">
+              বন্ধ করুন
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export const AyahShareModal: React.FC<AyahShareModalProps> = (props) => (
+  <AyahShareErrorBoundary key={props.verse?.verseKey ?? 'closed'} onClose={props.onClose}>
+    <AyahShareModalContent {...props} />
+  </AyahShareErrorBoundary>
+);
