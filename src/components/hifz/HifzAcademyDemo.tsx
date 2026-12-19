@@ -305,6 +305,19 @@ const HifzAcademyDemoDemo: React.FC<HifzAcademyDemoProps> = ({
     setStudents((prev) => prev.map((s) => (s.id === studentId ? { ...s, ...patch } : s)));
   };
 
+  const handleAssignQaidaStudent = (
+    studentId: string,
+    ustadId: string,
+    lessonNumber: number,
+    curriculum: 'nadia' | 'noorani' | 'adult20'
+  ) => {
+    setStudents((prev) => prev.map((student) =>
+      student.id === studentId
+        ? { ...student, ustadId, qaidaLessonNumber: lessonNumber, qaidaCurriculum: curriculum }
+        : student
+    ));
+  };
+
   const handleAddStudent = (student: Omit<HifzStudent, 'id'>): string => {
     const id = `stu-${Date.now()}`;
     const newStudent: HifzStudent = { ...student, id };
@@ -857,6 +870,7 @@ const HifzAcademyDemoDemo: React.FC<HifzAcademyDemoProps> = ({
               }}
               onSendNotification={handleSendNotification}
               onSetStudentMicState={handleSetStudentMicState}
+              onAssignQaidaStudent={handleAssignQaidaStudent}
             />
           )}
 
