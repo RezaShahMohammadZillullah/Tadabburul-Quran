@@ -51,6 +51,7 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
   const tp = t.prayers;
 
   const [now, setNow] = useState<Date>(() => new Date());
+  const [activePrayerPanel, setActivePrayerPanel] = useState<'prayer' | 'qibla'>('prayer');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [locating, setLocating] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
@@ -215,81 +216,80 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
         </section>
       )}
 
-      {/* Prayer times and Qibla are the first content in the Namaz tab. */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#0E1D18] border border-emerald-950/10 dark:border-emerald-200/10 overflow-hidden">
-          <div className="px-5 py-4 border-b border-emerald-950/10 dark:border-emerald-100/10 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
-                {tp.dailySchedule}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {prayerConfig.madhab === 'hanafi'
-                  ? tp.hanafiLabel
-                  : tp.standardLabel}{' '}
-                · {prayerConfig.method}
-              </p>
+      {/* Prayer time and Qibla are selectable panels; show only the active detail. */}
+      <section className="space-y-4">
+        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 dark:bg-[#07110E] p-1.5 border border-emerald-950/10 dark:border-emerald-200/10" role="tablist" aria-label={lang === 'bn' ? 'নামাজ ও কিবলা' : 'Prayer and Qibla'}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activePrayerPanel === 'prayer'}
+            onClick={() => setActivePrayerPanel('prayer')}
+            className={`min-h-[48px] rounded-xl px-3 py-2 text-sm font-bold transition-colors cursor-pointer ${activePrayerPanel === 'prayer' ? 'bg-white dark:bg-[#0E1D18] text-emerald-800 dark:text-amber-200 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-emerald-950/40'}`}
+          >
+            {lang === 'bn' ? 'নামাজের সময়' : 'Prayer Time'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activePrayerPanel === 'qibla'}
+            onClick={() => setActivePrayerPanel('qibla')}
+            className={`min-h-[48px] rounded-xl px-3 py-2 text-sm font-bold transition-colors cursor-pointer ${activePrayerPanel === 'qibla' ? 'bg-white dark:bg-[#0E1D18] text-emerald-800 dark:text-amber-200 shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-emerald-950/40'}`}
+          >
+            {lang === 'bn' ? 'কিবলা কম্পাস' : 'Qibla Compass'}
+          </button>
+        </div>
+
+        {activePrayerPanel === 'prayer' ? (
+          <section className="rounded-2xl bg-white dark:bg-[#0E1D18] border border-emerald-950/10 dark:border-emerald-200/10 overflow-hidden" role="tabpanel">
+            <div className="px-5 py-4 border-b border-emerald-950/10 dark:border-emerald-100/10 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                  {tp.dailySchedule}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {prayerConfig.madhab === 'hanafi' ? tp.hanafiLabel : tp.standardLabel} · {prayerConfig.method}
+                </p>
+              </div>
             </div>
-          </div>
-
-          <div className="divide-y divide-emerald-950/10 dark:divide-emerald-100/10">
-            {schedule.milestones.map((item) => {
-              const isNext = schedule.nextMilestone.id === item.id;
-              const isCurrent = schedule.currentWindowId === item.id;
-              const note = getMilestoneNote(item.id);
-
-              return (
-                <div
-                  key={item.id}
-                  className={`px-5 py-3.5 flex items-center justify-between gap-4 transition-colors ${
-                    isNext
-                      ? 'bg-emerald-50/90 dark:bg-emerald-900/30'
-                      : isCurrent
-                      ? 'bg-amber-50/60 dark:bg-amber-950/20'
-                      : ''
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`text-sm sm:text-base font-semibold ${
-                          isNext
-                            ? 'text-emerald-900 dark:text-emerald-200'
-                            : 'text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {tp.milestones[item.id]}
+            <div className="divide-y divide-emerald-950/10 dark:divide-emerald-100/10">
+              {schedule.milestones.map((item) => {
+                const isNext = schedule.nextMilestone.id === item.id;
+                const isCurrent = schedule.currentWindowId === item.id;
+                const note = getMilestoneNote(item.id);
+                return (
+                  <div
+                    key={item.id}
+                    className={`px-5 py-3.5 flex items-center justify-between gap-4 transition-colors ${isNext ? 'bg-emerald-50/90 dark:bg-emerald-900/30' : isCurrent ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-sm sm:text-base font-semibold ${isNext ? 'text-emerald-900 dark:text-emerald-200' : 'text-slate-900 dark:text-slate-100'}`}>
+                          {tp.milestones[item.id]}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.isFard ? tp.fardTag : tp.sunTag}{note ? ` · ${note}` : ''}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className={`text-base sm:text-lg font-bold tabular-nums ${isNext ? 'text-emerald-800 dark:text-amber-300' : 'text-slate-800 dark:text-slate-200'}`}>
+                        {item.formattedTime}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {item.isFard ? tp.fardTag : tp.sunTag}
-                      {note ? ` · ${note}` : ''}
-                    </p>
                   </div>
-
-                  <div className="text-right shrink-0">
-                    <span
-                      className={`text-base sm:text-lg font-bold tabular-nums ${
-                        isNext
-                          ? 'text-emerald-800 dark:text-amber-300'
-                          : 'text-slate-800 dark:text-slate-200'
-                      }`}
-                    >
-                      {item.formattedTime}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0E1D18] border border-emerald-950/10 dark:border-emerald-200/10 p-4 sm:p-5 shadow-sm">
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl bg-white dark:bg-[#0E1D18] border border-emerald-950/10 dark:border-emerald-200/10 p-4 sm:p-5 shadow-sm" role="tabpanel">
             <h2 className="text-base font-bold text-emerald-950 dark:text-amber-200 mb-3">
               {lang === 'bn' ? 'কিবলা দিকনির্দেশনা' : 'Qibla Direction'}
             </h2>
             <QiblaCompass lang={lang} location={location} onChangeLocation={onChangeLocation} />
-        </section>
-      </div>
+          </section>
+        )}
+      </section>
 
       <div className="space-y-6">
         {/* Left Column: Hero Sanctuary Banner, Countdown & Dual Hijri/Gregorian Calendar */}
