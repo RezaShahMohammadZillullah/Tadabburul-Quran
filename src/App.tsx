@@ -1077,7 +1077,7 @@ export default function App() {
         </button>
       )}
 
-      {IS_ENTERPRISE_EDITION && (
+      {IS_ENTERPRISE_EDITION && !showAcademyModal && (
         <EnterpriseAcademyModal
           lang={lang}
           onChangeLang={setLang}
