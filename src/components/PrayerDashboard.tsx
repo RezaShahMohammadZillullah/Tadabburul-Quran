@@ -282,7 +282,8 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
               );
             })}
           </div>
-                <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0E1D18] border border-emerald-950/10 dark:border-emerald-200/10 p-4 sm:p-5 shadow-sm">
+        </section>
+        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#0E1D18] border border-emerald-950/10 dark:border-emerald-200/10 p-4 sm:p-5 shadow-sm">
             <h2 className="text-base font-bold text-emerald-950 dark:text-amber-200 mb-3">
               {lang === 'bn' ? 'কিবলা দিকনির্দেশনা' : 'Qibla Direction'}
             </h2>
