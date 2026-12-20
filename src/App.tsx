@@ -197,14 +197,15 @@ export default function App() {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     const academyCode = (params.get('academy') || '').trim();
-    if (!academyCode && sessionStorage.getItem('tadabbur_academy_return_code') && sessionStorage.getItem('tadabbur_academy_portal_hidden') === '1') return false;
     if (IS_STAGING_DEPLOYMENT) return true;
+    // The public Academy hostname is the original 35-student demo by default.
+    // Supplying ?academy=CODE switches to the isolated, server-backed tenant portal.
     return (
+      IS_ENTERPRISE_EDITION ||
       /^[A-Z0-9-]{3,40}$/i.test(academyCode) ||
       params.get('demo') === 'hifz' ||
       params.get('edition') === 'enterprise' ||
-      window.location.hash === '#hifz-demo' ||
-      import.meta.env.VITE_EDITION === 'enterprise'
+      window.location.hash === '#hifz-demo'
     );
   });
 
