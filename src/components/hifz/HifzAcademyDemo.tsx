@@ -512,9 +512,16 @@ const HifzAcademyDemoDemo: React.FC<HifzAcademyDemoProps> = ({
     student: HifzStudent;
     score: number;
     note: string;
-    nextRange: { surahId: number; fromAyah: number; toAyah: number };
+    nextRange?: { surahId: number; fromAyah: number; toAyah: number };
   }) => {
-    const { student, score, note, nextRange } = payload;
+    const { student, score, note } = payload;
+    const isQaida = student.curriculumSubject === 'qaida';
+    const nextRange = payload.nextRange ?? {
+      surahId: student.assignedSurahId,
+      fromAyah: student.assignedFromAyah,
+      toAyah: student.assignedToAyah,
+    };
+    const nextQaidaLesson = (student.qaidaLessonNumber || 1) + 1;
     const newSub: HifzSubmission = {
       id: `sub-live-${Date.now()}`,
       studentId: student.id,
@@ -527,15 +534,15 @@ const HifzAcademyDemoDemo: React.FC<HifzAcademyDemoProps> = ({
       durationSec: 95,
       fileSizeKb: 0,
       peekCount: 0,
-      hiddenMushafUsed: true,
+      hiddenMushafUsed: !isQaida,
       hidePercentUsed: 100,
-      audioUrl: getSampleAyahAudioUrl(student.assignedSurahId, student.assignedFromAyah),
+      audioUrl: isQaida ? '' : getSampleAyahAudioUrl(student.assignedSurahId, student.assignedFromAyah),
       audioSourceType: 'sample',
       status: 'reviewed',
       score,
       wordMarks: {},
       ustadNote: note,
-      nextSabaqBn: formatSurahRangeBn(nextRange.surahId, nextRange.fromAyah, nextRange.toAyah),
+      nextSabaqBn: isQaida ? `পরবর্তী কায়দা পাঠ ${toBnDigits(nextQaidaLesson)}` : formatSurahRangeBn(nextRange.surahId, nextRange.fromAyah, nextRange.toAyah),
       autoDeleteHoursLeft: storageConfig.retentionHours,
     };
     setSubmissions((prev) => [newSub, ...prev]);
@@ -554,21 +561,21 @@ const HifzAcademyDemoDemo: React.FC<HifzAcademyDemoProps> = ({
           };
 
     setStudents((prev) =>
-      prev.map((s) =>
-        s.id === student.id
-          ? {
-              ...s,
-              paraBn: getJuzLabelBn(nextRange.surahId, nextRange.fromAyah),
-              assignedSurahId: nextRange.surahId,
-              assignedFromAyah: nextRange.fromAyah,
-              assignedToAyah: nextRange.toAyah,
-              assignedLessonType: 'নতুন সবক',
-              sabakiSurahId: nextSabaki.surahId,
-              sabakiFromAyah: nextSabaki.fromAyah,
-              sabakiToAyah: nextSabaki.toAyah,
-            }
-          : s
-      )
+      prev.map((s) => {
+        if (s.id !== student.id) return s;
+        if (isQaida) return { ...s, qaidaLessonNumber: nextQaidaLesson };
+        return {
+          ...s,
+          paraBn: getJuzLabelBn(nextRange.surahId, nextRange.fromAyah),
+          assignedSurahId: nextRange.surahId,
+          assignedFromAyah: nextRange.fromAyah,
+          assignedToAyah: nextRange.toAyah,
+          assignedLessonType: 'নতুন সবক',
+          sabakiSurahId: nextSabaki.surahId,
+          sabakiFromAyah: nextSabaki.fromAyah,
+          sabakiToAyah: nextSabaki.toAyah,
+        };
+      })
     );
   };
 

@@ -552,13 +552,19 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const completeLivePass = async (payload: {
     student: HifzStudent; score: number; note: string;
-    nextRange: { surahId: number; fromAyah: number; toAyah: number };
+    nextRange?: { surahId: number; fromAyah: number; toAyah: number };
   }) => {
-    await request('/hifz/live-pass', 'POST', {
-      studentUserId: Number(payload.student.id), score: Math.round(payload.score * 10), note: payload.note,
-      nextSurahId: payload.nextRange.surahId, nextFromAyah: payload.nextRange.fromAyah,
-      nextToAyah: payload.nextRange.toAyah,
-    }, csrf);
+    const body: Record<string, unknown> = {
+      studentUserId: Number(payload.student.id),
+      score: Math.round(payload.score * 10),
+      note: payload.note,
+    };
+    if (payload.nextRange) {
+      body.nextSurahId = payload.nextRange.surahId;
+      body.nextFromAyah = payload.nextRange.fromAyah;
+      body.nextToAyah = payload.nextRange.toAyah;
+    }
+    await request('/hifz/live-pass', 'POST', body, csrf);
     await refresh();
   };
 

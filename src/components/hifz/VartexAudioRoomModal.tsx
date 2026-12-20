@@ -61,8 +61,8 @@ interface VartexAudioRoomModalProps {
     student: HifzStudent;
     score: number;
     note: string;
-    nextRange: { surahId: number; fromAyah: number; toAyah: number };
-  }) => void;
+    nextRange?: { surahId: number; fromAyah: number; toAyah: number };
+  }) => void | Promise<void>;
   onSendNotification?: (payload: {
     targetType: 'student' | 'ustad';
     targetId: string;
@@ -323,10 +323,17 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
   }, [room.isLive, room.activeReciterStudentId, batchStudents]);
 
   const displayStudent = role === 'student' && currentStudent ? currentStudent : activeReciter;
+  const displaySubject = displayStudent?.curriculumSubject || 'hifz';
+  const displaySubjectLabel = displaySubject === 'qaida' ? 'কায়দা' : displaySubject === 'quran' ? 'কুরআন তিলাওয়াত' : 'হিফজ';
+  const displayAssignmentLabel = displayStudent
+    ? displaySubject === 'qaida'
+      ? `${displayStudent.qaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : displayStudent.qaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'} · পাঠ ${toBnDigits(displayStudent.qaidaLessonNumber || 1)}`
+      : formatSurahRangeBn(displayStudent.assignedSurahId, displayStudent.assignedFromAyah, displayStudent.assignedToAyah)
+    : '';
 
   const displayVerses = useMemo(
     () =>
-      displayStudent
+      displayStudent && displaySubject !== 'qaida'
         ? getVersesRangeFromMap(
             displayStudent.assignedSurahId,
             displayStudent.assignedFromAyah,
@@ -334,15 +341,15 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
             fullQuranMap
           )
         : [],
-    [displayStudent, fullQuranMap]
+    [displayStudent, displaySubject, fullQuranMap]
   );
 
   const sampleAudioUrl = useMemo(
     () =>
-      displayStudent
+      displayStudent && displaySubject !== 'qaida'
         ? getSampleAyahAudioUrl(displayStudent.assignedSurahId, displayStudent.assignedFromAyah)
-        : getSampleAyahAudioUrl(67, 1),
-    [displayStudent]
+        : displaySubject === 'qaida' ? '' : getSampleAyahAudioUrl(67, 1),
+    [displayStudent, displaySubject]
   );
 
   useEffect(() => {
@@ -365,30 +372,37 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
     String(elapsedRem).padStart(2, '0')
   )}`;
 
-  const handlePassStudent = () => {
+  const handlePassStudent = async () => {
     if (!displayStudent || !onCompleteLivePass) return;
-    const curSurah = getDemoSurah(displayStudent.assignedSurahId);
-    let nextSurah = displayStudent.assignedSurahId;
-    let nextFrom = displayStudent.assignedToAyah + 1;
-    if (nextFrom > curSurah.ayahCount) {
-      nextSurah = nextSurah < 114 ? nextSurah + 1 : 1;
-      nextFrom = 1;
+    const isQaida = displayStudent.curriculumSubject === 'qaida';
+    let nextRange: { surahId: number; fromAyah: number; toAyah: number } | undefined;
+    if (!isQaida) {
+      const curSurah = getDemoSurah(displayStudent.assignedSurahId);
+      let nextSurah = displayStudent.assignedSurahId;
+      let nextFrom = displayStudent.assignedToAyah + 1;
+      if (nextFrom > curSurah.ayahCount) {
+        nextSurah = nextSurah < 114 ? nextSurah + 1 : 1;
+        nextFrom = 1;
+      }
+      const nextInfo = getDemoSurah(nextSurah);
+      nextRange = { surahId: nextSurah, fromAyah: nextFrom, toAyah: Math.min(nextInfo.ayahCount, nextFrom + 4) };
     }
-    const nextInfo = getDemoSurah(nextSurah);
-    const nextTo = Math.min(nextInfo.ayahCount, nextFrom + 4);
-    onCompleteLivePass({
-      student: displayStudent,
-      score: liveScore,
-      note: 'লাইভ অডিও ক্লাসে সরাসরি পড়া শোনা সম্পন্ন হয়েছে। মাশাআল্লাহ!',
-      nextRange: { surahId: nextSurah, fromAyah: nextFrom, toAyah: nextTo },
-    });
-    setLivePassBanner(
-      `${displayStudent.nameBn}-এর লাইভ পড়া পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী সবক: ${formatSurahRangeBn(
-        nextSurah,
-        nextFrom,
-        nextTo
-      )}`
-    );
+
+    try {
+      await onCompleteLivePass({
+        student: displayStudent,
+        score: liveScore,
+        note: 'লাইভ অডিও ক্লাসে সরাসরি পড়া শোনা সম্পন্ন হয়েছে। মাশাআল্লাহ!',
+        ...(nextRange ? { nextRange } : {}),
+      });
+      setLivePassBanner(
+        isQaida
+          ? `${displayStudent.nameBn}-এর ${displayAssignmentLabel} পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী পাঠ ${toBnDigits((displayStudent.qaidaLessonNumber || 1) + 1)}`
+          : `${displayStudent.nameBn}-এর লাইভ পড়া পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী পাঠ: ${formatSurahRangeBn(nextRange!.surahId, nextRange!.fromAyah, nextRange!.toAyah)}`
+      );
+    } catch (error) {
+      setLivePassBanner(error instanceof Error ? error.message : 'লাইভ মূল্যায়ন সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
+    }
   };
 
   const handleSendPrincipalNote = (e: React.FormEvent) => {
@@ -413,7 +427,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
       className="fixed inset-0 z-[10020] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-5 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label="তাদাব্বুর হিফজ অডিও-অনলি লাইভ ক্লাস রুম"
+      aria-label="তাদাব্বুর অডিও-অনলি লাইভ ক্লাস রুম"
     >
       <audio
         ref={sampleAudioRef}
@@ -433,7 +447,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm sm:text-base font-bold truncate">
-                  তাদাব্বুর হিফজ অডিও রুম — {ustad.batchNameBn}
+                  তাদাব্বুর লাইভ অডিও ক্লাস — {ustad.batchNameBn}
                 </h2>
                 <span className="text-[11px] font-medium text-emerald-300 whitespace-nowrap">
                   শুধু অডিও · ক্যামেরা বন্ধ
@@ -473,7 +487,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>
                   {room.isLive
-                    ? 'নীরব পর্যবেক্ষণ মোড · প্রিন্সিপাল মাইক বন্ধ রেখে একই Hifz রুমে যোগ দেবেন; ওস্তাদ ও ছাত্ররা উপস্থিতি দেখতে পাবেন'
+                    ? 'নীরব পর্যবেক্ষণ মোড · প্রিন্সিপাল মাইক বন্ধ রেখে একই লাইভ ক্লাস রুমে যোগ দেবেন; ওস্তাদ ও ছাত্ররা উপস্থিতি দেখতে পাবেন'
                     : `এই ব্যাচের সেশন এখন বন্ধ (${ustad.batchScheduleBn}) · কেবল এনলিস্টেড ছাত্র তালিকা দেখা যাচ্ছে`}
                 </span>
               </div>
@@ -739,21 +753,17 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-emerald-950">
                   <div>
                     <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      {role === 'student' ? 'আপনার লাইভ সবক' : 'বর্তমানে পড়া শোনাচ্ছেন'}
+                      {role === 'student' ? 'আপনার নির্ধারিত পড়া' : 'বর্তমানে পড়া শোনাচ্ছেন'}
                     </div>
                     <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                       {displayStudent
-                        ? `${displayStudent.nameBn} — ${formatSurahRangeBn(
-                            displayStudent.assignedSurahId,
-                            displayStudent.assignedFromAyah,
-                            displayStudent.assignedToAyah
-                          )}`
+                        ? `${displayStudent.nameBn} — ${displaySubjectLabel}: ${displayAssignmentLabel}`
                         : 'কোনো ছাত্র নির্বাচিত নেই'}
                     </h3>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
+                    {displaySubject !== 'qaida' && <button
                       type="button"
                       onClick={() => {
                         const a = sampleAudioRef.current;
@@ -776,9 +786,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                             ? 'নীরবে তিলাওয়াত শুনুন'
                             : 'লাইভ অডিও নমুনা শুনুন'}
                       </span>
-                    </button>
+                    </button>}
 
-                    {role === 'student' && (
+                    {role === 'student' && displaySubject !== 'qaida' && (
                       <button
                         type="button"
                         onClick={() => {
@@ -814,7 +824,12 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                       isBlurredForStudent ? 'blur-[8px] select-none opacity-65 pointer-events-none' : ''
                     }`}
                   >
-                    {displayVerses.map((v) => (
+                    {displaySubject === 'qaida' ? (
+                      <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 text-sm text-emerald-900 dark:text-emerald-100">
+                        <div className="font-bold">{displayAssignmentLabel}</div>
+                        <p className="mt-1 text-xs leading-relaxed">এই লাইভ সেশনে নির্ধারিত কায়দা পাঠটি সরাসরি ওস্তাদকে পড়ে শোনান। কুরআনের আয়াতের নমুনা এখানে দেখানো হচ্ছে না।</p>
+                      </div>
+                    ) : displayVerses.map((v) => (
                       <div
                         key={v.verseNumber}
                         className="pb-3 border-b border-slate-200/70 dark:border-emerald-950/60 last:border-b-0 last:pb-0"
@@ -870,7 +885,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   </p>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                  সেশন বন্ধ থাকায় এখন কোনো ছাত্র হাত তোলেনি বা লাইভ তিলাওয়াত করছে না। বাম পাশে এই ব্যাচের এনলিস্টেড ছাত্র তালিকা ও তাদের নির্ধারিত সবক দেখতে পাচ্ছেন। সেশন শুরু হলে এখান থেকেই নীরবে তিলাওয়াত শুনতে পারবেন।
+                  সেশন বন্ধ থাকায় এখন কোনো ছাত্র হাত তোলেনি বা লাইভ তিলাওয়াত করছে না। বাম পাশে এই ব্যাচের এনলিস্টেড ছাত্র তালিকা ও তাদের নির্ধারিত পড়া দেখতে পাচ্ছেন। সেশন শুরু হলে এখান থেকেই নীরবে তিলাওয়াত শুনতে পারবেন।
                 </p>
                 {role === 'ustad' && onToggleRoomLive && (
                   <div className="pt-1">
@@ -908,7 +923,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    পাস দিলে ছাত্রের নতুন সবক ও সবকী স্বয়ংক্রিয়ভাবে এগিয়ে যাবে
+                    {displaySubject === 'qaida' ? 'পাস দিলে একই কায়দা কারিকুলামের পরবর্তী পাঠ সক্রিয় হবে' : 'পাস দিলে একই বিষয়ের পরবর্তী নির্ধারিত পড়া সক্রিয় হবে'}
                   </span>
                   <button
                     type="button"
@@ -916,7 +931,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>পড়া পাস ও পরের সবক দিন</span>
+                    <span>{displaySubject === 'qaida' ? 'পাঠ পাস ও পরের কায়দা পাঠ দিন' : 'পড়া পাস ও পরের পাঠ দিন'}</span>
                   </button>
                 </div>
                 {livePassBanner && (
@@ -1001,7 +1016,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
         <footer className="px-4 sm:px-6 py-2.5 bg-slate-50 dark:bg-[#08130F] border-t border-slate-200 dark:border-emerald-950 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span className="inline-flex items-center gap-1.5">
             <Headphones className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-            তাদাব্বুর হিফজ অডিও রুম · Vartex Engineering (vartexengg.com)
+            তাদাব্বুর লাইভ অডিও ক্লাস · Vartex Engineering (vartexengg.com)
           </span>
           <span>পর্দা ও কম ডেটা-সাশ্রয়ী মোড (ক্যামেরা সম্পূর্ণ নিষ্ক্রিয়)</span>
         </footer>
