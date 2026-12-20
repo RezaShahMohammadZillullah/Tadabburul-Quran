@@ -610,7 +610,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
           <span className="rounded-full bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">বর্তমান অ্যাসাইনমেন্ট</span>
         </div>
         <p className="text-xs text-slate-600 dark:text-slate-300">
-          নির্ধারিত পড়া অনুশীলন শেষে নিচের রেকর্ডার দিয়ে নিজের পড়া রেকর্ড/অডিও আপলোড করে ওস্তাদের কাছে জমা দিন। ওস্তাদ শুনে মূল্যায়ন ও সংশোধনী পাঠাবেন।
+          নির্ধারিত পড়া অনুশীলন শেষে লাইভ ক্লাসে সরাসরি ওস্তাদকে পড়ে শোনান। ক্লাসের বাইরে নিজের পড়া রেকর্ড/অডিও আপলোড করেও ওস্তাদের কাছে জমা দিতে পারবেন।
         </p>
         <div className="flex flex-col sm:flex-row gap-2">
           <button type="button" onClick={() => setShowLiveRoom(true)} disabled={!currentUstad.id} className="min-h-[44px] w-full sm:w-auto rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white inline-flex items-center justify-center gap-2">
