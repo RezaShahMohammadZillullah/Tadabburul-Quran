@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
+  FileText,
   Globe,
   HardDrive,
   LocateFixed,
@@ -49,6 +51,7 @@ import {
 } from '../types/app';
 import { toLocalizedDigits } from '../utils/astronomy';
 import { downloadPrayerCalendarIcs } from '../utils/prayerCalendarIcs';
+import { PWAInstallButton } from './PWAInstallButton';
 import { PreludeAndRulesSection } from './PreludeAndRulesSection';
 import { VartexIslamicLogo } from './VartexIslamicLogo';
 
@@ -75,6 +78,8 @@ interface SettingsViewProps {
   voiceAssistantEnabled?: boolean;
   onChangeVoiceAssistantEnabled?: (enabled: boolean) => void;
   onOpenAcademyPortal?: (academyCode: string) => void;
+  onOpenEnterpriseDemo?: () => void;
+  onOpenDownloadCenter?: () => void;
   onRequestExit?: () => void;
 }
 
