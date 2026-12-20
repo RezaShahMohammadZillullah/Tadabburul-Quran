@@ -123,12 +123,20 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
 
   const activeLessonsByStudent = useMemo(() => {
     const map = new Map<number, Partial<Record<Lesson['lesson_type'], Lesson>>>();
-    for (const lesson of lessons) {
-      if (lesson.status !== 'active') continue;
+    // One student can have only one current curriculum (Qaida OR Quran OR Hifz).
+    // Sort newest-first so legacy duplicate active rows resolve deterministically
+    // while the API enforces this invariant for all new assignments.
+    const active = lessons
+      .filter(lesson => lesson.status === 'active')
+      .slice()
+      .sort((a, b) =>
+        String(b.created_at || '').localeCompare(String(a.created_at || '')) ||
+        Number(b.id) - Number(a.id)
+      );
+    for (const lesson of active) {
       const studentId = Number(lesson.student_user_id);
-      const current = map.get(studentId) || {};
-      if (!current[lesson.lesson_type]) current[lesson.lesson_type] = lesson;
-      map.set(studentId, current);
+      if (map.has(studentId)) continue;
+      map.set(studentId, { [lesson.lesson_type]: lesson });
     }
     return map;
   }, [lessons]);
@@ -136,19 +144,12 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
   const hifzStudents = useMemo<HifzStudent[]>(() => students.map((item, index) => {
     const id = Number(item.user_id ?? item.id);
     const assignments = activeLessonsByStudent.get(id) || {};
-    // Qaida is a separate curriculum but shares the API's lesson_type values.
-    // Prefer its active lesson for the Student's current learning screen; once
-    // the Ustad passes it, the existing Quran/Hifz assignment becomes visible again.
-    const activeQaidaLesson = lessons.find(candidate =>
-      Number(candidate.student_user_id) === id &&
-      candidate.status === 'active' &&
-      candidate.subject === 'qaida'
-    );
-    const lesson = activeQaidaLesson || assignments.new_sabaq || assignments.sabqi || assignments.amukhta ||
-      lessons.find(candidate => Number(candidate.student_user_id) === id);
-    const surahId = assignments.new_sabaq?.surah_id ?? lesson?.surah_id ?? 1;
-    const fromAyah = assignments.new_sabaq?.from_ayah ?? lesson?.from_ayah ?? 1;
-    const toAyah = assignments.new_sabaq?.to_ayah ?? lesson?.to_ayah ?? 7;
+    // Exactly one active assignment is the student's current learning task.
+    // Completed/cancelled assignments remain in history and are never reactivated implicitly.
+    const lesson = Object.values(assignments)[0];
+    const surahId = lesson?.surah_id ?? 1;
+    const fromAyah = lesson?.from_ayah ?? 1;
+    const toAyah = lesson?.to_ayah ?? 7;
     const sabqi = assignments.sabqi;
     const amukhta = assignments.amukhta;
     const rollNumber = Number.parseInt(String(item.roll ?? ''), 10);
@@ -419,10 +420,11 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     const subject = patch.curriculumSubject || 'hifz';
     if (subject === 'qaida' || (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah)) {
       const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
-      const current = lessons.find(item => Number(item.student_user_id) === studentUserId && item.status === 'active' && (item.subject || 'hifz') === subject);
-      if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
+      // The API atomically replaces any current Qaida/Quran/Hifz assignment.
+      // Do not cancel the previous task client-side before the replacement succeeds.
       await request('/hifz/lessons', 'POST', {
         studentUserId, subject, lessonType,
+        ustadUserId: subject === 'qaida' && user.role === 'principal' ? Number(patch.ustadId || currentStudent?.ustadId || 0) : undefined,
         qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
         surahId: subject === 'qaida' ? 1 : patch.assignedSurahId,
         fromAyah: subject === 'qaida' ? 1 : patch.assignedFromAyah,
@@ -441,25 +443,14 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     const student = students.find(item => String(item.user_id ?? item.id) === studentId);
     const ustad = ustads.find(item => String(item.user_id ?? item.id) === ustadId);
     if (!student || !ustad) throw new Error('নির্বাচিত শিক্ষার্থী বা ওস্তাদ এই একাডেমিতে পাওয়া যায়নি।');
-    const created = await request('/hifz/lessons', 'POST', {
-      studentUserId: Number(studentId), subject: 'qaida', lessonType: 'new_sabaq',
+    // The API validates the selected Ustad and atomically updates the teacher,
+    // cancels the previous current curriculum, and creates the Qaida assignment.
+    await request('/hifz/lessons', 'POST', {
+      studentUserId: Number(studentId), ustadUserId: Number(ustadId),
+      subject: 'qaida', lessonType: 'new_sabaq',
       qaidaLessonNumber: lessonNumber, surahId: 1, fromAyah: 1, toAyah: 1,
       notes: 'curriculum:' + curriculum,
     }, csrf);
-    try {
-      await request('/students/' + encodeURIComponent(studentId), 'PATCH', { ustadUserId: Number(ustadId) }, csrf);
-    } catch (error) {
-      if (created?.lessonId) {
-        await request('/hifz/lessons/' + created.lessonId, 'PATCH', { status: 'cancelled' }, csrf).catch(() => undefined);
-      }
-      throw error;
-    }
-    const activeQaida = lessons.filter(item =>
-      Number(item.student_user_id) === Number(studentId) && item.status === 'active' && item.subject === 'qaida'
-    );
-    for (const lesson of activeQaida) {
-      await request('/hifz/lessons/' + lesson.id, 'PATCH', { status: 'cancelled' }, csrf);
-    }
     await refresh();
   };
 

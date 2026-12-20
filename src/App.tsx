@@ -31,7 +31,7 @@ import { TRANSLATIONS } from './i18n/translations';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import { calculatePrayerSchedule } from './utils/astronomy';
 
-const IS_ENTERPRISE_EDITION = import.meta.env.MODE === 'enterprise';
+const IS_ENTERPRISE_EDITION = import.meta.env.MODE === 'enterprise' || (typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'academy.vartexengg.com');
 const IS_STAGING_DEPLOYMENT = import.meta.env.VITE_STAGING_DEPLOYMENT === 'true' || (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/academy-update');
 import {
   BookmarkItem,
@@ -328,11 +328,13 @@ export default function App() {
       if (!Number.isInteger(lessonNumber) || lessonNumber < 1 || lessonNumber > 1000) return;
       setAssignedQaidaLessonNumber(lessonNumber);
       setAssignedQaidaCurriculum(detail?.curriculum === 'nadia' || detail?.curriculum === 'adult20' ? detail.curriculum : 'noorani');
+      // The learner is inside the Academy overlay. Hide it before switching to the Main App Qaida tab.
+      handleCloseAcademyPortal();
       navigateTo({ tab: 'qaida', chapterId: null, verseNumber: null });
     };
     window.addEventListener('tadabbur-open-qaida-lesson', openAssignedQaidaLesson);
     return () => window.removeEventListener('tadabbur-open-qaida-lesson', openAssignedQaidaLesson);
-  }, [navigateTo]);
+  }, [navigateTo, handleCloseAcademyPortal]);
 
   const goBack = useCallback(() => {
     setHistoryStack((stack) => {

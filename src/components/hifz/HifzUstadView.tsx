@@ -167,6 +167,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const [editQaidaCurriculum, setEditQaidaCurriculum] = useState<'nadia' | 'noorani' | 'adult20'>('noorani');
   const [editPhone, setEditPhone] = useState('+88017');
   const [assignSavedMsg, setAssignSavedMsg] = useState<string | null>(null);
+  const [assignErrorMsg, setAssignErrorMsg] = useState<string | null>(null);
   const [remindedStudents, setRemindedStudents] = useState<Record<string, boolean>>({});
   const [reminderErrors, setReminderErrors] = useState<Record<string, string>>({});
 
@@ -388,9 +389,11 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
     if (audioRef.current) audioRef.current.playbackRate = next;
   };
 
-  const handleSaveStudentForm = (e: React.FormEvent) => {
+  const handleSaveStudentForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editName.trim()) return;
+    setAssignErrorMsg(null);
+    setAssignSavedMsg(null);
     const f = Math.max(1, Math.min(editSurahInfo.ayahCount, editFromAyah));
     const t = Math.max(f, Math.min(editSurahInfo.ayahCount, editToAyah));
     const sabaki = getDefaultSabakiRange(editSurahId, f);
@@ -422,8 +425,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         `নতুন ছাত্র যুক্ত হয়েছে: ${editName.trim()} (${formatSurahRangeBn(editSurahId, f, t)})`
       );
     } else if (editingStudent) {
-      onUpdateStudent(editingStudent.id, {
-        nameBn: editName.trim(),
+      try {
+        await onUpdateStudent(editingStudent.id, {
+          nameBn: editName.trim(),
         roll: Math.max(1, editRoll),
         paraBn: editPara.trim() || getJuzLabelBn(editSurahId, f),
         ustadId: editUstadId,
@@ -440,8 +444,12 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
         amukhtaSurahId: amukhta.surahId,
         amukhtaFromAyah: amukhta.fromAyah,
         amukhtaToAyah: amukhta.toAyah,
-        guardianPhone: editPhone.trim(),
-      });
+          guardianPhone: editPhone.trim(),
+        });
+      } catch (error) {
+        setAssignErrorMsg(error instanceof Error ? error.message : 'পাঠ বরাদ্দ করা যায়নি।');
+        return;
+      }
       setAssignSavedMsg(
         editSubject === 'qaida'
           ? `সেভ হয়েছে: ${editName.trim()} — ${editQaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : editQaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'}, পাঠ ${toBnDigits(editQaidaLesson)}`
@@ -945,7 +953,9 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               </div>
 
               <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
-                {assignSavedMsg ? (
+                {assignErrorMsg ? (
+                  <span role="alert" className="text-xs font-semibold text-red-700 dark:text-red-300">{assignErrorMsg}</span>
+                ) : assignSavedMsg ? (
                   <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
                     {assignSavedMsg}
