@@ -140,7 +140,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
   const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
-  const [subTab, setSubTab] = useState<'review' | 'assign'>('review');
+  const [subTab, setSubTab] = useState<'review' | 'assign'>('assign');
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'reviewed' | 'retry' | 'missing'>(
     'all'
@@ -620,7 +620,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               }`}
             >
               <BookMarked className="w-3.5 h-3.5 shrink-0" />
-              <span>{tx('শিক্ষার্থী তালিকা ও সবক','Student roster and lessons')}</span>
+              <span>{tx('পাঠ বরাদ্দ ও শিক্ষার্থী','Assign lessons and students')}</span>
             </button>
           </div>
 
@@ -737,7 +737,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
               </div>
               {!canEditStudentProfile && !isAddingStudent && (
                 <p className="rounded-lg bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-                  {tx('নাম, রোল, অভিভাবকের যোগাযোগ ও উস্তাদ নির্ধারণ Principal-এর মাধ্যমে পরিবর্তন করতে হবে। এখানে শুধু পাঠ/সবকের সীমা পরিবর্তন করা যাবে।','Name, roll, guardian contact and Ustad assignment must be changed by the Principal. Only lesson ranges can be changed here.')}
+                  {tx('নাম, রোল, অভিভাবকের যোগাযোগ ও ওস্তাদ পরিবর্তন Principal-এর মাধ্যমে করতে হবে। এখানে শিক্ষার্থীর বর্তমান পাঠ্যক্রম (কায়দা/কুরআন/হিফজ) ও পাঠ নির্ধারণ করে সেভ করুন।','Name, roll, guardian contact and Ustad assignment must be changed by the Principal. Only lesson ranges can be changed here.')}
                 </p>
               )}
 
