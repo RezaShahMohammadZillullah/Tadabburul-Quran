@@ -782,9 +782,9 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                             ? 'নীরবে তিলাওয়াত শুনুন'
                             : 'লাইভ অডিও নমুনা শুনুন'}
                       </span>
-                    </button>
+                    </button>}
 
-                    {role === 'student' && (
+                    {role === 'student' && displaySubject !== 'qaida' && (
                       <button
                         type="button"
                         onClick={() => {
@@ -919,7 +919,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    পাস দিলে ছাত্রের নতুন সবক ও সবকী স্বয়ংক্রিয়ভাবে এগিয়ে যাবে
+                    {displaySubject === 'qaida' ? 'পাস দিলে একই কায়দা কারিকুলামের পরবর্তী পাঠ সক্রিয় হবে' : 'পাস দিলে একই বিষয়ের পরবর্তী নির্ধারিত পড়া সক্রিয় হবে'}
                   </span>
                   <button
                     type="button"
@@ -927,7 +927,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                     className="min-h-[38px] px-4 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>পড়া পাস ও পরের সবক দিন</span>
+                    <span>{displaySubject === 'qaida' ? 'পাঠ পাস ও পরের কায়দা পাঠ দিন' : 'পড়া পাস ও পরের পাঠ দিন'}</span>
                   </button>
                 </div>
                 {livePassBanner && (
