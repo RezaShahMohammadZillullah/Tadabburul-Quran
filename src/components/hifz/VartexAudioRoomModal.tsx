@@ -62,7 +62,7 @@ interface VartexAudioRoomModalProps {
     score: number;
     note: string;
     nextRange?: { surahId: number; fromAyah: number; toAyah: number };
-  }) => void;
+  }) => void | Promise<void>;
   onSendNotification?: (payload: {
     targetType: 'student' | 'ustad';
     targetId: string;
@@ -372,7 +372,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
     String(elapsedRem).padStart(2, '0')
   )}`;
 
-  const handlePassStudent = () => {
+  const handlePassStudent = async () => {
     if (!displayStudent || !onCompleteLivePass) return;
     const isQaida = displayStudent.curriculumSubject === 'qaida';
     let nextRange: { surahId: number; fromAyah: number; toAyah: number } | undefined;
@@ -388,17 +388,21 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
       nextRange = { surahId: nextSurah, fromAyah: nextFrom, toAyah: Math.min(nextInfo.ayahCount, nextFrom + 4) };
     }
 
-    onCompleteLivePass({
-      student: displayStudent,
-      score: liveScore,
-      note: 'লাইভ অডিও ক্লাসে সরাসরি পড়া শোনা সম্পন্ন হয়েছে। মাশাআল্লাহ!',
-      ...(nextRange ? { nextRange } : {}),
-    });
-    setLivePassBanner(
-      isQaida
-        ? `${displayStudent.nameBn}-এর ${displayAssignmentLabel} পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী পাঠ ${toBnDigits((displayStudent.qaidaLessonNumber || 1) + 1)}`
-        : `${displayStudent.nameBn}-এর লাইভ পড়া পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী পাঠ: ${formatSurahRangeBn(nextRange!.surahId, nextRange!.fromAyah, nextRange!.toAyah)}`
-    );
+    try {
+      await onCompleteLivePass({
+        student: displayStudent,
+        score: liveScore,
+        note: 'লাইভ অডিও ক্লাসে সরাসরি পড়া শোনা সম্পন্ন হয়েছে। মাশাআল্লাহ!',
+        ...(nextRange ? { nextRange } : {}),
+      });
+      setLivePassBanner(
+        isQaida
+          ? `${displayStudent.nameBn}-এর ${displayAssignmentLabel} পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী পাঠ ${toBnDigits((displayStudent.qaidaLessonNumber || 1) + 1)}`
+          : `${displayStudent.nameBn}-এর লাইভ পড়া পাস হয়েছে (${toBnDigits(liveScore)}/১০) · পরবর্তী পাঠ: ${formatSurahRangeBn(nextRange!.surahId, nextRange!.fromAyah, nextRange!.toAyah)}`
+      );
+    } catch (error) {
+      setLivePassBanner(error instanceof Error ? error.message : 'লাইভ মূল্যায়ন সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।');
+    }
   };
 
   const handleSendPrincipalNote = (e: React.FormEvent) => {
