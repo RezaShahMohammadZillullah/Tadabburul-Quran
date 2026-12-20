@@ -7,7 +7,7 @@ Owner decisions: separate deployment per institute; first target admission coach
 Owner permission: Claude may continue working autonomously on `coaching-center` (push to this branch only) until it needs to write to `main`.
 
 ## PROGRESS TRACKER (updated after every step; newest status here)
-Last updated: 2026-12-20 (after P1b)
+Last updated: 2026-12-20 (after P2)
 
 | Phase | What | Status |
 |---|---|---|
@@ -16,7 +16,7 @@ Last updated: 2026-12-20 (after P1b)
 | P0 | Read-only audit (docs/COACHING_CENTER_AUDIT.md) | DONE |
 | P1 | Institution config + terminology map + feature flags + `coaching` edition shell + per-institute branding (manifest, HTML head) | DONE (code + tests; not yet deployed anywhere) |
 | P1b | Terminology layer (Ustad->Teacher/শিক্ষক, Principal->Admin/অ্যাডমিন, Madrasa->Coaching Center in coaching builds) + bilingual (bn/en) generic portal screens: messages, errors, notices, credentials/import/password screens, role-view generic labels | DONE (Quran/recitation-specific wording intentionally deferred to P3/P4, where those screens are replaced by generic content/class screens) |
-| P2 | UI role names (Ustad->Teacher, Principal->Admin) via terminology map, DB roles unchanged; hide madrasa-only panels in coaching | TODO |
+| P2 | Coaching edition hides madrasa-only sections (Quran lesson workspace, lesson-assignment form, prayer-time live schedule/settings, recitation audio storage, Ustad device notifications); login/header branded from institute config; role names via terminology map; DB roles unchanged | DONE (verified by real render in jsdom, bn + en: `npm run smoke:coaching`) |
 | P3 | DB abstraction + MySQL support, generic content tables (subjects/chapters/lessons) | TODO |
 | P4 | Coaching modules: courses, batches/routine, recorded+live classes, MCQ mock tests, assignments, results/rank, fees, notices | TODO |
 | P5 | Content packs (CSV/JSON syllabus import), demo pack for admission + O/A level | TODO |
@@ -24,6 +24,7 @@ Last updated: 2026-12-20 (after P1b)
 
 ## PROGRESS LOG
 - 2026-12-20: Branch created and pushed; plan + P0 audit written; owner decisions recorded; main protection verified. Starting P1.
+- 2026-12-20 (P2): in coaching builds the portal no longer mounts the Quran lesson workspace and hides: lesson assignment form (surah/ayah), daily live audio class schedule + prayer-time settings, Storage & Backup (recitation audio), Ustad submission notifications. Login card and header use the institute name; default brand colour from config. Fixed a side effect of the P1b bulk edit (accidental nested tx(tx()) calls). Added `scripts/coaching-smoke` (`npm run smoke:coaching`): renders the real coaching shell in jsdom in Bangla and English and fails if Tadabbur/Quran/prayer/Main-App text is visible. Result: SMOKE OK, no console errors. What remains visible to coaching users today: login/registration, account & credentials management, roster CSV import, notices, certificates, attendance register, branding/identity. The role dashboards themselves are empty until P4 adds the coaching modules.
 - 2026-12-20 (P1b part 2): StudentCredentialsManager (import, passwords, lists) fully bilingual; generic labels in Principal/Student/Ustad views (close, dismiss notice, not assigned, sending/done/failed states, instruction messages) bilingual. Remaining Bangla-only text is Quran/recitation specific (surah/ayah ranges, sabaq/sabqi/amukhta, recitation review, audio-room modal) and is deferred to P3/P4 because those screens get replaced for coaching. Merged latest Academy (PR #46, no overlap). Next: P2.
 - 2026-12-20 (P1b part 1): `src/config/localize.ts` added; all 7 per-file `tx` helpers now use `makeTx()` which applies the coaching vocabulary (identity in Standard/Enterprise). ~45 Bangla-only portal messages in MdoHsAcademyPortal now have English. Note: in the English UI of the madrasa app these messages now show English instead of Bangla (intended fix). Tests 21/21, lint clean, enterprise+coaching builds OK.
 - 2026-12-20 (P1 done): added `src/config/institution.ts` (config, bilingual terminology for madrasa + coaching, feature flags, per-institute overrides), `src/config/edition.ts` (edition resolver; Standard/Enterprise detection unchanged), `src/config/coachingHtml.ts` + `runtime.ts`, `src/CoachingApp.tsx` (coaching shell: mounts only the institute portal, no Quran/prayer app, no GPS or Islamic notifications, no Main App button), `build:coaching` script, per-edition PWA manifest and index.html head in vite config. Per-institute values come from build env: VITE_INSTITUTION_NAME_BN/EN, VITE_INSTITUTION_TAGLINE_BN/EN, VITE_BRAND_COLOR, VITE_DEFAULT_LANGUAGE. Verified: npm test 18/18 pass (12 new), `npm run lint` clean, standard/enterprise/coaching builds succeed; Standard and Enterprise index.html and manifest are byte-identical to the pre-change baseline (ignoring asset hashes); coaching output has no Tadabbur/Quran text in HTML or manifest.

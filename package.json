@@ -10,6 +10,7 @@
     "build:standard": "vite build --mode standard",
     "build:enterprise": "vite build --mode enterprise",
     "build:coaching": "vite build --mode coaching",
+    "smoke:coaching": "bash scripts/coaching-smoke/smoke.sh",
     "build:pack": "npm run build:standard && python3 scripts/create_app_pack.py",
     "build:enterprise-pack": "python3 scripts/create_enterprise_pack.py",
     "backup:github": "python3 scripts/create_github_backup.py",

@@ -12,3 +12,6 @@ export function getCoachingConfig(): InstitutionConfig {
     defaultLanguage: env.VITE_DEFAULT_LANGUAGE,
   });
 }
+
+/** True only in `vite build --mode coaching`. Standard/Enterprise builds never see coaching behaviour. */
+export const IS_COACHING = ((import.meta as unknown as { env?: { MODE?: string } }).env?.MODE ?? '') === 'coaching';

@@ -1,0 +1,24 @@
+const { JSDOM } = require('jsdom');
+const fs = require('fs');
+const bundle = fs.readFileSync('/tmp/smoke/bundle.js', 'utf8');
+const lang = process.argv[2] || 'bn';
+const dom = new JSDOM('<!doctype html><html lang="bn"><body><div id="root"></div></body></html>', { url: 'https://coaching.example.com/', runScripts: 'outside-only', pretendToBeVisual: true });
+const w = dom.window;
+w.localStorage.setItem('coaching_lang', lang);
+const calls = [];
+w.fetch = async (url) => { calls.push(String(url)); return { ok: false, status: 401, headers: { get: () => 'application/json' }, json: async () => ({ error: 'unauthenticated' }), text: async () => '{}' }; };
+w.matchMedia = w.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+w.scrollTo = () => {};
+const errors = [];
+w.addEventListener('error', e => errors.push(String(e.error || e.message)));
+w.eval(bundle);
+setTimeout(() => {
+  const text = w.document.body.textContent.replace(/\s+/g, ' ');
+  console.log('LANG', lang, '| html lang:', w.document.documentElement.lang, '| title:', w.document.title);
+  console.log('TEXT:', text.slice(0, 700));
+  const bad = ['Tadabburul', 'কুরআন', 'Quran', 'মূল অ্যাপ', 'Main App', 'নামাজ', 'Prayer', 'Qibla', 'হিফজ'].filter(x => text.includes(x));
+  console.log('MADRASA/QURAN LEFTOVERS IN VISIBLE TEXT:', JSON.stringify(bad));
+  console.log('fetch calls:', JSON.stringify(calls.slice(0, 5)));
+  console.log('errors:', JSON.stringify(errors));
+  process.exit(0);
+}, 800);
