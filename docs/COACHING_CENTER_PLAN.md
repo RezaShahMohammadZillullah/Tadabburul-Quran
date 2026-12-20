@@ -7,7 +7,7 @@ Owner decisions: separate deployment per institute; first target admission coach
 Owner permission: Claude may continue working autonomously on `coaching-center` (push to this branch only) until it needs to write to `main`.
 
 ## PROGRESS TRACKER (updated after every step; newest status here)
-Last updated: 2026-12-20 (after P1)
+Last updated: 2026-12-20 (P1b in progress)
 
 | Phase | What | Status |
 |---|---|---|
@@ -15,7 +15,7 @@ Last updated: 2026-12-20 (after P1)
 | Setup | `main` protection ruleset verified active | DONE |
 | P0 | Read-only audit (docs/COACHING_CENTER_AUDIT.md) | DONE |
 | P1 | Institution config + terminology map + feature flags + `coaching` edition shell + per-institute branding (manifest, HTML head) | DONE (code + tests; not yet deployed anywhere) |
-| P1b | Make every portal string bilingual (Principal/Ustad/Student screens have many Bangla-only strings) and route labels through the terminology map | TODO (next) |
+| P1b | Terminology layer (Ustad->Teacher/শিক্ষক, Principal->Admin/অ্যাডমিন, Madrasa->Coaching Center in coaching builds) DONE; portal toast/error/status messages made bilingual DONE; remaining Bangla-only strings in Principal/Student/Ustad views and StudentCredentialsManager | IN PROGRESS |
 | P2 | UI role names (Ustad->Teacher, Principal->Admin) via terminology map, DB roles unchanged; hide madrasa-only panels in coaching | TODO |
 | P3 | DB abstraction + MySQL support, generic content tables (subjects/chapters/lessons) | TODO |
 | P4 | Coaching modules: courses, batches/routine, recorded+live classes, MCQ mock tests, assignments, results/rank, fees, notices | TODO |
@@ -24,6 +24,7 @@ Last updated: 2026-12-20 (after P1)
 
 ## PROGRESS LOG
 - 2026-12-20: Branch created and pushed; plan + P0 audit written; owner decisions recorded; main protection verified. Starting P1.
+- 2026-12-20 (P1b part 1): `src/config/localize.ts` added; all 7 per-file `tx` helpers now use `makeTx()` which applies the coaching vocabulary (identity in Standard/Enterprise). ~45 Bangla-only portal messages in MdoHsAcademyPortal now have English. Note: in the English UI of the madrasa app these messages now show English instead of Bangla (intended fix). Tests 21/21, lint clean, enterprise+coaching builds OK.
 - 2026-12-20 (P1 done): added `src/config/institution.ts` (config, bilingual terminology for madrasa + coaching, feature flags, per-institute overrides), `src/config/edition.ts` (edition resolver; Standard/Enterprise detection unchanged), `src/config/coachingHtml.ts` + `runtime.ts`, `src/CoachingApp.tsx` (coaching shell: mounts only the institute portal, no Quran/prayer app, no GPS or Islamic notifications, no Main App button), `build:coaching` script, per-edition PWA manifest and index.html head in vite config. Per-institute values come from build env: VITE_INSTITUTION_NAME_BN/EN, VITE_INSTITUTION_TAGLINE_BN/EN, VITE_BRAND_COLOR, VITE_DEFAULT_LANGUAGE. Verified: npm test 18/18 pass (12 new), `npm run lint` clean, standard/enterprise/coaching builds succeed; Standard and Enterprise index.html and manifest are byte-identical to the pre-change baseline (ignoring asset hashes); coaching output has no Tadabbur/Quran text in HTML or manifest.
 - Known limits after P1: the coaching shell still uses the madrasa portal screens (Ustad/Principal/hifz wording, Quran lesson forms) until P1b/P2/P3; the coaching bundle still ships the Standard app code (to be split later); no deployment done.
 

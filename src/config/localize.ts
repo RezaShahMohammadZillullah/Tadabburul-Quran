@@ -38,3 +38,10 @@ const IS_COACHING_BUILD =
 export function makeTx(lang: 'bn' | 'en', coaching: boolean = IS_COACHING_BUILD) {
   return (bn: string, en: string): string => applyTerms(lang === 'bn' ? bn : en, lang, coaching);
 }
+
+/** For module-level helpers without a `lang` prop: follows <html lang> (the shells keep it in sync). */
+export function txDoc(bn: string, en: string, coaching: boolean = IS_COACHING_BUILD): string {
+  const lang: 'bn' | 'en' =
+    typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'bn';
+  return applyTerms(lang === 'bn' ? bn : en, lang, coaching);
+}

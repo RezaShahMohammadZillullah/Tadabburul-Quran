@@ -3,7 +3,7 @@ import { HifzAcademyLiveWorkspace } from './HifzAcademyLiveWorkspace';
 import { ForcedPasswordChange, StudentCredentialsManager } from './StudentCredentialsManager';
 import { AcademyAccountManagement } from './AcademyAccountManagement';
 import { CertificateManager } from './CertificateManager';
-import { makeTx } from '../../config/localize';
+import { makeTx, txDoc } from '../../config/localize';
 
 type ApiUser = { id: number; must_change_password?: number | boolean; role: 'principal' | 'ustad' | 'student' | 'vartex_admin'; display_name: string; academy_id: number; academy_name?: string; academy_code?: string; academy_brand_color?: string; academy_logo_url?: string | null; csrfToken?: string };
 type Lesson = { id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
@@ -151,7 +151,7 @@ async function request(path: string, method = 'GET', body?: unknown, csrf?: stri
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.error || 'অনুরোধ সম্পন্ন হয়নি (' + response.status + ')');
+  if (!response.ok) throw new Error(data.message || data.error || txDoc('অনুরোধ সম্পন্ন হয়নি (','Request failed (') + response.status + ')');
   return data;
 }
 
@@ -165,11 +165,13 @@ async function uploadRequest(path: string, file: File, fields: Record<string,str
     body: form,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.error || 'ফাইল Import সম্পন্ন হয়নি (' + response.status + ')');
+  if (!response.ok) throw new Error(data.message || data.error || txDoc('ফাইল Import সম্পন্ন হয়নি (','File import failed (') + response.status + ')');
   return data;
 }
 
 export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onChangeLang?:(lang:'bn'|'en')=>void;isVisible?:boolean}> = ({onClose,lang='bn',onChangeLang,isVisible=true}) => {
+  const txm = makeTx(lang === 'bn' ? 'bn' : 'en'); // usable by handlers/initial state declared before the render-level tx
+
   const [csrf,setCsrf] = useState('');
   const [user,setUser] = useState<ApiUser|null>(null);
   const [email,setEmail] = useState('');
@@ -194,7 +196,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const [driveStatus,setDriveStatus] = useState<any|null>(null);
   const [progress,setProgress] = useState<any|null>(null);
   const [notificationTarget,setNotificationTarget] = useState('');
-  const [notificationTitle,setNotificationTitle] = useState('পড়ার নির্দেশনা');
+  const [notificationTitle,setNotificationTitle] = useState(txm('পড়ার নির্দেশনা','Study instruction'));
   const [notificationBody,setNotificationBody] = useState('');
   const [liveSettings,setLiveSettings] = useState<any>({latitude:23.8103,longitude:90.4125,timezone:'Asia/Dhaka',prayer_method:1,whatsapp_group_url:'',attendance_open_minutes:30,minimum_attendance_minutes:15});
   const [activeRoom,setActiveRoom] = useState<{sessionId:number;roomUrl:string}|null>(null);
@@ -360,7 +362,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
             if(!seenSubmissionIds.current.has(item.id)){
               seenSubmissionIds.current.add(item.id);
               if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
-                new Notification('নতুন পাঠ জমা হয়েছে',{body:item.student_name+' · সূরা '+item.surah_id+' · আয়াত '+item.from_ayah+'–'+item.to_ayah,tag:'hifz-submission-'+item.id});
+                new Notification(txm('নতুন পাঠ জমা হয়েছে','New lesson submitted'),{body:item.student_name+txm(' · সূরা ',' · Surah ')+item.surah_id+txm(' · আয়াত ',' · Ayah ')+item.from_ayah+'–'+item.to_ayah,tag:'hifz-submission-'+item.id});
               }
             }
           }
@@ -384,13 +386,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const sendAcademyNotification=async(e:React.FormEvent)=>{
     e.preventDefault();if(!notificationTarget||!notificationBody.trim())return;
     setBusy(true);setError('');setNotice('');
-    try{await request('/notifications','POST',{recipientUserId:Number(notificationTarget.replace(/^[a-z]:/,'')),title:notificationTitle,body:notificationBody.trim()},csrf);setNotificationBody('');setNotice('নির্দেশনা/নোটিশ শিক্ষার্থীর ইনবক্সে পাঠানো হয়েছে।');}
-    catch(err){setError(err instanceof Error?err.message:'নোটিশ পাঠানো যায়নি');}
+    try{await request('/notifications','POST',{recipientUserId:Number(notificationTarget.replace(/^[a-z]:/,'')),title:notificationTitle,body:notificationBody.trim()},csrf);setNotificationBody('');setNotice(txm('নির্দেশনা/নোটিশ শিক্ষার্থীর ইনবক্সে পাঠানো হয়েছে।','Instruction/notice sent to the student inbox.'));}
+    catch(err){setError(err instanceof Error?err.message:txm('নোটিশ পাঠানো যায়নি','Could not send the notice'));}
     finally{setBusy(false);}
   };
   const markNotificationRead=async(id:number)=>{
     try{await request('/notifications/'+id,'PATCH',{action:'read'},csrf);setNotifications(prev=>prev.map(n=>n.id===id?{...n,read_at:new Date().toISOString()}:n));}
-    catch(err){setError(err instanceof Error?err.message:'নোটিশ আপডেট হয়নি');}
+    catch(err){setError(err instanceof Error?err.message:txm('নোটিশ আপডেট হয়নি','Could not update the notice'));}
   };
 
   const enableDeviceNotifications=async()=>{
@@ -418,16 +420,16 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const register = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     const academyCode = academyCodeInput.trim().toUpperCase();
-    if (!academyCode) { setError('একাডেমি কোড লিখুন।'); setBusy(false); return; }
+    if (!academyCode) { setError(txm('একাডেমি কোড লিখুন।','Enter the academy code.')); setBusy(false); return; }
     try {
       const result = await request('/auth/register','POST',{
         role:registerRole, academyCode, displayName:registerName,
         email:email.trim(), phone:registerPhone, password,
         ...(registerRole==='student'?{dateOfBirth:registerDateOfBirth}:{})
       },csrf);
-      setNotice('নিবন্ধনের আবেদন জমা হয়েছে। একাডেমি কোড: '+(result.academyCode || academyCode)+'। অনুমোদনের পর লগইন করতে পারবেন।');
+      setNotice(txm('নিবন্ধনের আবেদন জমা হয়েছে। একাডেমি কোড: ','Registration request submitted. Academy code: ')+(result.academyCode || academyCode)+txm('। অনুমোদনের পর লগইন করতে পারবেন।','. You can log in after approval.'));
       setRegisterMode(false); setPassword(''); setRegisterDateOfBirth('');
-    } catch(e) { setError(e instanceof Error ? e.message : 'নিবন্ধন ব্যর্থ'); }
+    } catch(e) { setError(e instanceof Error ? e.message : txm('নিবন্ধন ব্যর্থ','Registration failed')); }
     finally { setBusy(false); }
   };
 
@@ -439,24 +441,24 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
     try {
       await request('/admin/academies','POST',{name},csrf);
       setNewAcademyName('');
-      setNotice('নতুন একাডেমি তৈরি হয়েছে। Principal নিবন্ধনের জন্য লিংক প্রস্তুত।');
+      setNotice(txm('নতুন একাডেমি তৈরি হয়েছে। Principal নিবন্ধনের জন্য লিংক প্রস্তুত।','New academy created. The Principal registration link is ready.'));
       await refresh('vartex_admin');
-    } catch(e) { setError(e instanceof Error ? e.message : 'একাডেমি তৈরি হয়নি'); }
+    } catch(e) { setError(e instanceof Error ? e.message : txm('একাডেমি তৈরি হয়নি','Academy was not created')); }
     finally { setBusy(false); }
   };
 
   const decideApproval = async (id:number, decision:'approve'|'reject', ustadUserId?:number) => {
     const approval = approvals.find(item => Number(item.id) === id);
     if (decision === 'approve' && approval?.requested_role === 'student' && (!ustadUserId || ustadUserId <= 0)) {
-      setError('Student সক্রিয় করার আগে একজন approved ও active Ustad নির্ধারণ করুন।');
+      setError(txm('Student সক্রিয় করার আগে একজন approved ও active Ustad নির্ধারণ করুন।','Assign an approved and active Ustad before activating the Student.'));
       return;
     }
     setBusy(true); setError('');
     try {
       await request('/approvals/'+id+'/decision','POST',{decision,note:'Academy account review',...(ustadUserId ? {ustadUserId} : {})},csrf);
       await refresh(user?.role === 'vartex_admin' ? 'vartex_admin' : 'principal');
-      setNotice('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।');
-    } catch(e) { setError(e instanceof Error ? e.message : 'অনুমোদন ব্যর্থ'); }
+      setNotice(txm('অনুমোদনের সিদ্ধান্ত সংরক্ষিত হয়েছে।','Approval decision saved.'));
+    } catch(e) { setError(e instanceof Error ? e.message : txm('অনুমোদন ব্যর্থ','Approval failed')); }
     finally { setBusy(false); }
   };
 
@@ -468,10 +470,10 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         applicantType: user?.role==='ustad'?'ustad':contactApplicantType,
         applicantName: contactApplicantType==='guardian'?contactApplicantName.trim():''
       },csrf);
-      setNotice('যোগাযোগের তথ্য পরিবর্তনের আবেদন Principal-এর অনুমোদনের জন্য জমা হয়েছে।');
+      setNotice(txm('যোগাযোগের তথ্য পরিবর্তনের আবেদন Principal-এর অনুমোদনের জন্য জমা হয়েছে।','Contact-details change request submitted for Principal approval.'));
       setContactEmail(''); setContactPhone(''); setContactApplicantName('');
       const queue = await request('/contact-change-requests'); setContactRequests(queue.items || []);
-    } catch(e) { setError(e instanceof Error ? e.message : 'আবেদন জমা হয়নি'); }
+    } catch(e) { setError(e instanceof Error ? e.message : txm('আবেদন জমা হয়নি','Request was not submitted')); }
     finally { setBusy(false); }
   };
 
@@ -481,7 +483,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
       await request('/contact-change-requests/'+id,'POST',{decision},csrf);
       const queue = await request('/contact-change-requests'); setContactRequests(queue.items || []);
       setNotice(decision==='approve'?'যোগাযোগের তথ্য পরিবর্তন কার্যকর হয়েছে।':'আবেদন বাতিল করা হয়েছে।');
-    } catch(e) { setError(e instanceof Error ? e.message : 'সিদ্ধান্ত সংরক্ষণ হয়নি'); }
+    } catch(e) { setError(e instanceof Error ? e.message : txm('সিদ্ধান্ত সংরক্ষণ হয়নি','Decision was not saved')); }
     finally { setBusy(false); }
   };
 
@@ -489,13 +491,13 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
     e.preventDefault(); setBusy(true); setError('');
     const academyCode = academyCodeInput.trim().toUpperCase();
     if (loginRole !== 'vartex_admin' && !academyCode) {
-      setError('একাডেমি কোড লিখুন।'); setBusy(false); return;
+      setError(txm('একাডেমি কোড লিখুন।','Enter the academy code.')); setBusy(false); return;
     }
     if (loginRole === 'student' && !loginStudentId.trim()) {
-      setError('Student ID / Roll No লিখুন।'); setBusy(false); return;
+      setError(txm('Student ID / Roll No লিখুন।','Enter Student ID / Roll No.')); setBusy(false); return;
     }
     if (loginRole !== 'student' && loginStudentId.trim()) {
-      setError('Principal, Ustad ও Vartex Admin-এর জন্য Student ID প্রয়োজন নেই।'); setBusy(false); return;
+      setError(txm('Principal, Ustad ও Vartex Admin-এর জন্য Student ID প্রয়োজন নেই।','Student ID is not required for Principal, Ustad and Vartex Admin.')); setBusy(false); return;
     }
     try {
       const result = await request('/auth/login','POST',{
@@ -504,7 +506,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         password, academyCode
       },csrf);
       const current = result.user || result;
-      if (!current?.role) throw new Error('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।');
+      if (!current?.role) throw new Error(txm('লগইন হয়েছে, কিন্তু ব্যবহারকারীর ভূমিকা পাওয়া যায়নি।','Logged in, but the user role could not be found.'));
       // Use the Academy Code returned from the authenticated account, not a possibly stale URL query.
       ACTIVE_ACADEMY_CODE = current.role === 'vartex_admin' ? '' : String(current.academy_code || academyCode).trim().toUpperCase();
       if (current.role !== 'vartex_admin' && /^[A-Z0-9-]{3,40}$/.test(ACTIVE_ACADEMY_CODE)) {
@@ -516,7 +518,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
       // Do not mount the student workspace until its tenant roster has loaded.
       if (!current.must_change_password) await refresh(current.role);
       setUser(current);
-    } catch(e) { setError(e instanceof Error ? e.message : 'লগইন ব্যর্থ'); }
+    } catch(e) { setError(e instanceof Error ? e.message : txm('লগইন ব্যর্থ','Login failed')); }
     finally { setBusy(false); }
   };
 
@@ -531,16 +533,16 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
     setBusy(true); setError(''); setNotice('');
     try {
       await request('/hifz/lessons','POST',{studentUserId:Number(studentId),lessonType,surahId:Number(surah),fromAyah:Number(from),toAyah:Number(to),dueDate:due,notes},csrf);
-      setNotice('পাঠের দায়িত্ব সার্ভারে সংরক্ষিত হয়েছে।'); await refresh(user!.role);
-    } catch(e) { setError(e instanceof Error ? e.message : 'সংরক্ষণ হয়নি'); }
+      setNotice(txm('পাঠের দায়িত্ব সার্ভারে সংরক্ষিত হয়েছে।','Lesson assignment saved on the server.')); await refresh(user!.role);
+    } catch(e) { setError(e instanceof Error ? e.message : txm('সংরক্ষণ হয়নি','Not saved')); }
     finally { setBusy(false); }
   };
 
   const completeLivePass=async(e:React.FormEvent)=>{
     e.preventDefault();if(!studentId)return;
     setBusy(true);setError('');setNotice('');
-    try{await request('/hifz/live-pass','POST',{studentUserId:Number(studentId),score:Number(livePassScore),note:livePassNote,nextSurahId:Number(nextPassSurah),nextFromAyah:Number(nextPassFrom),nextToAyah:Number(nextPassTo)},csrf);setLivePassNote('');setNotice('লাইভ পাস সম্পন্ন হয়েছে; মূল্যায়ন সংরক্ষণ ও পরবর্তী সবক নির্ধারণ করা হয়েছে।');await refresh(user!.role);}
-    catch(err){setError(err instanceof Error?err.message:'লাইভ পাস সম্পন্ন হয়নি');}
+    try{await request('/hifz/live-pass','POST',{studentUserId:Number(studentId),score:Number(livePassScore),note:livePassNote,nextSurahId:Number(nextPassSurah),nextFromAyah:Number(nextPassFrom),nextToAyah:Number(nextPassTo)},csrf);setLivePassNote('');setNotice(txm('লাইভ পাস সম্পন্ন হয়েছে; মূল্যায়ন সংরক্ষণ ও পরবর্তী সবক নির্ধারণ করা হয়েছে।','Live pass completed; evaluation saved and the next lesson assigned.'));await refresh(user!.role);}
+    catch(err){setError(err instanceof Error?err.message:txm('লাইভ পাস সম্পন্ন হয়নি','Live pass was not completed'));}
     finally{setBusy(false);}
   };
 
@@ -553,12 +555,12 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         const form = new FormData(); form.append('audio', recitationFile);
         const uploaded = await fetch(apiUrl('/audio'), {method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body:form});
         const uploadData = await uploaded.json().catch(()=>({}));
-        if (!uploaded.ok) throw new Error(uploadData.message || uploadData.error || 'অডিও আপলোড হয়নি');
+        if (!uploaded.ok) throw new Error(uploadData.message || uploadData.error || txm('অডিও আপলোড হয়নি','Audio was not uploaded'));
         audioId = uploadData.audioId;
       }
       await request('/hifz/recitations','POST',{lessonId:Number(selectedLesson),audioId,studentNote:notes},csrf);
-      setNotice('পাঠ জমা হয়েছে।'); await refresh(user!.role);
-    } catch(e) { setError(e instanceof Error ? e.message : 'জমা হয়নি'); }
+      setNotice(txm('পাঠ জমা হয়েছে।','Lesson submitted.')); await refresh(user!.role);
+    } catch(e) { setError(e instanceof Error ? e.message : txm('জমা হয়নি','Not submitted')); }
     finally { setBusy(false); }
   };
 
@@ -588,14 +590,14 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const startAdhocLiveClass = async (e:React.FormEvent) => {
     e.preventDefault();setBusy(true);setError('');setNotice('');
     try{
-      const result=await request('/live/sessions/start','POST',{title:adhocClassTitle.trim()||'অতিরিক্ত লাইভ অডিও ক্লাস',durationMinutes:Number(adhocClassDuration),...(user?.role==='principal'&&adhocClassUstad?{ustadUserId:Number(adhocClassUstad)}:{})},csrf);
+      const result=await request('/live/sessions/start','POST',{title:adhocClassTitle.trim()||txm('অতিরিক্ত লাইভ অডিও ক্লাস','Extra live audio class'),durationMinutes:Number(adhocClassDuration),...(user?.role==='principal'&&adhocClassUstad?{ustadUserId:Number(adhocClassUstad)}:{})},csrf);
       await refreshLive();setAdhocClassTitle('');
-      setNotice('অতিরিক্ত Live Audio Class এখনই শুরু হয়েছে। শিক্ষার্থীরা Live Class তালিকা থেকে Join করতে পারবে।');
+      setNotice(txm('অতিরিক্ত Live Audio Class এখনই শুরু হয়েছে। শিক্ষার্থীরা Live Class তালিকা থেকে Join করতে পারবে।','The extra Live Audio Class has started. Students can join from the Live Class list.'));
       if(result.session?.id) await openJitsi(result.session as LiveSession);
-    }catch(e){setError(e instanceof Error?e.message:'অতিরিক্ত Live Class শুরু করা যায়নি');}
+    }catch(e){setError(e instanceof Error?e.message:txm('অতিরিক্ত Live Class শুরু করা যায়নি','Could not start the extra Live Class'));}
     finally{setBusy(false);}
   };
-  const openJitsi = async (session:LiveSession) => {setBusy(true);setError('');try{const result=await request('/live/sessions/'+session.id);setActiveRoom({sessionId:session.id,roomUrl:result.roomUrl});}catch(e){setError(e instanceof Error?e.message:'Jitsi রুম খোলা যায়নি');}finally{setBusy(false);}};
+  const openJitsi = async (session:LiveSession) => {setBusy(true);setError('');try{const result=await request('/live/sessions/'+session.id);setActiveRoom({sessionId:session.id,roomUrl:result.roomUrl});}catch(e){setError(e instanceof Error?e.message:txm('Jitsi রুম খোলা যায়নি','Could not open the Jitsi room'));}finally{setBusy(false);}};
   const saveAcademyBranding = async (e:React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
@@ -605,7 +607,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         academy_brand_color:result.branding.brandColor, academy_logo_url:result.branding.logoUrl,
         academy_code:result.branding.code,
       } : previous);
-      setNotice('একাডেমির নাম, লোগো ও রঙ সংরক্ষিত হয়েছে।');
+      setNotice(txm('একাডেমির নাম, লোগো ও রঙ সংরক্ষিত হয়েছে।','Academy name, logo and colour saved.'));
     } catch(err) { setError(err instanceof Error ? err.message : 'Branding settings could not be saved'); }
     finally { setBusy(false); }
   };
@@ -616,7 +618,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   };
   const saveStudentRoster=async(e:React.FormEvent<HTMLFormElement>,student:RosterItem)=>{
     e.preventDefault();const form=new FormData(e.currentTarget);const roll=String(form.get('roll')||'').trim();const ustadUserId=String(form.get('ustadUserId')||'');const level=String(form.get('level')||'');const dateOfBirth=String(form.get('dateOfBirth')||'');
-    setBusy(true);setError('');try{await request('/students/'+(student.user_id??student.id),'PATCH',{roll,ustadUserId:ustadUserId?Number(ustadUserId):null,level:level||null,dateOfBirth},csrf);await refresh(user!.role);setNotice('শিক্ষার্থীর Roll ও Ustad assignment সংরক্ষিত হয়েছে।');}catch(err){setError(err instanceof Error?err.message:'শিক্ষার্থীর তথ্য সংরক্ষণ হয়নি');}finally{setBusy(false);}
+    setBusy(true);setError('');try{await request('/students/'+(student.user_id??student.id),'PATCH',{roll,ustadUserId:ustadUserId?Number(ustadUserId):null,level:level||null,dateOfBirth},csrf);await refresh(user!.role);setNotice(txm('শিক্ষার্থীর Roll ও Ustad assignment সংরক্ষিত হয়েছে।','Student roll and Ustad assignment saved.'));}catch(err){setError(err instanceof Error?err.message:txm('শিক্ষার্থীর তথ্য সংরক্ষণ হয়নি','Student details were not saved'));}finally{setBusy(false);}
   };
   const exportStudentRegisterCsv=()=>{
     const quote=(value:unknown)=>'\"'+String(value??'').replace(/\"/g,'\"\"')+'\"';
@@ -629,25 +631,25 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));
     const link=document.createElement('a');link.href=url;link.download='academy-student-register.csv';link.click();URL.revokeObjectURL(url);
   };
-  const assignSessionUstad = async (session:LiveSession,ustadUserId:string) => {setBusy(true);setError('');try{await request('/live/sessions/'+session.id,'PATCH',{ustadUserId:ustadUserId?Number(ustadUserId):null},csrf);await refreshLive();setNotice('ক্লাসের Ustad নির্ধারণ করা হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'Ustad নির্ধারণ হয়নি');}finally{setBusy(false);}};
+  const assignSessionUstad = async (session:LiveSession,ustadUserId:string) => {setBusy(true);setError('');try{await request('/live/sessions/'+session.id,'PATCH',{ustadUserId:ustadUserId?Number(ustadUserId):null},csrf);await refreshLive();setNotice(txm('ক্লাসের Ustad নির্ধারণ করা হয়েছে।','Class Ustad assigned.'));}catch(e){setError(e instanceof Error?e.message:txm('Ustad নির্ধারণ হয়নি','Ustad was not assigned'));}finally{setBusy(false);}};
   const uploadClassRecording = async (session:LiveSession) => {
     if(!recordingFile)return;
     setBusy(true);setError('');setNotice('');
-    try{const form=new FormData();form.append('audio',recordingFile);form.append('purpose','class_recording');form.append('sessionId',String(session.id));const response=await fetch(apiUrl('/audio'),{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body:form});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Recording upload failed');setRecordingFile(null);await refreshLive();setNotice('ক্লাসের অডিও আপলোড হয়েছে; ৪৮ ঘণ্টা পর স্বয়ংক্রিয়ভাবে মুছে যাবে।');}
+    try{const form=new FormData();form.append('audio',recordingFile);form.append('purpose','class_recording');form.append('sessionId',String(session.id));const response=await fetch(apiUrl('/audio'),{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrf},body:form});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Recording upload failed');setRecordingFile(null);await refreshLive();setNotice(txm('ক্লাসের অডিও আপলোড হয়েছে; ৪৮ ঘণ্টা পর স্বয়ংক্রিয়ভাবে মুছে যাবে।','Class audio uploaded; it will be deleted automatically after 48 hours.'));}
     catch(e){setError(e instanceof Error?e.message:'Recording upload failed');}
     finally{setBusy(false);}
   };
-  const saveLiveSettings = async (e:React.FormEvent) => {e.preventDefault();setBusy(true);setError('');setNotice('');try{await request('/live/settings','PATCH',{latitude:Number(liveSettings.latitude),longitude:Number(liveSettings.longitude),timezone:liveSettings.timezone,prayerMethod:Number(liveSettings.prayer_method),whatsappGroupUrl:liveSettings.whatsapp_group_url||'',attendanceOpenMinutes:Number(liveSettings.attendance_open_minutes),minimumAttendanceMinutes:Number(liveSettings.minimum_attendance_minutes)},csrf);await refreshLive();setNotice('লাইভ ক্লাস ও নামাজের সময়ের সেটিংস সংরক্ষিত হয়েছে।');}catch(e){setError(e instanceof Error?e.message:'সেটিংস সংরক্ষণ হয়নি');}finally{setBusy(false);}};
+  const saveLiveSettings = async (e:React.FormEvent) => {e.preventDefault();setBusy(true);setError('');setNotice('');try{await request('/live/settings','PATCH',{latitude:Number(liveSettings.latitude),longitude:Number(liveSettings.longitude),timezone:liveSettings.timezone,prayerMethod:Number(liveSettings.prayer_method),whatsappGroupUrl:liveSettings.whatsapp_group_url||'',attendanceOpenMinutes:Number(liveSettings.attendance_open_minutes),minimumAttendanceMinutes:Number(liveSettings.minimum_attendance_minutes)},csrf);await refreshLive();setNotice(txm('লাইভ ক্লাস ও নামাজের সময়ের সেটিংস সংরক্ষিত হয়েছে।','Live class and prayer-time settings saved.'));}catch(e){setError(e instanceof Error?e.message:txm('সেটিংস সংরক্ষণ হয়নি','Settings were not saved'));}finally{setBusy(false);}};
   const reviewRecitation = async (id:number,status:'reviewed'|'needs_revision') => {
     setBusy(true); setError(''); setNotice('');
     try {
       const marks=markNote.trim()?[{category:markCategory,ayahNumber:markAyah?Number(markAyah):undefined,wordPosition:markWord?Number(markWord):undefined,note:markNote.trim()}]:[];await request('/hifz/recitations/'+id,'PATCH',{status,score:Number(score),reviewNote,marks},csrf);
-      setNotice('মূল্যায়ন সংরক্ষিত হয়েছে।'); await refresh(user!.role);
-    } catch(e) { setError(e instanceof Error ? e.message : 'মূল্যায়ন সংরক্ষণ হয়নি'); }
+      setNotice(txm('মূল্যায়ন সংরক্ষিত হয়েছে।','Evaluation saved.')); await refresh(user!.role);
+    } catch(e) { setError(e instanceof Error ? e.message : txm('মূল্যায়ন সংরক্ষণ হয়নি','Evaluation was not saved')); }
     finally { setBusy(false); }
   };
 
-  const label = (v:string) => ({new_sabaq:'নতুন সবক',sabqi:'সবকী',amukhta:'আমুখতা'} as Record<string,string>)[v] || v;
+  const label = (v:string) => ({new_sabaq:txm('নতুন সবক','New lesson (Sabaq)'),sabqi:txm('সবকী','Revision (Sabqi)'),amukhta:txm('আমুখতা','Old-lesson review (Amukhta)')} as Record<string,string>)[v] || v;
   const assignableUstads = ustads.filter(u => u.status === 'active' && u.account_status === 'approved' && Number(u.user_id ?? u.id) > 0);
   const inputClass='w-full rounded-xl border border-slate-300 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 py-2 text-sm';
   const brandColor = user?.academy_brand_color || '#065F46';
@@ -727,7 +729,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
         {user.role==='vartex_admin' && <section className="rounded-2xl bg-white dark:bg-slate-900 p-4 space-y-3">
           <h2 className="font-bold">নতুন মাদরাসা / একাডেমি যুক্ত করুন</h2>
           <form onSubmit={createAcademy} className="flex flex-wrap gap-2">
-            <input className={inputClass+' min-w-0 flex-1'} required maxLength={150} placeholder="মাদরাসার পূর্ণ নাম" value={newAcademyName} onChange={e=>setNewAcademyName(e.target.value)}/>
+            <input className={inputClass+' min-w-0 flex-1'} required maxLength={150} placeholder={tx('মাদরাসার পূর্ণ নাম','Full name of the madrasa')} value={newAcademyName} onChange={e=>setNewAcademyName(e.target.value)}/>
             <button className={buttonClass} disabled={busy||!newAcademyName.trim()}>একাডেমি তৈরি করুন</button>
           </form>
           <p className="text-xs text-slate-500">প্রতিটি প্রতিষ্ঠানের জন্য আলাদা কোড ও লগইন লিংক তৈরি হবে। Principal নিবন্ধনের পর Vartex Admin অনুমোদন করবেন।</p>
@@ -754,7 +756,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
           {contactRequests.length===0?<p className="text-sm text-slate-500">{tx('কোনো অপেক্ষমাণ আবেদন নেই।','No pending requests.')}</p>:contactRequests.map(r=><article key={r.id} className="rounded-xl border p-3 text-sm space-y-2">
             <div className="font-semibold">{r.display_name} · {r.account_role} · আবেদনকারী: {r.applicant_type==='guardian'?(r.applicant_name||'Guardian'):r.applicant_type}</div>
             <div className="text-xs text-slate-500">বর্তমান: {r.current_email||tx('ইমেইল নেই','No email')} · {r.current_phone||tx('মোবাইল নেই','No mobile')}</div>
-            <div>প্রস্তাবিত: {r.requested_email||'Email অপরিবর্তিত/খালি'} · {r.requested_phone||'Mobile অপরিবর্তিত/খালি'}</div>
+            <div>প্রস্তাবিত: {r.requested_email||tx('Email অপরিবর্তিত/খালি','Email unchanged/empty')} · {r.requested_phone||tx('Mobile অপরিবর্তিত/খালি','Mobile unchanged/empty')}</div>
             <div className="flex gap-2"><button className={buttonClass} disabled={busy} onClick={()=>decideContactChange(Number(r.id),'approve')}>{tx('অনুমোদন ও সক্রিয় করুন','Approve & Activate')}</button><button className="rounded-xl bg-red-600 px-3 py-2 text-sm text-white" disabled={busy} onClick={()=>decideContactChange(Number(r.id),'reject')}>{tx('প্রত্যাখ্যান','Reject')}</button></div>
           </article>)}
         </section>}
@@ -789,7 +791,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
             {user.role==='principal'&&<label className="block text-xs">{tx('ওস্তাদ নির্ধারণ (ঐচ্ছিক)','Assign Ustad (optional)')}<select className={inputClass+' mt-1'} value={adhocClassUstad} onChange={e=>setAdhocClassUstad(e.target.value)}><option value="">{tx('প্রিন্সিপাল নিজে শুরু করবেন / পরে ওস্তাদ নির্ধারণ করুন','Principal starts / assign an Ustad later')}</option>{assignableUstads.map(u=><option key={u.user_id??u.id} value={u.user_id??u.id}>{u.display_name}</option>)}</select></label>}
             <button className={buttonClass} disabled={busy}>{busy?'শুরু হচ্ছে…':tx('এখনই লাইভ ক্লাস শুরু করুন','Start Live Class Now')}</button>
           </form>}
-          <div className="space-y-2">{liveSessions.length===0?<p className="text-sm text-slate-500">ক্লাসের সময় তৈরি হয়নি। {tx('নামাজের সময় সেবা অথবা একাডেমির অবস্থান সেটিংস যাচাই করুন।','Check the Prayer Time service or academy location settings.')}</p>:liveSessions.map(s=><article key={s.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><strong>{s.session_type==='fajr'?'Fajr-এর পরের ক্লাস':s.session_type==='maghrib'?'Maghrib-এর পরের ক্লাস':(s.title||'অতিরিক্ত লাইভ অডিও ক্লাস')}</strong><span className="text-xs text-slate-500">{s.session_date} · {new Date(s.starts_at).toLocaleTimeString([], {timeZone:liveSettings.timezone||'Asia/Dhaka',hour:'2-digit',minute:'2-digit'})} – {new Date(s.ends_at).toLocaleTimeString([], {timeZone:liveSettings.timezone||'Asia/Dhaka',hour:'2-digit',minute:'2-digit'})}</span></div><div className="text-xs text-slate-500">Ustad: {s.ustad_name||'নির্ধারিত হয়নি'} · {s.status}</div>{user.role==='principal'&&<label className="block text-xs">Assign Ustad<select className={inputClass+' mt-1'} value={s.ustad_user_id||''} onChange={e=>assignSessionUstad(s,e.target.value)}><option value="">Ustad নির্বাচন করুন</option>{assignableUstads.map(u=><option key={u.user_id??u.id} value={u.user_id??u.id}>{u.display_name}</option>)}</select></label>}{user.role==='student'?<div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={()=>openJitsi(s)}>Join via Jitsi</button>{liveSettings.whatsapp_group_url&&<a className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white" href={liveSettings.whatsapp_group_url} target="_blank" rel="noreferrer">Open WhatsApp Group</a>}<button className="rounded-xl border px-3 py-2 text-sm" disabled={busy} onClick={()=>reportAttendance(s,'whatsapp-checkin')}>I am Present · WhatsApp</button></div>:<div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={()=>openJitsi(s)}>Open Jitsi Audio Room</button>{liveSettings.whatsapp_group_url&&<a className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white" href={liveSettings.whatsapp_group_url} target="_blank" rel="noreferrer">Open WhatsApp Group · Start Voice Call</a>}</div>}{user.role!=='student'&&<div className="border-t pt-2 space-y-2"><label className="block text-xs">Upload class audio recording (optional · retained 48 hours)<input className={inputClass+' mt-1'} type="file" accept="audio/*" onChange={e=>setRecordingFile(e.target.files?.[0]||null)}/></label><button className={buttonClass} disabled={busy||!recordingFile} onClick={()=>uploadClassRecording(s)}>Upload Recording for this class</button></div>}{s.recording_audio_id&&<audio className="w-full" controls preload="none" src={apiUrl('/audio/'+s.recording_audio_id)}/>}</article>)}</div>
+          <div className="space-y-2">{liveSessions.length===0?<p className="text-sm text-slate-500">ক্লাসের সময় তৈরি হয়নি। {tx('নামাজের সময় সেবা অথবা একাডেমির অবস্থান সেটিংস যাচাই করুন।','Check the Prayer Time service or academy location settings.')}</p>:liveSessions.map(s=><article key={s.id} className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-2"><div className="flex flex-wrap justify-between gap-2"><strong>{s.session_type==='fajr'?'Fajr-এর পরের ক্লাস':s.session_type==='maghrib'?'Maghrib-এর পরের ক্লাস':(s.title||tx('অতিরিক্ত লাইভ অডিও ক্লাস','Extra live audio class'))}</strong><span className="text-xs text-slate-500">{s.session_date} · {new Date(s.starts_at).toLocaleTimeString([], {timeZone:liveSettings.timezone||'Asia/Dhaka',hour:'2-digit',minute:'2-digit'})} – {new Date(s.ends_at).toLocaleTimeString([], {timeZone:liveSettings.timezone||'Asia/Dhaka',hour:'2-digit',minute:'2-digit'})}</span></div><div className="text-xs text-slate-500">Ustad: {s.ustad_name||'নির্ধারিত হয়নি'} · {s.status}</div>{user.role==='principal'&&<label className="block text-xs">Assign Ustad<select className={inputClass+' mt-1'} value={s.ustad_user_id||''} onChange={e=>assignSessionUstad(s,e.target.value)}><option value="">Ustad নির্বাচন করুন</option>{assignableUstads.map(u=><option key={u.user_id??u.id} value={u.user_id??u.id}>{u.display_name}</option>)}</select></label>}{user.role==='student'?<div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={()=>openJitsi(s)}>Join via Jitsi</button>{liveSettings.whatsapp_group_url&&<a className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white" href={liveSettings.whatsapp_group_url} target="_blank" rel="noreferrer">Open WhatsApp Group</a>}<button className="rounded-xl border px-3 py-2 text-sm" disabled={busy} onClick={()=>reportAttendance(s,'whatsapp-checkin')}>I am Present · WhatsApp</button></div>:<div className="flex flex-wrap gap-2"><button className={buttonClass} disabled={busy} onClick={()=>openJitsi(s)}>Open Jitsi Audio Room</button>{liveSettings.whatsapp_group_url&&<a className="rounded-xl bg-green-700 px-4 py-2.5 text-sm font-semibold text-white" href={liveSettings.whatsapp_group_url} target="_blank" rel="noreferrer">Open WhatsApp Group · Start Voice Call</a>}</div>}{user.role!=='student'&&<div className="border-t pt-2 space-y-2"><label className="block text-xs">Upload class audio recording (optional · retained 48 hours)<input className={inputClass+' mt-1'} type="file" accept="audio/*" onChange={e=>setRecordingFile(e.target.files?.[0]||null)}/></label><button className={buttonClass} disabled={busy||!recordingFile} onClick={()=>uploadClassRecording(s)}>Upload Recording for this class</button></div>}{s.recording_audio_id&&<audio className="w-full" controls preload="none" src={apiUrl('/audio/'+s.recording_audio_id)}/>}</article>)}</div>
           </section>
         </details>
         <section className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 space-y-3">
@@ -801,7 +803,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
           <h2 className="font-bold">{tx('শিক্ষার্থীর জন্য পাঠ নির্ধারণ','Assign a lesson to a student')}</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <label className="text-sm">{tx('শিক্ষার্থী','Student')}<select className={inputClass+' mt-1'} required value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">{tx('নির্বাচন করুন','Select')}</option>{students.map(s=><option key={s.user_id ?? s.id} value={s.user_id ?? s.id}>{s.display_name}{s.roll ? ' · '+tx('রোল নং','Roll No')+': '+s.roll : ''}</option>)}</select></label>
-            <label className="text-sm">{tx('পাঠের ধরন','Lesson type')}<select className={inputClass+' mt-1'} value={lessonType} onChange={e=>setLessonType(e.target.value as any)}><option value="new_sabaq">{tx('নতুন সবক','New Sabaq')}</option><option value="sabqi">{tx('সবকী','Sabqi')}</option><option value="amukhta">{tx('আমুখতা','Amukhta')}</option></select></label>
+            <label className="text-sm">{tx('পাঠের ধরন','Lesson type')}<select className={inputClass+' mt-1'} value={lessonType} onChange={e=>setLessonType(e.target.value as any)}><option value="new_sabaq">{tx(tx('নতুন সবক','New lesson (Sabaq)'),'New Sabaq')}</option><option value="sabqi">{tx(tx('সবকী','Revision (Sabqi)'),'Sabqi')}</option><option value="amukhta">{tx(tx('আমুখতা','Old-lesson review (Amukhta)'),'Amukhta')}</option></select></label>
             <label className="text-sm">{tx('সূরা নির্বাচন','Select Surah')}<select className={inputClass+' mt-1'} value={surah} onChange={e=>setSurah(e.target.value)} required>{SURAH_NAMES.map((name,index)=><option key={index+1} value={String(index+1)}>{index+1} — {name}</option>)}</select></label>
             <label className="text-sm">{tx('শুরু আয়াত','Starting ayah')}<input className={inputClass+' mt-1'} type="number" min="1" value={from} onChange={e=>setFrom(e.target.value)} required/></label>
             <label className="text-sm">{tx('শেষ আয়াত','Ending ayah')}<input className={inputClass+' mt-1'} type="number" min={from} value={to} onChange={e=>setTo(e.target.value)} required/></label>
