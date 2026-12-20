@@ -30,10 +30,12 @@ P4  Coaching modules: batches and routine, assignments, quizzes/exams, marks and
 P5  Content packs: seed/import (CSV/JSON) so a new institute is "config + syllabus file".
 P6  Tenant provisioning script/page, staging test, then owner review.
 
-## Decisions needed from the owner
-- Deployment model: separate deployment per institute (simple, matches cPanel) vs one multi-tenant app (DB already has `academy_id`).
-- First target: which institute type/subjects (e.g. HSC, admission, school).
-- Backend: keep PHP + SQLite for coaching, or move to MySQL.
+## Owner decisions (2026-12-20)
+- Deployment: separate deployment per institute (own subdomain, database, config).
+- First target: admission coaching (university admission + O/A level).
+- Backend: MySQL acceptable. Plan: P1-P2 keep SQLite untouched; add DB abstraction + MySQL support before new content tables (P3).
+- Language: Bangla + English for the whole coaching UI.
+- See docs/COACHING_CENTER_AUDIT.md for the P0 findings.
 
 ## Safety
 - No cPanel deployment, no change to main, demo madrasa data untouched.
