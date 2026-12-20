@@ -3216,8 +3216,14 @@ export const QuranReader: React.FC<QuranReaderProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        updateLastReadVerse(selectedChapter, v.verseNumber);
+                        // Open the share UI first. A failure while persisting the
+                        // optional last-read preference must never block sharing.
                         setShareVerse(v);
+                        try {
+                          updateLastReadVerse(selectedChapter, v.verseNumber);
+                        } catch (error) {
+                          console.warn('Could not update last-read position before sharing ayah:', error);
+                        }
                       }}
                       className="min-h-[44px] px-2.5 rounded-xl hover:bg-emerald-950/5 dark:hover:bg-emerald-100/10 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
