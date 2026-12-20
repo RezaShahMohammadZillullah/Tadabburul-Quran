@@ -3,6 +3,7 @@ import { HifzAcademyLiveWorkspace } from './HifzAcademyLiveWorkspace';
 import { ForcedPasswordChange, StudentCredentialsManager } from './StudentCredentialsManager';
 import { AcademyAccountManagement } from './AcademyAccountManagement';
 import { CertificateManager } from './CertificateManager';
+import { makeTx } from '../../config/localize';
 
 type ApiUser = { id: number; must_change_password?: number | boolean; role: 'principal' | 'ustad' | 'student' | 'vartex_admin'; display_name: string; academy_id: number; academy_name?: string; academy_code?: string; academy_brand_color?: string; academy_logo_url?: string | null; csrfToken?: string };
 type Lesson = { id: number; student_user_id: number; student_name: string; student_roll?: string | null; lesson_type: 'new_sabaq'|'sabqi'|'amukhta'; surah_id: number; from_ayah: number; to_ayah: number; due_date?: string; notes?: string; status: string };
@@ -12,7 +13,7 @@ type LiveSession = { id:number; session_date:string; session_type:'fajr'|'maghri
 type AttendanceRow = { id:number; session_id?:number|null; student_user_id:number; student_name:string; roll?:string|null; source:'jitsi'|'whatsapp'|'hifz_live'; record_type?:'live_session'|'hifz_live'; ustad_name?:string|null; status:'pending'|'verified'|'rejected'; checkin_at:string; session_date:string; session_type:string; duration_seconds?:number|null; verification_note?:string|null };
 declare global { interface Window { JitsiMeetExternalAPI?: new (domain:string, options:any)=>any } }
 const LiveJitsiRoom: React.FC<{roomUrl:string; role:string; lang?:'bn'|'en'; onJoined:()=>void; onLeft:()=>void; onClose:()=>void}> = ({roomUrl,role,lang='bn',onJoined,onLeft,onClose}) => {
- const tx=(bn:string,en:string)=>lang==='bn'?bn:en;
+ const tx = makeTx(lang === 'bn' ? 'bn' : 'en');
  const host=useRef<HTMLDivElement|null>(null);const apiRef=useRef<any>(null);const [participants,setParticipants]=useState<Array<{participantId:string;displayName:string}>>([]);
  const refreshParticipants=async()=>{try{const list=await apiRef.current?.getParticipantsInfo?.();if(Array.isArray(list))setParticipants(list.map((p:any)=>({participantId:String(p.participantId||p.id),displayName:String(p.displayName||'Participant')})).filter(p=>p.participantId));}catch{/* provider may not expose participant metadata */}};const joinedRef=useRef(onJoined);const leftRef=useRef(onLeft);joinedRef.current=onJoined;leftRef.current=onLeft;
  useEffect(()=>{let api:any=null;let cancelled=false;const start=()=>{if(cancelled||!host.current||!window.JitsiMeetExternalAPI)return;const parsed=new URL(roomUrl);const roomName=decodeURIComponent(parsed.pathname.replace(/^\//,''));api=new window.JitsiMeetExternalAPI(parsed.hostname,{roomName,parentNode:host.current,jwt:parsed.searchParams.get('jwt')||undefined,configOverwrite:{startAudioOnly:true,startWithVideoMuted:true,startWithAudioMuted:role==='principal',prejoinPageEnabled:false,disableDeepLinking:true,toolbarButtons:role==='principal'?['hangup']:['microphone','hangup']},interfaceConfigOverwrite:{TOOLBAR_BUTTONS:role==='principal'?['hangup']:['microphone','hangup']}});apiRef.current=api;api.addListener('videoConferenceJoined',()=>{joinedRef.current();void refreshParticipants();});api.addListener('videoConferenceLeft',()=>leftRef.current());api.addListener('participantJoined',()=>void refreshParticipants());api.addListener('participantLeft',()=>void refreshParticipants());};if(window.JitsiMeetExternalAPI)start();else{let script=document.querySelector<HTMLScriptElement>('script[data-jitsi-external-api]');if(!script){script=document.createElement('script');script.src='https://'+new URL(roomUrl).hostname+'/external_api.js';script.async=true;script.dataset.jitsiExternalApi='true';document.head.appendChild(script);}script.addEventListener('load',start);}return()=>{cancelled=true;try{api?.dispose();apiRef.current=null;}catch{}};},[roomUrl]);
@@ -651,7 +652,7 @@ export const MdoHsAcademyPortal: React.FC<{onClose?:()=>void;lang?:'bn'|'en';onC
   const inputClass='w-full rounded-xl border border-slate-300 dark:border-emerald-900 bg-white dark:bg-slate-900 px-3 py-2 text-sm';
   const brandColor = user?.academy_brand_color || '#065F46';
   const isBn = lang === 'bn';
-  const tx = (bn:string,en:string) => isBn ? bn : en;
+  const tx = makeTx(isBn ? 'bn' : 'en');
   const vartexLogo = `${import.meta.env.BASE_URL}vartex-icon.png`;
   const buttonClass='rounded-xl bg-[var(--academy-brand-color)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
   return <div ref={portalScrollRef} onScroll={e=>savePortalScroll(e.currentTarget.scrollTop)} className="fixed inset-0 z-[100] overflow-y-auto bg-slate-50 dark:bg-[#07110e] text-slate-900 dark:text-slate-100" style={{'--academy-brand-color':brandColor} as React.CSSProperties}>

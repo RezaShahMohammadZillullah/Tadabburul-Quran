@@ -74,3 +74,27 @@ test('overrides do not mutate shared defaults', () => {
   buildCoachingConfig({ nameEn: 'X' });
   assert.equal(COACHING_DEFAULT_CONFIG.name.en, 'Coaching Center');
 });
+
+import { applyTerms, makeTx } from '../src/config/localize';
+
+test('localize: identity for madrasa builds', () => {
+  assert.equal(applyTerms('উস্তাদের প্যানেল · Ustad Panel', 'bn', false), 'উস্তাদের প্যানেল · Ustad Panel');
+  assert.equal(makeTx('en', false)('উস্তাদ', 'Ustad Panel'), 'Ustad Panel');
+  assert.equal(makeTx('bn', false)('উস্তাদ', 'Ustad Panel'), 'উস্তাদ');
+});
+
+test('localize: coaching renames roles and institute in both languages', () => {
+  assert.equal(applyTerms('উস্তাদের প্যানেল', 'bn', true), 'শিক্ষকের প্যানেল');
+  assert.equal(applyTerms('ওস্তাদ নির্ধারিত হয়নি', 'bn', true), 'শিক্ষক নির্ধারিত হয়নি');
+  assert.equal(applyTerms('প্রিন্সিপাল ড্যাশবোর্ড', 'bn', true), 'অ্যাডমিন ড্যাশবোর্ড');
+  assert.equal(applyTerms('মাদরাসা প্যানেল', 'bn', true), 'কোচিং সেন্টার প্যানেল');
+  assert.equal(applyTerms('Ustad Panel', 'en', true), 'Teacher Panel');
+  assert.equal(applyTerms('Assigned ustads', 'en', true), 'Assigned teachers');
+  assert.equal(applyTerms('Principal approves', 'en', true), 'Admin approves');
+  assert.equal(applyTerms('Madrasa name', 'en', true), 'Coaching Center name');
+});
+
+test('localize: does not break unrelated words (সবকিছু must survive)', () => {
+  assert.equal(applyTerms('সবকিছু ঠিক আছে', 'bn', true), 'সবকিছু ঠিক আছে');
+  assert.equal(makeTx('bn', true)('শিক্ষার্থী', 'Student'), 'শিক্ষার্থী');
+});

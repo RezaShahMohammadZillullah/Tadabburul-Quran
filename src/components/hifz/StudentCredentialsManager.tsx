@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { makeTx } from '../../config/localize';
 
 type CredentialsRole = 'principal' | 'vartex_admin';
 type CredentialRow = {
@@ -17,7 +18,7 @@ const csvCell = (value: unknown) => {
 
 export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: string; request: RequestFn; upload: UploadFn; defaultAcademyCode?: string; lang?: 'bn'|'en'}> = ({ role, csrf, request, upload, defaultAcademyCode = '', lang = 'bn' }) => {
   const isBn = lang === 'bn';
-  const tx = (bn:string,en:string) => isBn ? bn : en;
+  const tx = makeTx(isBn ? 'bn' : 'en');
   const statusLabel = (value:string) => {
     if (!isBn) return value;
     const labels:Record<string,string> = {approved:'অনুমোদিত',pending:'অনুমোদনের অপেক্ষায়',active:'সক্রিয়',inactive:'নিষ্ক্রিয়',rejected:'প্রত্যাখ্যাত',suspended:'স্থগিত',released:'অব্যাহতি',primary:'প্রাথমিক',mid:'মধ্যম',pro:'উন্নত'};
@@ -170,7 +171,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
 };
 
 export const ForcedPasswordChange: React.FC<{csrf:string;minimumLength:number;request:RequestFn;onSuccess:()=>void|Promise<void>;lang?:'bn'|'en'}> = ({csrf,minimumLength,request,onSuccess,lang='bn'}) => {
-  const tx = (bn:string,en:string) => lang === 'bn' ? bn : en;
+  const tx = makeTx(lang === 'bn' ? 'bn' : 'en');
   const [currentPassword,setCurrentPassword]=useState('');
   const [newPassword,setNewPassword]=useState('');
   const [confirmPassword,setConfirmPassword]=useState('');

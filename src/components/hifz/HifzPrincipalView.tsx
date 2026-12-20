@@ -31,6 +31,7 @@ import {
   toBnDigits,
 } from '../../data/hifzDemoData';
 import { VartexAudioRoomModal } from './VartexAudioRoomModal';
+import { makeTx } from '../../config/localize';
 
 interface HifzPrincipalViewProps {
   lang?: 'bn' | 'en';
@@ -85,7 +86,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   onSetStudentMicState,
   getRoomUrl,
 }) => {
-  const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
+  const tx = makeTx(lang === 'bn' ? 'bn' : 'en');
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
   const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [searchText, setSearchText] = useState('');

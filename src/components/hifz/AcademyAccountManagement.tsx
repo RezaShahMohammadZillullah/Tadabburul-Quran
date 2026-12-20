@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { makeTx } from '../../config/localize';
 
 type RequestFn = (path: string, method?: string, body?: unknown, csrf?: string) => Promise<any>;
 type AccountRow = { id?: number; user_id?: number; display_name?: string; name?: string; roll?: string|null; student_id?: string|null; phone?: string|null; email?: string|null; status?: string; account_status?: string; ustad_name?: string|null; specialty?: string|null };
@@ -6,7 +7,7 @@ type Props = { csrf: string; request: RequestFn; lang?: 'bn'|'en' };
 
 export const AcademyAccountManagement: React.FC<Props> = ({ csrf, request, lang = 'bn' }) => {
   const bn = lang === 'bn';
-  const tx = (b:string,e:string) => bn ? b : e;
+  const tx = makeTx(bn ? 'bn' : 'en');
   const [students,setStudents] = useState<AccountRow[]>([]);
   const [ustads,setUstads] = useState<AccountRow[]>([]);
   const [kind,setKind] = useState<'student'|'ustad'>('student');
