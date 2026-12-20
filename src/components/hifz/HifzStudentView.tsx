@@ -526,9 +526,6 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     ? []
     : availableLessonTypes ?? (['নতুন সবক', 'সবকী', 'আমুখতা'] as HifzLessonType[]);
   const hasAssignedLesson = isQaidaAssignment || availableLessonTypes === undefined || availableLessonTypes.includes(lessonType);
-  const activeReadingLabel = isQaidaAssignment
-    ? `কায়দা পাঠ ${toBnDigits(currentStudent.qaidaLessonNumber || 1)}`
-    : activeRangeText;
 
   const newSabakRange = resolveStudentLessonRange(currentStudent, 'নতুন সবক');
   const sabakiRange = resolveStudentLessonRange(currentStudent, 'সবকী');
@@ -550,6 +547,9 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     amukhtaRange.toAyah
   );
   const activeRangeText = formatSurahRangeBn(surahId, fromAyah, toAyah);
+  const activeReadingLabel = isQaidaAssignment
+    ? `কায়দা পাঠ ${toBnDigits(currentStudent.qaidaLessonNumber || 1)}`
+    : activeRangeText;
 
   return (
     <div className="space-y-6">
