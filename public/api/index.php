@@ -2173,12 +2173,14 @@ try {
 
         $nextNotes = trim((string) ($active['notes'] ?? ''));
         if ($nextNotes === '') $nextNotes = 'Live class next assignment';
+        // Preserve the established Hifz flow (new Sabaq); Qaida and Quran retain their assigned lesson type.
+        $nextLessonType = $subject === 'hifz' ? 'new_sabaq' : (string) $active['lesson_type'];
         $db->prepare("INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at,subject,qaida_lesson_number) VALUES(?,?,?,?,?,?,?,NULL,?,'active',?,?,?,?)")
             ->execute([
                 (int) $user['academy_id'],
                 $studentId,
                 (int) $user['id'],
-                (string) $active['lesson_type'],
+                $nextLessonType,
                 $nextSurah,
                 $nextFrom,
                 $nextTo,
