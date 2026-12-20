@@ -1,6 +1,32 @@
 # Coaching Center Edition — Refactor Plan (branch: coaching-center)
 
-Status: PLAN ONLY. No application code changed. Base: origin/Academy @ 7534813.
+## OWNER INTENT (what the owner asked for)
+Turn the existing online madrasa (Academy) app into an online coaching/school platform WITHOUT changing its structure and features, so that a new institute (admission coaching, O/A level, school, other subjects) is created by replacing config + syllabus/content only. The madrasa app itself must keep working exactly as before.
+Standing rules: `main` is never modified until the owner says final and gives permission; all work stays on branch `coaching-center`; `main` is protected by the GitHub ruleset "Main Protection" (active, verified 2026-12-20).
+Owner decisions: separate deployment per institute; first target admission coaching (university admission + O/A level); MySQL acceptable; UI Bangla + English.
+Owner permission: Claude may continue working autonomously on `coaching-center` (push to this branch only) until it needs to write to `main`.
+
+## PROGRESS TRACKER (updated after every step; newest status here)
+Last updated: 2026-12-20
+
+| Phase | What | Status |
+|---|---|---|
+| Setup | Branch `coaching-center` created from Academy, pushed | DONE |
+| Setup | `main` protection ruleset verified active | DONE |
+| P0 | Read-only audit (docs/COACHING_CENTER_AUDIT.md) | DONE |
+| P1 | Institution config + terminology map + feature flags + `coaching` edition + bilingual labels | IN PROGRESS |
+| P2 | UI role names (Ustad->Teacher, Principal->Admin), DB roles unchanged | TODO |
+| P3 | DB abstraction + MySQL support, generic content tables (subjects/chapters/lessons) | TODO |
+| P4 | Coaching modules: courses, batches/routine, recorded+live classes, MCQ mock tests, assignments, results/rank, fees, notices | TODO |
+| P5 | Content packs (CSV/JSON syllabus import), demo pack for admission + O/A level | TODO |
+| P6 | New-institute provisioning script, staging test, owner review, final (main only with owner permission) | TODO |
+
+## PROGRESS LOG
+- 2026-12-20: Branch created and pushed; plan + P0 audit written; owner decisions recorded; main protection verified. Starting P1.
+
+---
+
+Base: origin/Academy @ c786608.
 Rules: `main` is never touched; this branch is not merged or deployed without the owner's explicit permission.
 
 ## Goal
