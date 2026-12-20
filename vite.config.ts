@@ -2,16 +2,28 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, loadEnv} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+import {buildCoachingConfig} from './src/config/institution';
+import {transformCoachingHtml} from './src/config/coachingHtml';
 
 const ACTIVE_SRC_IMAGES = new Set([
   'sanctuary_hero_banner_1795241307868.jpg',
   'quran_sanctuary_backdrop_1795241308205.jpg',
 ]);
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
   const rootDir = import.meta.dirname;
+  const isCoaching = mode === 'coaching';
+  const env = loadEnv(mode, rootDir, 'VITE_');
+  const coachingCfg = buildCoachingConfig({
+    nameBn: env.VITE_INSTITUTION_NAME_BN,
+    nameEn: env.VITE_INSTITUTION_NAME_EN,
+    taglineBn: env.VITE_INSTITUTION_TAGLINE_BN,
+    taglineEn: env.VITE_INSTITUTION_TAGLINE_EN,
+    brandColor: env.VITE_BRAND_COLOR,
+    defaultLanguage: env.VITE_DEFAULT_LANGUAGE,
+  });
   const basePath = (process.env.VITE_BASE_PATH || '/').replace(/\/?$/, '/');
   return {
     base: basePath,
@@ -35,20 +47,21 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: basePath,
-          name: 'Tadabburul Quran · তাদাব্বুরুল কুরআন',
-          short_name: 'Tadabburul Quran',
-          description:
-            'কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী — Vartex Engineering কর্তৃক নির্মিত অফলাইন কুরআন, হিফজুল কুরআন, কেবলা কম্পাস ও নামাজের সময়সূচি অ্যাপ।',
-          lang: 'bn',
+          name: isCoaching ? `${coachingCfg.name.en} · ${coachingCfg.name.bn}` : 'Tadabburul Quran · তাদাব্বুরুল কুরআন',
+          short_name: isCoaching ? coachingCfg.name.en : 'Tadabburul Quran',
+          description: isCoaching
+            ? `${coachingCfg.tagline.bn} — ${coachingCfg.tagline.en}`
+            : 'কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী — Vartex Engineering কর্তৃক নির্মিত অফলাইন কুরআন, হিফজুল কুরআন, কেবলা কম্পাস ও নামাজের সময়সূচি অ্যাপ।',
+          lang: isCoaching ? coachingCfg.defaultLanguage : 'bn',
           dir: 'ltr',
-          theme_color: '#065F46',
+          theme_color: isCoaching ? coachingCfg.brandColor : '#065F46',
           background_color: '#07110E',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: basePath,
           scope: basePath,
-          categories: ['books', 'education', 'lifestyle'],
-          shortcuts: [
+          categories: isCoaching ? ['education'] : ['books', 'education', 'lifestyle'],
+          shortcuts: isCoaching ? [] : [
             {
               name: 'কোরআন পড়ুন',
               short_name: 'কোরআন',
@@ -232,6 +245,13 @@ export default defineConfig(() => {
           },
         };
       })(),
+      // Coaching builds replace the Quran SEO/branding head with the institute's own.
+      {
+        name: 'coaching-html-head',
+        transformIndexHtml(html: string) {
+          return isCoaching ? transformCoachingHtml(html, coachingCfg) : html;
+        },
+      },
     ],
     resolve: {
       alias: {

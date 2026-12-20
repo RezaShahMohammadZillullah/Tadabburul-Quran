@@ -9,13 +9,14 @@
     "build": "vite build --mode standard",
     "build:standard": "vite build --mode standard",
     "build:enterprise": "vite build --mode enterprise",
+    "build:coaching": "vite build --mode coaching",
     "build:pack": "npm run build:standard && python3 scripts/create_app_pack.py",
     "build:enterprise-pack": "python3 scripts/create_enterprise_pack.py",
     "backup:github": "python3 scripts/create_github_backup.py",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/voiceCommandParser.test.ts",
+    "test": "tsx --test tests/voiceCommandParser.test.ts tests/institutionConfig.test.ts tests/coachingHtml.test.ts",
     "build:enterprise-cpanel-pack": "python3 scripts/create_enterprise_cpanel_pack.py"
   },
   "dependencies": {

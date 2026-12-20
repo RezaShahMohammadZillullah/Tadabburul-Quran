@@ -8,6 +8,8 @@ interface EnterpriseAcademyModalProps {
   onChangeLang?: (lang: LanguageCode) => void;
   open: boolean;
   forcePortal?: boolean;
+  /** Coaching edition: there is no Main App to return to, so hide that button. */
+  hideMainApp?: boolean;
   onOpen?: () => void;
   onClose: () => void;
 }
@@ -17,6 +19,7 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
   onChangeLang,
   open,
   forcePortal = false,
+  hideMainApp = false,
   onOpen,
   onClose,
 }) => {
@@ -33,7 +36,7 @@ export const EnterpriseAcademyModal: React.FC<EnterpriseAcademyModalProps> = ({
     // Keep the authenticated portal mounted while the user visits the Main App.
     // This preserves the active role panel, selected sub-view, form state and scroll position.
     return <div className={open ? 'contents' : 'hidden'} aria-hidden={!open}>
-      <MdoHsAcademyPortal lang={lang} onChangeLang={onChangeLang} onClose={onClose} isVisible={open} />
+      <MdoHsAcademyPortal lang={lang} onChangeLang={onChangeLang} onClose={hideMainApp ? undefined : onClose} isVisible={open} />
     </div>;
   }
 

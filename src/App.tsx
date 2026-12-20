@@ -30,6 +30,7 @@ import {
 import { TRANSLATIONS } from './i18n/translations';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import { calculatePrayerSchedule } from './utils/astronomy';
+import CoachingApp from './CoachingApp';
 
 const IS_ENTERPRISE_EDITION = import.meta.env.MODE === 'enterprise' || (typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'academy.vartexengg.com');
 const IS_STAGING_DEPLOYMENT = import.meta.env.VITE_STAGING_DEPLOYMENT === 'true' || (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/academy-update');
@@ -81,7 +82,7 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
-export default function App() {
+function StandardApp() {
   const [navState, setNavState] = useState<NavigationPoint>({
     tab: 'prayers',
     chapterId: null,
@@ -1120,4 +1121,11 @@ export default function App() {
       )}
     </div>
   );
+}
+
+// Edition switch: the coaching build gets its own shell; Standard/Enterprise are unchanged.
+const IS_COACHING_EDITION = import.meta.env.MODE === 'coaching';
+
+export default function App() {
+  return IS_COACHING_EDITION ? <CoachingApp /> : <StandardApp />;
 }
