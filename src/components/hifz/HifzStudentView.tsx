@@ -855,11 +855,11 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
       </section>
 
       {/* Main Two-Column Reading + Recording Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 gap-5 items-start">
         {/* Left: Hidden Mushaf / 20%-50%-100% Off Reading Stage */}
         {/* Qaida assignments use the shared recorder but do not render a Quran ayah range. */}
         {currentStudent.curriculumSubject === 'qaida' ? (
-          <section className="lg:col-span-7 bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900/80 rounded-2xl p-3 sm:p-4">
+          <section className="row-start-2 w-full bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900/80 rounded-2xl p-3 sm:p-4">
             <QaidaView
               lang={lang}
               onOpenQuranLocation={() => {}}
@@ -868,7 +868,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
             />
           </section>
         ) : (
-        <section className="lg:col-span-7 bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-5">
+        <section className="row-start-2 w-full bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-emerald-950/60">
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
@@ -1063,10 +1063,10 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         )}
 
         {/* Right Aside: Recorder & Recent Submissions */}
-        <aside className="lg:col-span-5 space-y-5">
+        <aside className="contents">
           <div
             ref={recorderCardRef}
-            className={`rounded-2xl p-5 border transition-all duration-300 ${
+            className={`row-start-1 w-full rounded-2xl p-5 border transition-all duration-300 ${
               recorderHighlighted || isRecording || recordedAudioUrl
                 ? 'bg-emerald-50/40 dark:bg-emerald-950/30 border-emerald-500 ring-2 ring-emerald-500/80 shadow-lg shadow-emerald-700/15'
                 : 'bg-white dark:bg-[#0C1B16] border-slate-200 dark:border-emerald-950/80'
@@ -1272,7 +1272,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
           </div>
 
           {/* Student Recent Submissions */}
-          <div className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-5">
+          <div className="row-start-3 w-full bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-5">
             <audio
               ref={subAudioRef}
               onEnded={() => setPlayingSubId(null)}
