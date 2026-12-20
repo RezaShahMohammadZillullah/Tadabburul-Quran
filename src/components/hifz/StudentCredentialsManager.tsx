@@ -41,7 +41,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try { const result = await request('/student-credentials'); setRows(result.items || []); }
-    catch (e) { setError(e instanceof Error ? e.message : 'শিক্ষার্থীর তথ্য লোড হয়নি'); }
+    catch (e) { setError(e instanceof Error ? e.message : tx('শিক্ষার্থীর তথ্য লোড হয়নি','Could not load student details')); }
     finally { setLoading(false); }
   }, [request]);
   useEffect(() => { void load(); }, [load]);
@@ -61,7 +61,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     const anchor = document.createElement('a'); anchor.href = url;
     anchor.download = role === 'vartex_admin' ? 'vartex-all-academy-student-credentials.csv' : 'academy-student-credentials.csv';
     anchor.click(); URL.revokeObjectURL(url);
-    setNotice('CSV ফাইল তৈরি হয়েছে। নিরাপদ স্থানে সংরক্ষণ করুন।');
+    setNotice(tx('CSV ফাইল তৈরি হয়েছে। নিরাপদ স্থানে সংরক্ষণ করুন।','CSV file created. Store it in a safe place.'));
   };
 
   const downloadTemplate = () => {
@@ -79,8 +79,8 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
   };
 
   const importRoster = async () => {
-    if (!rosterFile) { setError('প্রথমে CSV বা Excel ফাইল নির্বাচন করুন।'); return; }
-    if (role === 'vartex_admin' && !targetAcademyCode.trim()) { setError('Import-এর জন্য Academy Code লিখুন।'); return; }
+    if (!rosterFile) { setError(tx('প্রথমে CSV বা Excel ফাইল নির্বাচন করুন।','Select a CSV or Excel file first.')); return; }
+    if (role === 'vartex_admin' && !targetAcademyCode.trim()) { setError(tx('Import-এর জন্য Academy Code লিখুন।','Enter the Academy Code for the import.')); return; }
     setImportBusy(true); setError(''); setNotice(''); setImportResult(null);
     try {
       const result = await upload('/student-credentials/import', rosterFile, {
@@ -89,7 +89,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       }, csrf);
       setImportResult(result);
       setRosterFile(null);
-      setNotice(result.created + 'টি account তৈরি হয়েছে; ' + result.failed + 'টি row গ্রহণ করা যায়নি। সব account Principal approval-এর অপেক্ষায় আছে।');
+      setNotice(tx(result.created + 'টি account তৈরি হয়েছে; ' + result.failed + 'টি row গ্রহণ করা যায়নি। সব account Principal approval-এর অপেক্ষায় আছে।', result.created + ' account(s) created; ' + result.failed + ' row(s) rejected. All accounts are waiting for Principal approval.'));
       await load();
     } catch (e) {
       const message = e instanceof Error ? e.message : tx('তালিকা আমদানি সম্পন্ন হয়নি','Roster import failed');
@@ -116,7 +116,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
     try {
       const result = await request('/student-credentials/' + row.user_id + '/reset-password','POST',{},csrf);
       setOneTimeCredential({name:result.studentName,academy:result.academyCode,password:result.temporaryPassword});
-      setNotice('নতুন Temporary Password একবারের জন্য দেখানো হয়েছে। নিরাপদভাবে শিক্ষার্থী/অভিভাবকের কাছে পৌঁছে দিন।');
+      setNotice(tx('নতুন Temporary Password একবারের জন্য দেখানো হয়েছে। নিরাপদভাবে শিক্ষার্থী/অভিভাবকের কাছে পৌঁছে দিন।','A new temporary password is shown only once. Deliver it safely to the student/guardian.'));
     } catch (e) { setError(e instanceof Error ? e.message : tx('পাসওয়ার্ড রিসেট হয়নি','Password reset failed')); }
     finally { setResettingId(null); }
   };
@@ -154,7 +154,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       <button type="button" className="rounded-lg border border-amber-700 px-3 py-1.5" onClick={() => { void navigator.clipboard?.writeText(oneTimeCredential.password); }}>{tx('পাসওয়ার্ড কপি','Copy Password')}</button>
       <p className="text-xs">{tx('এই পাসওয়ার্ড আর দেখানো হবে না। পৃষ্ঠা বন্ধ বা রিফ্রেশ করলে এটি হারিয়ে যাবে।','This password will not be shown again. It will be lost if you close or refresh this page.')}</p>
     </div>}
-    {loading ? <p className="text-sm text-slate-500">তথ্য লোড হচ্ছে…</p> : filtered.length === 0 ? <p className="text-sm text-slate-500">কোনো শিক্ষার্থী পাওয়া যায়নি।</p> :
+    {loading ? <p className="text-sm text-slate-500">{tx('তথ্য লোড হচ্ছে…','Loading…')}</p> : filtered.length === 0 ? <p className="text-sm text-slate-500">{tx('কোনো শিক্ষার্থী পাওয়া যায়নি।','No students found.')}</p> :
       <div className="overflow-x-auto"><table className="w-full text-left text-xs sm:text-sm">
         <thead><tr className="border-b text-slate-500"><th className="p-2">{tx('একাডেমি','Academy')}</th><th className="p-2">{tx('শিক্ষার্থী / আইডি','Student / ID')}</th><th className="p-2">{tx('লগইন ইমেইল / মোবাইল','Login Email / Mobile')}</th><th className="p-2">{tx('অবস্থা','Status')}</th><th className="p-2">{tx('সর্বশেষ লগইন','Last Login')}</th><th className="p-2">{tx('কাজ','Action')}</th></tr></thead>
         <tbody>{filtered.map(row => <tr key={row.user_id} className="border-b last:border-0">
@@ -178,10 +178,10 @@ export const ForcedPasswordChange: React.FC<{csrf:string;minimumLength:number;re
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const submit=async(event:React.FormEvent)=>{event.preventDefault();setError('');
-    if(newPassword.length<minimumLength){setError('কমপক্ষে '+minimumLength+' অক্ষরের Password দিন।');return;}
-    if(newPassword!==confirmPassword){setError('নতুন Password দুটি মিলছে না।');return;}
+    if(newPassword.length<minimumLength){setError(tx('কমপক্ষে '+minimumLength+' অক্ষরের Password দিন।','Enter a password of at least '+minimumLength+' characters.'));return;}
+    if(newPassword!==confirmPassword){setError(tx('নতুন Password দুটি মিলছে না।','The two new passwords do not match.'));return;}
     setBusy(true);try{await request('/auth/change-password','POST',{currentPassword,newPassword},csrf);setCurrentPassword('');setNewPassword('');setConfirmPassword('');await onSuccess();}
-    catch(e){setError(e instanceof Error?e.message:'Password পরিবর্তন হয়নি');}finally{setBusy(false);}
+    catch(e){setError(e instanceof Error?e.message:tx('Password পরিবর্তন হয়নি','Password was not changed'));}finally{setBusy(false);}
   };
   return <section className="mx-auto max-w-lg rounded-2xl bg-white dark:bg-slate-900 p-5 space-y-3">
     <h2 className="text-lg font-bold">{tx('নতুন পাসওয়ার্ড নির্ধারণ করুন','Set a new password')}</h2>

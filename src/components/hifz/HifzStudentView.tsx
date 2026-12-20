@@ -111,7 +111,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 }) => {
   const tx = makeTx(lang === 'bn' ? 'bn' : 'en');
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
-  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: tx('ওস্তাদ নির্ধারিত হয়নি','Ustad not assigned'), specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const recorderCardRef = useRef<HTMLDivElement | null>(null);
 
@@ -149,7 +149,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         if (active && action !== 'leave') setPresenceNotice(null);
       } catch (error) {
         if (active && action !== 'leave') {
-          setPresenceNotice(error instanceof Error ? error.message : 'রুমে উপস্থিতি সংরক্ষণ করা যায়নি।');
+          setPresenceNotice(error instanceof Error ? error.message : tx('রুমে উপস্থিতি সংরক্ষণ করা যায়নি।','Could not save room attendance.'));
         }
       }
     };
@@ -474,7 +474,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
   const handleSubmitToUstad = async () => {
     if (!recordedAudioUrl) return;
-    if (!hasAssignedLesson) { setMicMessage('এই পাঠের ধরনটি Ustad এখনো নির্ধারণ করেননি।'); return; }
+    if (!hasAssignedLesson) { setMicMessage(tx('এই পাঠের ধরনটি Ustad এখনো নির্ধারণ করেননি।','The Ustad has not set the type of this lesson yet.')); return; }
     setMicMessage(null);
     try {
       await onSubmitRecitation({
@@ -502,7 +502,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
       setRevealedWordKeys({});
       setMicMessage(null);
     } catch (error) {
-      setMicMessage(error instanceof Error ? error.message : 'পাঠ জমা দেওয়া যায়নি। আবার চেষ্টা করুন।');
+      setMicMessage(error instanceof Error ? error.message : tx('পাঠ জমা দেওয়া যায়নি। আবার চেষ্টা করুন।','Could not submit the lesson. Please try again.'));
     }
   };
 
@@ -588,7 +588,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
               <button
                 type="button"
                 onClick={() => onDismissNotification(n.id)}
-                aria-label="নোটিশ বন্ধ করুন"
+                aria-label={tx('নোটিশ বন্ধ করুন','Dismiss notice')}
                 className="p-1 text-amber-700 dark:text-amber-300 hover:opacity-75 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
@@ -607,7 +607,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                 ? `${currentStudent.qaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : currentStudent.qaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'} · পাঠ ${toBnDigits(currentStudent.qaidaLessonNumber || 1)}`
                 : `${currentStudent.curriculumSubject === 'quran' ? 'কুরআন তিলাওয়াত' : 'হিফজ'} · ${activeReadingLabel}`}
             </h3>
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">ওস্তাদ: {currentUstad.nameBn || 'নির্ধারিত হয়নি'}</p>
+            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">ওস্তাদ: {currentUstad.nameBn || tx('নির্ধারিত হয়নি','Not assigned')}</p>
           </div>
           <span className="rounded-full bg-white dark:bg-[#0C1B16] border border-emerald-200 dark:border-emerald-900 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:text-emerald-200">বর্তমান অ্যাসাইনমেন্ট</span>
         </div>

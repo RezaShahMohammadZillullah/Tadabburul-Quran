@@ -88,7 +88,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 }) => {
   const tx = makeTx(lang === 'bn' ? 'bn' : 'en');
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
-  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: tx('ওস্তাদ নির্ধারিত হয়নি','Ustad not assigned'), specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [searchText, setSearchText] = useState('');
   const [ustadFilter, setUstadFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'reviewed' | 'pending' | 'retry' | 'missing'>('all');
@@ -256,12 +256,12 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
 
   const handleOpenSubmissionInUstad = async () => {
     if (!inspectedData) return;
-    setReviewRequestStatus('কাজটি সম্পন্ন করা হচ্ছে…');
+    setReviewRequestStatus(tx('কাজটি সম্পন্ন করা হচ্ছে…','Working on it…'));
     try {
       await onOpenSubmissionInUstad(inspectedData.sub.id);
-      setReviewRequestStatus('সম্পন্ন হয়েছে।');
+      setReviewRequestStatus(tx('সম্পন্ন হয়েছে।','Done.'));
     } catch (error) {
-      setReviewRequestStatus(error instanceof Error ? error.message : 'কাজটি সম্পন্ন করা যায়নি।');
+      setReviewRequestStatus(error instanceof Error ? error.message : tx('কাজটি সম্পন্ন করা যায়নি।','The action could not be completed.'));
     }
   };
 
@@ -286,18 +286,18 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
   const handleSendDirective = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!notifMessage.trim()) return;
-    setNotifStatus('নির্দেশনা পাঠানো হচ্ছে…');
+    setNotifStatus(tx('নির্দেশনা পাঠানো হচ্ছে…','Sending instruction…'));
     try {
       if (notifMode === 'ustad') {
         await onSendNotification({
           targetType: 'ustad',
           targetId: notifUstadTarget,
           senderRole: 'principal',
-          senderNameBn: 'প্রিন্সিপাল',
+          senderNameBn: tx('প্রিন্সিপাল','Principal'),
           messageBn: notifMessage.trim(),
         });
         if (notifUstadTarget === 'all') {
-          setNotifStatus('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে');
+          setNotifStatus(tx('সকল ওস্তাদ ও সকল ছাত্রের কাছে (সম্পূর্ণ একাডেমি) নির্দেশনা পাঠানো হয়েছে','Instruction sent to all Ustads and all students (entire academy)'));
         } else {
           const name = ustadDirectory.find((u) => u.id === notifUstadTarget)?.nameBn ?? 'নির্বাচিত ওস্তাদ';
           setNotifStatus(`${name} ও তাঁর ব্যাচের সকল ছাত্রের কাছে নির্দেশনা পাঠানো হয়েছে`);
@@ -305,14 +305,14 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
       } else {
         const stu = students.find((s) => s.id === notifStudentTarget) ?? students[0];
         if (!stu) {
-          setNotifStatus('নির্দেশনা পাঠানোর জন্য কোনো শিক্ষার্থী নির্বাচন করা হয়নি।');
+          setNotifStatus(tx('নির্দেশনা পাঠানোর জন্য কোনো শিক্ষার্থী নির্বাচন করা হয়নি।','No student was selected to send the instruction to.'));
           return;
         }
         await onSendNotification({
           targetType: 'student',
           targetId: stu.id,
           senderRole: 'principal',
-          senderNameBn: 'প্রিন্সিপাল',
+          senderNameBn: tx('প্রিন্সিপাল','Principal'),
           messageBn: notifMessage.trim(),
         });
         const uName = ustadDirectory.find((u) => u.id === stu.ustadId)?.nameBn ?? 'দায়িত্বপ্রাপ্ত ওস্তাদ';
@@ -743,7 +743,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               placeholder={
                 notifMode === 'ustad'
                   ? 'নির্বাচিত ওস্তাদের জন্য নির্দেশনা লিখুন...'
-                  : 'ছাত্রের জন্য প্রাইভেট নির্দেশনা লিখুন (তাঁর ওস্তাদও দেখতে পাবেন)...'
+                  : tx('ছাত্রের জন্য প্রাইভেট নির্দেশনা লিখুন (তাঁর ওস্তাদও দেখতে পাবেন)...','Write a private instruction for the student (their Ustad can also see it)...')
               }
               className="flex-1 min-h-[40px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-900 dark:text-white"
             />
@@ -797,7 +797,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                   setIsPlayingAudio(false);
                   setInspectedSubId(null);
                 }}
-                aria-label="বন্ধ করুন"
+                aria-label={tx('বন্ধ করুন','Close')}
                 className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-slate-200 dark:border-emerald-900/70 text-slate-600 dark:text-slate-300 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -837,7 +837,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
             <div className="lg:col-span-7 p-3.5 rounded-xl bg-slate-50 dark:bg-[#08130F] border border-slate-200/80 dark:border-emerald-950 text-xs space-y-1">
               <div>
                 <strong>ওস্তাদের মন্তব্য:</strong>{' '}
-                {inspectedData.sub.ustadNote || 'এখনো মন্তব্য দেওয়া হয়নি।'}
+                {inspectedData.sub.ustadNote || tx('এখনো মন্তব্য দেওয়া হয়নি।','No comment has been added yet.')}
               </div>
               <div className="text-emerald-700 dark:text-emerald-300">
                 <strong>পরবর্তী সবক:</strong> {inspectedData.sub.nextSabaqBn}
@@ -912,7 +912,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               />
             </div>
             <select
-              aria-label="ওস্তাদ ফিল্টার"
+              aria-label={tx('ওস্তাদ ফিল্টার','Ustad filter')}
               value={ustadFilter}
               onChange={(e) => setUstadFilter(e.target.value)}
               className="min-h-[40px] max-w-[190px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#08130F] text-xs text-slate-800 dark:text-slate-100 cursor-pointer"
@@ -965,7 +965,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
               type="button"
               onClick={() => setTableNotice(null)}
               className="text-amber-700 dark:text-amber-300 hover:opacity-75 cursor-pointer"
-              aria-label="বন্ধ করুন"
+              aria-label={tx('বন্ধ করুন','Close')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1091,7 +1091,7 @@ export const HifzPrincipalView: React.FC<HifzPrincipalViewProps> = ({
                                 targetType: 'student',
                                 targetId: stu.id,
                                 senderRole: 'principal',
-                                senderNameBn: 'প্রিন্সিপাল',
+                                senderNameBn: tx('প্রিন্সিপাল','Principal'),
                                 messageBn: `আজকের সবক (${rangeLabel}) এখনো জমা হয়নি। দ্রুত পড়া জমা দিন।`,
                               });
                               setRemindedStudents((prev) => ({ ...prev, [stu.id]: true }));

@@ -140,7 +140,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
 }) => {
   const tx = makeTx(lang === 'bn' ? 'bn' : 'en');
   const ustadDirectory = ustads?.length ? ustads : allowDemoFallback ? DEMO_USTADS : [];
-  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: 'ওস্তাদ নির্ধারিত হয়নি', specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
+  const defaultUstad: HifzUstad = ustadDirectory[0] ?? (allowDemoFallback ? DEMO_USTADS[0] : { id: '', nameBn: tx('ওস্তাদ নির্ধারিত হয়নি','Ustad not assigned'), specialtyBn: '', phone: '', batchNameBn: '', batchScheduleBn: '', whatsappGroupUrl: '' });
   const [subTab, setSubTab] = useState<'review' | 'assign'>('assign');
   const [showLiveRoom, setShowLiveRoom] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'reviewed' | 'retry' | 'missing'>(
@@ -448,7 +448,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
           guardianPhone: editPhone.trim(),
         });
       } catch (error) {
-        setAssignErrorMsg(error instanceof Error ? error.message : 'পাঠ বরাদ্দ করা যায়নি।');
+        setAssignErrorMsg(error instanceof Error ? error.message : tx('পাঠ বরাদ্দ করা যায়নি।','Could not assign the lesson.'));
         return;
       }
       setAssignSavedMsg(
@@ -537,7 +537,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onDismissNotification(n.id)}
-                  aria-label="নোটিশ বন্ধ করুন"
+                  aria-label={tx('নোটিশ বন্ধ করুন','Dismiss notice')}
                   className="p-1 text-emerald-700 dark:text-emerald-300 hover:opacity-75 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -626,7 +626,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
           </div>
 
           <select
-            aria-label="বর্তমান ওস্তাদ নির্বাচন"
+            aria-label={tx('বর্তমান ওস্তাদ নির্বাচন','Select current Ustad')}
             value={activeUstadId}
             onChange={(e) => onChangeActiveUstadId(e.target.value)}
             className="min-h-[40px] max-w-[230px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#091511] text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
@@ -1067,7 +1067,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                               } catch (error) {
                                 setReminderErrors((prev) => ({
                                   ...prev,
-                                  [stu.id]: error instanceof Error ? error.message : 'তাগাদা পাঠানো যায়নি',
+                                  [stu.id]: error instanceof Error ? error.message : tx('তাগাদা পাঠানো যায়নি','Could not send the reminder'),
                                 }));
                               }
                             }}
