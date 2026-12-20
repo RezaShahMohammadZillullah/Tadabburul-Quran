@@ -106,7 +106,7 @@ interface HifzUstadViewProps {
     score: number;
     note: string;
     nextRange?: { surahId: number; fromAyah: number; toAyah: number };
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
