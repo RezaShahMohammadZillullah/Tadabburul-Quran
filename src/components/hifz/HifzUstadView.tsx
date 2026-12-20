@@ -105,7 +105,7 @@ interface HifzUstadViewProps {
     student: HifzStudent;
     score: number;
     note: string;
-    nextRange: { surahId: number; fromAyah: number; toAyah: number };
+    nextRange?: { surahId: number; fromAyah: number; toAyah: number };
   }) => void;
 }
 
