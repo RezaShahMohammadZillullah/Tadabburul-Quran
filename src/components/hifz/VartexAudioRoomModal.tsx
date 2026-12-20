@@ -483,7 +483,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>
                   {room.isLive
-                    ? 'নীরব পর্যবেক্ষণ মোড · প্রিন্সিপাল মাইক বন্ধ রেখে একই Hifz রুমে যোগ দেবেন; ওস্তাদ ও ছাত্ররা উপস্থিতি দেখতে পাবেন'
+                    ? 'নীরব পর্যবেক্ষণ মোড · প্রিন্সিপাল মাইক বন্ধ রেখে একই লাইভ ক্লাস রুমে যোগ দেবেন; ওস্তাদ ও ছাত্ররা উপস্থিতি দেখতে পাবেন'
                     : `এই ব্যাচের সেশন এখন বন্ধ (${ustad.batchScheduleBn}) · কেবল এনলিস্টেড ছাত্র তালিকা দেখা যাচ্ছে`}
                 </span>
               </div>
@@ -881,7 +881,7 @@ export const VartexAudioRoomModal: React.FC<VartexAudioRoomModalProps> = ({
                   </p>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-                  সেশন বন্ধ থাকায় এখন কোনো ছাত্র হাত তোলেনি বা লাইভ তিলাওয়াত করছে না। বাম পাশে এই ব্যাচের এনলিস্টেড ছাত্র তালিকা ও তাদের নির্ধারিত সবক দেখতে পাচ্ছেন। সেশন শুরু হলে এখান থেকেই নীরবে তিলাওয়াত শুনতে পারবেন।
+                  সেশন বন্ধ থাকায় এখন কোনো ছাত্র হাত তোলেনি বা লাইভ তিলাওয়াত করছে না। বাম পাশে এই ব্যাচের এনলিস্টেড ছাত্র তালিকা ও তাদের নির্ধারিত পড়া দেখতে পাচ্ছেন। সেশন শুরু হলে এখান থেকেই নীরবে তিলাওয়াত শুনতে পারবেন।
                 </p>
                 {role === 'ustad' && onToggleRoomLive && (
                   <div className="pt-1">
