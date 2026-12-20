@@ -420,7 +420,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     if (subject === 'qaida' || (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah)) {
       const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
       const current = lessons.find(item => Number(item.student_user_id) === studentUserId && item.status === 'active' && (item.subject || 'hifz') === subject);
-      if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
+      // Create the replacement first. If the API rejects it, keep the student's
+      // existing active lesson intact rather than leaving them with no assignment.
       await request('/hifz/lessons', 'POST', {
         studentUserId, subject, lessonType,
         qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
@@ -429,6 +430,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         toAyah: subject === 'qaida' ? 1 : patch.assignedToAyah,
         notes: subject === 'qaida' ? 'curriculum:' + (patch.qaidaCurriculum || currentStudent?.qaidaCurriculum || 'noorani') : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
       }, csrf);
+      if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
       await refresh();
     }
   };
@@ -441,25 +443,12 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     const student = students.find(item => String(item.user_id ?? item.id) === studentId);
     const ustad = ustads.find(item => String(item.user_id ?? item.id) === ustadId);
     if (!student || !ustad) throw new Error('নির্বাচিত শিক্ষার্থী বা ওস্তাদ এই একাডেমিতে পাওয়া যায়নি।');
-    const created = await request('/hifz/lessons', 'POST', {
-      studentUserId: Number(studentId), subject: 'qaida', lessonType: 'new_sabaq',
+    await request('/hifz/lessons', 'POST', {
+      studentUserId: Number(studentId), ustadUserId: Number(ustadId),
+      subject: 'qaida', lessonType: 'new_sabaq',
       qaidaLessonNumber: lessonNumber, surahId: 1, fromAyah: 1, toAyah: 1,
       notes: 'curriculum:' + curriculum,
     }, csrf);
-    try {
-      await request('/students/' + encodeURIComponent(studentId), 'PATCH', { ustadUserId: Number(ustadId) }, csrf);
-    } catch (error) {
-      if (created?.lessonId) {
-        await request('/hifz/lessons/' + created.lessonId, 'PATCH', { status: 'cancelled' }, csrf).catch(() => undefined);
-      }
-      throw error;
-    }
-    const activeQaida = lessons.filter(item =>
-      Number(item.student_user_id) === Number(studentId) && item.status === 'active' && item.subject === 'qaida'
-    );
-    for (const lesson of activeQaida) {
-      await request('/hifz/lessons/' + lesson.id, 'PATCH', { status: 'cancelled' }, csrf);
-    }
     await refresh();
   };
 
