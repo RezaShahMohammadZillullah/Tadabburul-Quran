@@ -424,6 +424,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
       // Do not cancel the previous task client-side before the replacement succeeds.
       await request('/hifz/lessons', 'POST', {
         studentUserId, subject, lessonType,
+        ustadUserId: subject === 'qaida' && user.role === 'principal' ? Number(patch.ustadId || currentStudent?.ustadId || 0) : undefined,
         qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
         surahId: subject === 'qaida' ? 1 : patch.assignedSurahId,
         fromAyah: subject === 'qaida' ? 1 : patch.assignedFromAyah,
