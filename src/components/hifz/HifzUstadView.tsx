@@ -838,7 +838,8 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                 {editSubject !== 'qaida' && <div className="text-xs font-bold text-slate-800 dark:text-slate-100">{editSubject === 'hifz' ? 'হিফজের' : 'কুরআন তিলাওয়াতের'} সূরা ও আয়াত নির্ধারণ (১১৪ সূরা)</div>}
 
 
-                {editSubject !== 'qaida' && <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                {editSubject !== 'qaida' && (
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-5">
                     <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                       সূরা নির্বাচন (১–১১৪)
@@ -924,6 +925,7 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     </select>
                   </div>
                 </div>
+                )}
 
                 {editSubject !== 'qaida' && editPreviewVerses.length > 0 && (
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#08130F] border border-slate-200/80 dark:border-emerald-950 text-xs space-y-2">
@@ -950,7 +952,6 @@ export const HifzUstadView: React.FC<HifzUstadViewProps> = ({
                     </div>
                   </div>
                 )}
-                </div>
               </div>
 
               <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
