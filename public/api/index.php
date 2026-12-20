@@ -2416,23 +2416,83 @@ try {
             api_text_length($notes) > 1000) {
             api_error('INVALID_ACADEMY_LESSON', 422);
         }
+        $academyId = (int) $user['academy_id'];
+        $now = api_now();
+
+        // Principal Qaida assignment is one atomic operation: bind the student to the
+        // selected active Ustad, close the previous active Qaida lesson, then create
+        // the new curriculum lesson. This avoids a lesson being created without its
+        // teacher assignment (or vice versa) when the second request fails.
+        if ($subject === 'qaida' && $user['role'] === 'principal') {
+            $ustadId = (int) ($body['ustadUserId'] ?? 0);
+            if ($ustadId <= 0) api_error('QAIDA_USTAD_REQUIRED', 422);
+
+            $studentStmt = $db->prepare(
+                "SELECT sp.ustad_user_id FROM student_profiles sp
+                 JOIN users u ON u.id = sp.user_id
+                 WHERE sp.user_id = ? AND u.academy_id = ? AND u.role = 'student'
+                   AND u.status = 'approved' AND sp.status = 'active'"
+            );
+            $studentStmt->execute([$studentId, $academyId]);
+            $studentRow = $studentStmt->fetch();
+            if (!$studentRow) api_error('STUDENT_NOT_ACTIVE', 422);
+
+            $ustadCheck = $db->prepare(
+                "SELECT COUNT(*) FROM users u JOIN ustad_profiles p ON p.user_id = u.id
+                 WHERE u.id = ? AND u.academy_id = ? AND u.role = 'ustad'
+                   AND u.status = 'approved' AND p.status = 'active'"
+            );
+            $ustadCheck->execute([$ustadId, $academyId]);
+            if ((int) $ustadCheck->fetchColumn() !== 1) api_error('USTAD_NOT_AVAILABLE', 422);
+
+            $previousUstadId = $studentRow['ustad_user_id'] !== null ? (int) $studentRow['ustad_user_id'] : null;
+            $db->beginTransaction();
+            if ($previousUstadId !== $ustadId) {
+                $db->prepare('UPDATE student_assignments SET ended_at = ? WHERE student_user_id = ? AND ended_at IS NULL')
+                    ->execute([$now, $studentId]);
+                $db->prepare('UPDATE student_profiles SET ustad_user_id = ? WHERE user_id = ?')
+                    ->execute([$ustadId, $studentId]);
+                $db->prepare(
+                    'INSERT INTO student_assignments(academy_id,student_user_id,ustad_user_id,level,assigned_by,started_at)
+                     SELECT ?, ?, ?, level, ?, ? FROM student_profiles WHERE user_id = ?'
+                )->execute([$academyId, $studentId, $ustadId, (int) $user['id'], $now, $studentId]);
+            }
+            $db->prepare(
+                "UPDATE hifz_lessons SET status = 'cancelled', updated_at = ?
+                 WHERE academy_id = ? AND student_user_id = ? AND subject = 'qaida' AND status = 'active'"
+            )->execute([$now, $academyId, $studentId]);
+            $stmt = $db->prepare(
+                'INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at,subject,qaida_lesson_number)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            );
+            $stmt->execute([$academyId, $studentId, (int) $user['id'], $type, $surah, $from, $to, $due ?: null, $notes ?: null, 'active', $now, $now, $subject, $qaidaLesson]);
+            $id = (int) $db->lastInsertId();
+            api_audit($db, $academyId, (int) $user['id'], 'hifz.qaida_assigned', 'hifz_lesson', (string) $id, [
+                'studentUserId' => $studentId, 'ustadUserId' => $ustadId,
+                'previousUstadUserId' => $previousUstadId,
+                'curriculum' => str_starts_with($notes, 'curriculum:') ? substr($notes, 11) : null,
+                'qaidaLessonNumber' => $qaidaLesson,
+            ]);
+            $db->commit();
+            api_json_response(['ok' => true, 'lessonId' => $id, 'studentUserId' => $studentId, 'ustadUserId' => $ustadId], 201);
+        }
+
         $studentCheck = $db->prepare(
             "SELECT COUNT(*) FROM users u JOIN student_profiles sp ON sp.user_id = u.id
              WHERE u.id = ? AND u.academy_id = ? AND u.role = 'student'
                AND u.status = 'approved' AND sp.status = 'active'
                AND (? = 'principal' OR sp.ustad_user_id = ?)"
         );
-        $studentCheck->execute([$studentId, (int) $user['academy_id'], $user['role'], (int) $user['id']]);
+        $studentCheck->execute([$studentId, $academyId, $user['role'], (int) $user['id']]);
         if ((int) $studentCheck->fetchColumn() !== 1) api_error('STUDENT_NOT_ASSIGNED', 403);
 
-        $now = api_now();
         $stmt = $db->prepare(
             'INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at,subject,qaida_lesson_number)
              VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         );
-        $stmt->execute([(int) $user['academy_id'], $studentId, (int) $user['id'], $type, $surah, $from, $to, $due ?: null, $notes ?: null, 'active', $now, $now, $subject, $subject === 'qaida' ? $qaidaLesson : null]);
+        $stmt->execute([$academyId, $studentId, (int) $user['id'], $type, $surah, $from, $to, $due ?: null, $notes ?: null, 'active', $now, $now, $subject, $subject === 'qaida' ? $qaidaLesson : null]);
         $id = (int) $db->lastInsertId();
-        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.lesson_created', 'hifz_lesson', (string) $id, [
+        api_audit($db, $academyId, (int) $user['id'], 'hifz.lesson_created', 'hifz_lesson', (string) $id, [
             'studentUserId' => $studentId, 'subject' => $subject, 'lessonType' => $type, 'qaidaLessonNumber' => $qaidaLesson ?: null, 'surahId' => $surah, 'fromAyah' => $from, 'toAyah' => $to,
         ]);
         api_json_response(['ok' => true, 'lessonId' => $id], 201);
