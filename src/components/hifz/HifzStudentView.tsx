@@ -612,10 +612,16 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
         <p className="text-xs text-slate-600 dark:text-slate-300">
           নির্ধারিত পড়া অনুশীলন শেষে নিচের রেকর্ডার দিয়ে নিজের পড়া রেকর্ড/অডিও আপলোড করে ওস্তাদের কাছে জমা দিন। ওস্তাদ শুনে মূল্যায়ন ও সংশোধনী পাঠাবেন।
         </p>
-        <button type="button" onClick={handleOpenSubmissionPanel} className="min-h-[44px] w-full sm:w-auto rounded-xl bg-emerald-700 hover:bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white inline-flex items-center justify-center gap-2">
-          <Send className="w-4 h-4" />
-          ওস্তাদকে পড়া জমা দিন
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button type="button" onClick={() => setShowLiveRoom(true)} disabled={!currentUstad.id} className="min-h-[44px] w-full sm:w-auto rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-white inline-flex items-center justify-center gap-2">
+            <Radio className="w-4 h-4" />
+            লাইভ ক্লাসে যোগ দিন
+          </button>
+          <button type="button" onClick={handleOpenSubmissionPanel} className="min-h-[44px] w-full sm:w-auto rounded-xl border border-emerald-700 dark:border-emerald-600 px-5 py-2.5 text-sm font-semibold text-emerald-800 dark:text-emerald-200 inline-flex items-center justify-center gap-2">
+            <Send className="w-4 h-4" />
+            রেকর্ড করে ওস্তাদকে পাঠান
+          </button>
+        </div>
       </section>
 
       {otherStudentsWithNotices.length > 0 && (
@@ -782,7 +788,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
       <section className="bg-white dark:bg-[#0C1B16] border border-slate-200 dark:border-emerald-950/80 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
-            <span>{currentUstad.batchNameBn} — লাইভ অডিও ক্লাস ও পড়া জমা দেওয়ার মাধ্যম</span>
+            <span>{currentUstad.batchNameBn} — {isQaidaAssignment ? 'কায়দা' : currentStudent.curriculumSubject === 'quran' ? 'কুরআন তিলাওয়াত' : 'হিফজ'} লাইভ অডিও ক্লাস</span>
             <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
               {currentRoom.isLive ? '· লাইভ ক্লাস চলছে' : '· ক্লাসের সময় অপেক্ষমাণ'}
             </span>
