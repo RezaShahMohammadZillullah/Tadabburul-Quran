@@ -177,6 +177,9 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     currentStudent.assignedFromAyah,
     currentStudent.assignedToAyah,
     currentStudent.assignedLessonType,
+    currentStudent.curriculumSubject,
+    currentStudent.qaidaLessonNumber,
+    currentStudent.qaidaCurriculum,
     currentStudent.sabakiSurahId,
     currentStudent.sabakiFromAyah,
     currentStudent.sabakiToAyah,
@@ -518,8 +521,11 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
 
   const isFullBlurActive = hidePercent === 100 && peekTimer === 0;
   const isPartialHideActive = (hidePercent === 20 || hidePercent === 50) && peekTimer === 0;
-  const lessonTypeOptions = availableLessonTypes ?? (['নতুন সবক', 'সবকী', 'আমুখতা'] as HifzLessonType[]);
-  const hasAssignedLesson = availableLessonTypes === undefined || availableLessonTypes.includes(lessonType);
+  const isQaidaAssignment = currentStudent.curriculumSubject === 'qaida';
+  const lessonTypeOptions = isQaidaAssignment
+    ? []
+    : availableLessonTypes ?? (['নতুন সবক', 'সবকী', 'আমুখতা'] as HifzLessonType[]);
+  const hasAssignedLesson = isQaidaAssignment || availableLessonTypes === undefined || availableLessonTypes.includes(lessonType);
 
   const newSabakRange = resolveStudentLessonRange(currentStudent, 'নতুন সবক');
   const sabakiRange = resolveStudentLessonRange(currentStudent, 'সবকী');
@@ -541,6 +547,9 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
     amukhtaRange.toAyah
   );
   const activeRangeText = formatSurahRangeBn(surahId, fromAyah, toAyah);
+  const activeReadingLabel = isQaidaAssignment
+    ? `কায়দা পাঠ ${toBnDigits(currentStudent.qaidaLessonNumber || 1)}`
+    : activeRangeText;
 
   return (
     <div className="space-y-6">
@@ -613,9 +622,15 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
               {tx('রোল','Roll')} {toBnDigits(currentStudent.roll)} · {currentStudent.paraBn} · {tx('ওস্তাদ:','Ustad:')}{' '}
               {currentUstad.nameBn}
             </p>
-            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              নতুন সবক: {newSabakText} · সবকী: {sabakiText} · আমুখতা: {amukhtaText}
-            </p>
+            {isQaidaAssignment ? (
+              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                বর্তমান পাঠ: {activeReadingLabel} · {currentStudent.qaidaCurriculum === 'nadia' ? 'নাদিয়া কায়দা' : currentStudent.qaidaCurriculum === 'adult20' ? 'বয়স্কদের ২০ দিনের নাজেরা' : 'নূরানী কায়দা'}
+              </p>
+            ) : (
+              <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                নতুন সবক: {newSabakText} · সবকী: {sabakiText} · আমুখতা: {amukhtaText}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -637,6 +652,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
               ))}
             </select>
 
+            {!isQaidaAssignment && <>
             <select
               aria-label="সূরা নির্বাচন (১–১১৪)"
               value={surahId}
@@ -691,10 +707,11 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                 className="w-14 min-h-[38px] px-2 rounded-lg border border-slate-200 dark:border-emerald-900/70 bg-slate-50 dark:bg-[#091511] text-center font-medium"
               />
             </div>
+            </>}
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-slate-100 dark:border-emerald-950/60 flex flex-wrap items-center justify-between gap-3">
+        {!isQaidaAssignment && <div className="mt-4 pt-3 border-t border-slate-100 dark:border-emerald-950/60 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#08130F] rounded-xl">
             {lessonTypeOptions.length === 0 ? <span className="px-3 py-2 text-xs text-amber-700 dark:text-amber-300">ওস্তাদ এখনো কোনো সক্রিয় পাঠ নির্ধারণ করেননি।</span> : lessonTypeOptions.map((lt) => (
               <button
@@ -725,7 +742,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
             <span aria-hidden="true">·</span>
             <span>অডিও কোয়ালিটি: ১৬ kbps Opus</span>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* Live Audio Class Banner */}
@@ -1113,7 +1130,7 @@ export const HifzStudentView: React.FC<HifzStudentViewProps> = ({
                   {isRecording ? formatDurationBn(recordingSec) : '০০:০০'}
                 </div>
                 <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {isRecording ? 'মাইক্রোফোনে স্পষ্টভাবে তিলাওয়াত চলছে...' : `পড়া: ${activeRangeText}`}
+                  {isRecording ? 'মাইক্রোফোনে স্পষ্টভাবে তিলাওয়াত চলছে...' : `পড়া: ${activeReadingLabel}`}
                 </div>
 
                 <div className="mt-4 h-2 w-full bg-slate-200 dark:bg-emerald-950 rounded-full overflow-hidden">
