@@ -420,7 +420,8 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
     if (subject === 'qaida' || (patch.assignedSurahId && patch.assignedFromAyah && patch.assignedToAyah)) {
       const lessonType = lessonTypeToApi(patch.assignedLessonType || 'নতুন সবক');
       const current = lessons.find(item => Number(item.student_user_id) === studentUserId && item.status === 'active' && (item.subject || 'hifz') === subject);
-      if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
+      // Create the replacement first. If the API rejects it, keep the student's
+      // existing active lesson intact rather than leaving them with no assignment.
       await request('/hifz/lessons', 'POST', {
         studentUserId, subject, lessonType,
         qaidaLessonNumber: subject === 'qaida' ? (patch.qaidaLessonNumber || 1) : undefined,
@@ -429,6 +430,7 @@ export const HifzAcademyLiveWorkspace: React.FC<Props> = ({
         toAyah: subject === 'qaida' ? 1 : patch.assignedToAyah,
         notes: subject === 'qaida' ? 'curriculum:' + (patch.qaidaCurriculum || currentStudent?.qaidaCurriculum || 'noorani') : subject === 'quran' ? 'Quran recitation assignment' : 'Hifz lesson assignment',
       }, csrf);
+      if (current) await request('/hifz/lessons/' + current.id, 'PATCH', { status: 'cancelled' }, csrf);
       await refresh();
     }
   };
