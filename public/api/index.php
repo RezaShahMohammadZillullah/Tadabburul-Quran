@@ -2123,29 +2123,89 @@ try {
 
     if ($method === 'POST' && $path === 'hifz/live-pass') {
         api_require_csrf();
-        $user=api_current_user($db);api_require_role($user,['principal','ustad']);
-        $body=api_request_json();
-        $studentId=(int)($body['studentUserId']??0);$score=(int)($body['score']??0);
-        $nextSurah=(int)($body['nextSurahId']??0);$nextFrom=(int)($body['nextFromAyah']??0);$nextTo=(int)($body['nextToAyah']??0);
-        $note=trim((string)($body['note']??''));
-        if($studentId<=0||$score<0||$score>100||$nextSurah<1||$nextSurah>114||$nextFrom<1||$nextTo<$nextFrom||$nextTo>286||api_text_length($note)>1000)api_error('INVALID_LIVE_PASS',422);
-        $student=$db->prepare("SELECT u.id FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='student' AND u.status='approved' AND sp.status='active' AND (?='principal' OR sp.ustad_user_id=?)");
-        $student->execute([$studentId,(int)$user['academy_id'],$user['role'],(int)$user['id']]);
-        if(!$student->fetch())api_error('STUDENT_NOT_ASSIGNED',403);
-        $lesson=$db->prepare("SELECT * FROM hifz_lessons WHERE academy_id=? AND student_user_id=? AND status='active' ORDER BY created_at DESC,id DESC LIMIT 1");
-        $lesson->execute([(int)$user['academy_id'],$studentId]);$active=$lesson->fetch();
-        if(!$active)api_error('ACTIVE_LESSON_NOT_FOUND',404);
-        $now=api_now();$db->beginTransaction();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal', 'ustad']);
+        $body = api_request_json();
+        $studentId = (int) ($body['studentUserId'] ?? 0);
+        $score = (int) ($body['score'] ?? 0);
+        $nextSurah = (int) ($body['nextSurahId'] ?? 0);
+        $nextFrom = (int) ($body['nextFromAyah'] ?? 0);
+        $nextTo = (int) ($body['nextToAyah'] ?? 0);
+        $note = trim((string) ($body['note'] ?? ''));
+        if ($studentId <= 0 || $score < 0 || $score > 100 || api_text_length($note) > 1000) {
+            api_error('INVALID_LIVE_PASS', 422);
+        }
+
+        $student = $db->prepare("SELECT u.id FROM users u JOIN student_profiles sp ON sp.user_id=u.id WHERE u.id=? AND u.academy_id=? AND u.role='student' AND u.status='approved' AND sp.status='active' AND (?='principal' OR sp.ustad_user_id=?)");
+        $student->execute([$studentId, (int) $user['academy_id'], $user['role'], (int) $user['id']]);
+        if (!$student->fetch()) api_error('STUDENT_NOT_ASSIGNED', 403);
+
+        $lesson = $db->prepare("SELECT * FROM hifz_lessons WHERE academy_id=? AND student_user_id=? AND status='active' ORDER BY created_at DESC,id DESC LIMIT 1");
+        $lesson->execute([(int) $user['academy_id'], $studentId]);
+        $active = $lesson->fetch();
+        if (!$active) api_error('ACTIVE_LESSON_NOT_FOUND', 404);
+
+        $subject = in_array(($active['subject'] ?? 'hifz'), ['qaida', 'quran', 'hifz'], true)
+            ? (string) $active['subject']
+            : 'hifz';
+        $nextQaidaLessonNumber = null;
+        if ($subject === 'qaida') {
+            $nextQaidaLessonNumber = max(1, (int) ($active['qaida_lesson_number'] ?? 1) + 1);
+            // Qaida assignments use the shared lesson table but do not advance Quran ayah ranges.
+            $nextSurah = (int) $active['surah_id'];
+            $nextFrom = (int) $active['from_ayah'];
+            $nextTo = (int) $active['to_ayah'];
+        } elseif (
+            $nextSurah < 1 || $nextSurah > 114 ||
+            $nextFrom < 1 || $nextTo < $nextFrom || $nextTo > 286
+        ) {
+            api_error('INVALID_LIVE_PASS', 422);
+        }
+
+        $now = api_now();
+        $db->beginTransaction();
         $db->prepare("INSERT INTO hifz_recitations(academy_id,lesson_id,student_user_id,transcript,student_note,status,submitted_at,reviewed_by,reviewed_at,review_note,score) VALUES(?,?,?,NULL,?,'reviewed',?,?,?,?,?)")
-            ->execute([(int)$user['academy_id'],(int)$active['id'],$studentId,'Live class pass completed',$now,(int)$user['id'],$now,$note?:'Live pass completed',$score]);
-        $recitationId=(int)$db->lastInsertId();
-        $db->prepare("UPDATE hifz_lessons SET status='completed',updated_at=? WHERE id=? AND academy_id=?")->execute([$now,(int)$active['id'],(int)$user['academy_id']]);
-        $db->prepare("INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at) VALUES(?,?,?,'new_sabaq',?,?,?,NULL,?,'active',?,?)")
-            ->execute([(int)$user['academy_id'],$studentId,(int)$user['id'],$nextSurah,$nextFrom,$nextTo,'Live pass next assignment',$now,$now]);
-        $nextLessonId=(int)$db->lastInsertId();
-        api_audit($db,(int)$user['academy_id'],(int)$user['id'],'hifz.live_pass_completed','hifz_recitation',(string)$recitationId,['studentUserId'=>$studentId,'completedLessonId'=>(int)$active['id'],'nextLessonId'=>$nextLessonId,'score'=>$score]);
+            ->execute([(int) $user['academy_id'], (int) $active['id'], $studentId, 'Live class pass completed', $now, (int) $user['id'], $now, $note ?: 'Live pass completed', $score]);
+        $recitationId = (int) $db->lastInsertId();
+
+        $db->prepare("UPDATE hifz_lessons SET status='completed',updated_at=? WHERE id=? AND academy_id=?")
+            ->execute([$now, (int) $active['id'], (int) $user['academy_id']]);
+
+        $nextNotes = trim((string) ($active['notes'] ?? ''));
+        if ($nextNotes === '') $nextNotes = 'Live class next assignment';
+        $db->prepare("INSERT INTO hifz_lessons(academy_id,student_user_id,assigned_by,lesson_type,surah_id,from_ayah,to_ayah,due_date,notes,status,created_at,updated_at,subject,qaida_lesson_number) VALUES(?,?,?,?,?,?,?,NULL,?,'active',?,?,?,?)")
+            ->execute([
+                (int) $user['academy_id'],
+                $studentId,
+                (int) $user['id'],
+                (string) $active['lesson_type'],
+                $nextSurah,
+                $nextFrom,
+                $nextTo,
+                $nextNotes,
+                $now,
+                $now,
+                $subject,
+                $nextQaidaLessonNumber,
+            ]);
+        $nextLessonId = (int) $db->lastInsertId();
+        api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'hifz.live_pass_completed', 'hifz_recitation', (string) $recitationId, [
+            'studentUserId' => $studentId,
+            'completedLessonId' => (int) $active['id'],
+            'nextLessonId' => $nextLessonId,
+            'subject' => $subject,
+            'nextQaidaLessonNumber' => $nextQaidaLessonNumber,
+            'score' => $score,
+        ]);
         $db->commit();
-        api_json_response(['ok'=>true,'recitationId'=>$recitationId,'completedLessonId'=>(int)$active['id'],'nextLessonId'=>$nextLessonId],201);
+        api_json_response([
+            'ok' => true,
+            'recitationId' => $recitationId,
+            'completedLessonId' => (int) $active['id'],
+            'nextLessonId' => $nextLessonId,
+            'subject' => $subject,
+            'qaidaLessonNumber' => $nextQaidaLessonNumber,
+        ], 201);
     }
 
     if ($method === 'GET' && $path === 'hifz/live-rooms') {
