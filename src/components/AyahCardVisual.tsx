@@ -24,6 +24,9 @@ export const AyahCardVisual: React.FC<AyahCardVisualProps> = ({
   const showArabic = options.showArabic && Boolean(content.arabicText);
   const showTranslit = options.showTransliteration && Boolean(content.translitText);
   const showMeaning = options.showMeaning && Boolean(content.meaningText);
+  const cardHeading = options.customHeading === null || options.customHeading === undefined
+    ? `${content.surahLabel} · ${content.refLabel}`
+    : options.customHeading;
 
   return (
     <div
@@ -39,19 +42,22 @@ export const AyahCardVisual: React.FC<AyahCardVisualProps> = ({
           : 'bg-gradient-to-br from-[#072A20] via-[#041B14] to-[#03110D] text-white border border-[#C5A049]/50'
       }`}
     >
-      <p
-        className={`text-xs sm:text-sm font-bold tracking-wide tabular-nums ${
-          isWhite ? 'text-emerald-800' : 'text-[#E6C674]'
-        }`}
-      >
-        {content.surahLabel} · {content.refLabel}
-      </p>
-
-      <div
-        className={`w-16 h-px mx-auto ${
-          isWhite ? 'bg-slate-300' : 'bg-[#C5A049]/45'
-        }`}
-      />
+      {cardHeading && (
+        <>
+          <p
+            className={`text-xs sm:text-sm font-bold tracking-wide tabular-nums break-words ${
+              isWhite ? 'text-emerald-800' : 'text-[#E6C674]'
+            }`}
+          >
+            {cardHeading}
+          </p>
+          <div
+            className={`w-16 h-px mx-auto ${
+              isWhite ? 'bg-slate-300' : 'bg-[#C5A049]/45'
+            }`}
+          />
+        </>
+      )}
 
       {showArabic && (
         <p
