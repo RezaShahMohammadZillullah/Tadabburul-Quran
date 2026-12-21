@@ -304,6 +304,7 @@ export function parseVoiceCommand(rawText: string): ParsedVoiceCommand {
         qibla: 'কেবলা',
         quran: 'কুরআন',
         hifz: 'হিফজ',
+        qaida: 'কায়দা',
         dua: 'দোয়া',
         settings: 'সেটিংস',
       };
