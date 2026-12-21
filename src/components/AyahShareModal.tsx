@@ -105,7 +105,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     ? options
     : sanitizeAyahCardOptions({ ...options, showTransliteration: false });
 
-  const cacheKey = `${verse?.verseKey ?? ''}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
+  const cacheKey = `${verse?.verseKey ?? ''}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}|${effectiveOptions.customHeading ?? '<default>'}`;
 
   useEffect(() => {
     if (!verse || !content) return;
@@ -359,6 +359,29 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
                   {t.shareThemeWhite}
                 </button>
               </div>
+            </div>
+            {/* Heading editor */}
+            <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/10 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="ayah-card-heading" className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {lang === 'bn' ? 'কার্ডের হেডিং' : 'Card heading'}
+                </label>
+                <div className="flex items-center gap-3">
+                  <button type="button" onClick={() => updateOptions((prev) => ({ ...prev, customHeading: '' }))}
+                    className="text-[0.75rem] font-semibold text-slate-500 dark:text-slate-400 underline cursor-pointer min-h-[28px]">
+                    {lang === 'bn' ? 'হেডিং বাদ দিন' : 'No heading'}
+                  </button>
+                  <button type="button" onClick={() => updateOptions((prev) => ({ ...prev, customHeading: null }))}
+                    className="text-[0.75rem] font-semibold text-emerald-800 dark:text-amber-300 underline cursor-pointer min-h-[28px]">
+                    {lang === 'bn' ? 'ডিফল্ট' : 'Default'}
+                  </button>
+                </div>
+              </div>
+              <input id="ayah-card-heading" type="text" maxLength={120}
+                value={options.customHeading === null || options.customHeading === undefined ? `${content?.surahLabel ?? ''} · ${content?.refLabel ?? ''}` : options.customHeading}
+                onChange={(e) => updateOptions((prev) => ({ ...prev, customHeading: e.target.value.slice(0, 120) }))}
+                placeholder={lang === 'bn' ? 'যেমন: আজকের আয়াত' : 'e.g. Verse of the day'}
+                className="w-full min-h-[42px] px-3 rounded-lg border border-emerald-950/15 dark:border-emerald-200/15 bg-white dark:bg-[#0E1D18] text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/40" />
             </div>
           </div>
 
