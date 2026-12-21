@@ -1,0 +1,77 @@
+name: Standard Qaida CI
+
+on:
+  pull_request:
+    branches: [fix/standard-remove-distribution-pack]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: standard-qaida-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-standard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact PR source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Voice command regression tests
+        run: npm test
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Standard production build
+        run: npm run build:standard
+
+      - name: Build Standard cPanel ZIP
+        run: npm run build:pack
+
+      - name: Verify Standard ZIP and Qaida bundle
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import re
+
+          archive = Path("public/downloads/tadabburul-quran-app-pack.zip")
+          assert archive.is_file(), "Standard cPanel ZIP was not created"
+          with ZipFile(archive) as zf:
+              assert zf.testzip() is None, "Standard ZIP integrity check failed"
+              names = set(zf.namelist())
+              assert {"index.html", "sw.js", "manifest.webmanifest"} <= names, "Required PWA files missing"
+              html = zf.read("index.html").decode("utf-8")
+              match = re.search(r'<script[^>]+src="([^"]+\\.js)"', html)
+              assert match, "Compiled JS reference missing"
+              js_path = match.group(1).lstrip("/")
+              assert js_path in names, f"Compiled JS missing: {js_path}"
+              js = zf.read(js_path).decode("utf-8")
+              assert "QaidaView" in js or "qaida" in js.lower(), "Qaida feature not present in compiled Standard bundle"
+              assert "api/index.php" not in names, "Standard ZIP must not contain Enterprise API"
+          print(f"PASS: {archive} ({archive.stat().st_size} bytes)")
+          PY
+
+      - name: Upload verified Standard cPanel ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabbur-standard-qaida-cpanel
+          path: public/downloads/tadabburul-quran-app-pack.zip
+          if-no-files-found: error
+          retention-days: 14
