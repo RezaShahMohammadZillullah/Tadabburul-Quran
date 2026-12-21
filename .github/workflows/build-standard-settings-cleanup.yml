@@ -20,7 +20,7 @@ jobs:
 
       - name: Download the preserved Standard source package
         run: |
-          curl -fL "https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/raw/refs/heads/main/tadabbur-source-latest-fixed%284%29.zip" -o standard-source.zip
+          curl -fL "https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/raw/refs/heads/main/tadabbur-source-updated.zip" -o standard-source.zip
           unzip -q standard-source.zip -d standard-source
           ROOT="standard-source"
           test -f "$ROOT/src/components/SettingsView.tsx"
