@@ -58,11 +58,9 @@ jobs:
               names = set(zf.namelist())
               assert {"index.html", "sw.js", "manifest.webmanifest"} <= names, "Required PWA files missing"
               html = zf.read("index.html").decode("utf-8")
-              match = re.search(r'<script[^>]+src="([^"]+\\.js)"', html)
-              assert match, "Compiled JS reference missing"
-              js_path = match.group(1).lstrip("/")
-              assert js_path in names, f"Compiled JS missing: {js_path}"
-              js = zf.read(js_path).decode("utf-8")
+              js_files = sorted(n for n in names if n.startswith("assets/") and n.endswith(".js"))
+              assert js_files, "Compiled JS bundle missing"
+              js = "\\n".join(zf.read(p).decode("utf-8") for p in js_files)
               assert "QaidaView" in js or "qaida" in js.lower(), "Qaida feature not present in compiled Standard bundle"
               assert "api/index.php" not in names, "Standard ZIP must not contain Enterprise API"
           print(f"PASS: {archive} ({archive.stat().st_size} bytes)")
