@@ -18,9 +18,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   const items: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'prayers', label: t.prayers, icon: Clock },
+    { id: 'qaida', label: lang === 'bn' ? 'কায়দা' : 'Qaida', icon: BookOpenCheck },
     { id: 'quran', label: t.quran, icon: BookOpen },
     { id: 'hifz', label: t.hifz, icon: Award },
-    { id: 'qaida', label: lang === 'bn' ? 'কায়দা' : 'Qaida', icon: BookOpenCheck },
     { id: 'dua', label: t.dua, icon: Sparkles },
     { id: 'settings', label: t.settings, icon: Settings },
   ];
