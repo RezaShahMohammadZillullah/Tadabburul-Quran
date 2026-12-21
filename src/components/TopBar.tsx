@@ -32,7 +32,6 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const navItems: Array<{ id: NavTab; label: string }> = [
     { id: 'prayers', label: t.nav.prayers },
-    { id: 'qibla', label: t.nav.qibla },
     { id: 'quran', label: t.nav.quran },
     { id: 'hifz', label: t.nav.hifz },
     { id: 'qaida', label: lang === 'bn' ? 'কায়দা' : 'Qaida' },
