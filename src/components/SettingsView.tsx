@@ -138,8 +138,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [academyCodeInput, setAcademyCodeInput] = useState('');
   const abortRef = useRef<AbortController | null>(null);
   const tafsirAbortRef = useRef<AbortController | null>(null);
-  const shareInputRef = useRef<HTMLInputElement | null>(null);
-  const isDevSandboxUrl = isPreviewOrLocalOrigin;
 
   const refreshStats = useCallback(() => {
     getOfflineStats(tafsirDownloadSlug).then((s) =>
