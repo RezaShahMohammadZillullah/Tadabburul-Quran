@@ -2731,7 +2731,13 @@ try {
         $db->rollBack();
     }
     error_log('Tadabbur API database error: ' . $e->getMessage());
-    if (str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
+    if (str_contains($e->getMessage(), 'DUPLICATE_STUDENT_ID')) {
+        api_error('DUPLICATE_STUDENT_ID', 409);
+    }
+    if (str_contains($e->getMessage(), 'EMAIL_ALREADY_IN_USE')) {
+        api_error('EMAIL_ALREADY_IN_USE', 409);
+    }
+    if (api_db_is_unique_violation($e)) {
         api_error('DUPLICATE_ACCOUNT_OR_VALUE', 409);
     }
     api_error('DATABASE_ERROR', 500);

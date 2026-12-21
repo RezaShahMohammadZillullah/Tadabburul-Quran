@@ -20,3 +20,16 @@ SetEnv TADABBUR_AUDIT_SALT REPLACE_WITH_A_DIFFERENT_LONG_RANDOM_SECRET
 # SetEnv JITSI_DOMAIN meet.example.com
 # SetEnv JITSI_APP_ID tadabbur-academy
 # SetEnv JITSI_APP_SECRET REPLACE_WITH_JITSI_JWT_SECRET
+
+# Optional: run this institute on MySQL/MariaDB instead of the default SQLite file.
+# (Coaching-center branch.) Create an empty database + user in cPanel first; the API
+# installs its tables on first request. Private config.php may also set these names.
+# SetEnv ACADEMY_DB_DRIVER mysql
+# SetEnv ACADEMY_DB_HOST localhost
+# SetEnv ACADEMY_DB_PORT 3306
+# SetEnv ACADEMY_DB_NAME cpaneluser_academy
+# SetEnv ACADEMY_DB_USER cpaneluser_academy
+# SetEnv ACADEMY_DB_PASS REPLACE_WITH_DATABASE_PASSWORD
+# Optional first academy created on a fresh MySQL install:
+# SetEnv ACADEMY_SEED_NAME Uttoron Coaching Center
+# SetEnv ACADEMY_SEED_CODE UTTORON-2026

@@ -71,6 +71,15 @@ declare(strict_types=1);
         'VAPID_PUBLIC_KEY',
         'VAPID_PRIVATE_KEY',
         'VAPID_SUBJECT',
+        'ACADEMY_DB_DRIVER',
+        'ACADEMY_DB_HOST',
+        'ACADEMY_DB_PORT',
+        'ACADEMY_DB_NAME',
+        'ACADEMY_DB_USER',
+        'ACADEMY_DB_PASS',
+        'ACADEMY_DB_SOCKET',
+        'ACADEMY_SEED_NAME',
+        'ACADEMY_SEED_CODE',
     ];
 
     foreach ($allowed as $name) {
@@ -90,6 +99,8 @@ declare(strict_types=1);
  * Tadabburul Quran Enterprise API helpers.
  * No credentials, roles, or tenant identifiers are trusted from browser storage.
  */
+
+require_once __DIR__ . '/db.php';
 
 function api_now(): string {
     return gmdate('Y-m-d\TH:i:s\Z');
@@ -328,6 +339,11 @@ function api_data_dir(): string {
 function api_db(): PDO {
     static $pdo = null;
     if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+
+    if (api_db_is_mysql()) {
+        $pdo = api_mysql_connect();
         return $pdo;
     }
 
