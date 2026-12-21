@@ -18,7 +18,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   const items: Array<{ id: NavTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'prayers', label: t.prayers, icon: Clock },
-    { id: 'qibla', label: t.qibla, icon: Compass },
     { id: 'quran', label: t.quran, icon: BookOpen },
     { id: 'hifz', label: t.hifz, icon: Award },
     { id: 'qaida', label: lang === 'bn' ? 'কায়দা' : 'Qaida', icon: BookOpenCheck },
@@ -31,7 +30,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       aria-label="Primary mobile navigation"
       className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 pb-safe bg-white/95 dark:bg-[#0B1914]/95 backdrop-blur-md border-t border-emerald-950/10 dark:border-emerald-100/10"
     >
-      <div className="grid grid-cols-7 h-full max-w-lg mx-auto">
+      <div className="grid grid-cols-6 h-full max-w-lg mx-auto">
         {items.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
