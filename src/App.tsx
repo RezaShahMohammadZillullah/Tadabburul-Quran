@@ -88,6 +88,7 @@ export default function App() {
     chapterId: null,
     verseNumber: null,
   });
+  const [prayerSection, setPrayerSection] = useState<'prayers' | 'qibla'>('prayers');
   const [historyStack, setHistoryStack] = useState<NavigationPoint[]>([]);
 
   const [lang, setLang] = useState<LanguageCode>(() =>
@@ -864,6 +865,12 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (tab: NavTab) => {
+      if (tab === 'qibla') {
+        setPrayerSection('qibla');
+        tab = 'prayers';
+      } else if (tab === 'prayers') {
+        setPrayerSection('prayers');
+      }
       navigateTo({
         tab,
         chapterId: tab === 'quran' ? navState.chapterId : null,
@@ -905,7 +912,18 @@ export default function App() {
 
       <main>
         {navState.tab === 'prayers' && (
-          <PrayerDashboard
+          <>
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4">
+              <div className="inline-flex w-full sm:w-auto rounded-xl border border-emerald-800/15 dark:border-emerald-200/15 bg-white dark:bg-[#0D211B] p-1 gap-1" role="group" aria-label={lang === 'bn' ? 'নামাজ ও কেবলা বিভাগ' : 'Prayer and Qibla sections'}>
+                <button type="button" onClick={() => setPrayerSection('prayers')} aria-pressed={prayerSection === 'prayers'} className={`flex-1 sm:flex-none min-h-10 px-5 rounded-lg text-sm font-semibold transition-colors ${prayerSection === 'prayers' ? 'bg-emerald-700 text-white dark:bg-amber-400 dark:text-emerald-950' : 'text-slate-600 dark:text-slate-300'}`}>
+                  {lang === 'bn' ? 'নামাজের সময়' : 'Prayer Times'}
+                </button>
+                <button type="button" onClick={() => setPrayerSection('qibla')} aria-pressed={prayerSection === 'qibla'} className={`flex-1 sm:flex-none min-h-10 px-5 rounded-lg text-sm font-semibold transition-colors ${prayerSection === 'qibla' ? 'bg-emerald-700 text-white dark:bg-amber-400 dark:text-emerald-950' : 'text-slate-600 dark:text-slate-300'}`}>
+                  {lang === 'bn' ? 'কেবলা' : 'Qibla'}
+                </button>
+              </div>
+            </div>
+            {prayerSection === 'prayers' ? <PrayerDashboard
             lang={lang}
             location={location}
             onChangeLocation={setLocation}
@@ -922,15 +940,8 @@ export default function App() {
             onOpenQuranLocation={(chapterId, verseNumber = null) =>
               navigateTo({ tab: 'quran', chapterId, verseNumber })
             }
-          />
-        )}
-
-        {navState.tab === 'qibla' && (
-          <QiblaCompass
-            lang={lang}
-            location={location}
-            onChangeLocation={setLocation}
-          />
+          /> : <QiblaCompass lang={lang} location={location} onChangeLocation={setLocation} />}
+          </>
         )}
 
         {navState.tab === 'quran' && (
