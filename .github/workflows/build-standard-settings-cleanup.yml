@@ -1,0 +1,92 @@
+name: Build Standard cPanel Pack Without Distribution Settings
+
+on:
+  push:
+    branches:
+      - fix/standard-remove-distribution-pack
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-standard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package.json
+
+      - name: Download the preserved Standard source package
+        run: |
+          curl -fL "https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/raw/refs/heads/main/tadabbur-source-latest-fixed%284%29.zip" -o standard-source.zip
+          unzip -q standard-source.zip -d standard-source
+          ROOT="$(find standard-source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -f "$ROOT/src/components/SettingsView.tsx"
+          echo "STANDARD_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Remove only the Application Distribution Pack settings block
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["STANDARD_ROOT"])
+          target = root / "src/components/SettingsView.tsx"
+          source = target.read_text(encoding="utf-8")
+          pattern = re.compile(
+              r"        /\*\{? Distribution & Application Pack Actions \*/\}"
+              r"[\s\S]*?"
+              r"            <PWAInstallButton lang=\{lang\} />\n"
+              r"          </div>\n"
+              r"        </div>"
+          )
+          updated, count = pattern.subn("", source, count=1)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one Distribution Pack block; found {count}")
+          if "অ্যাপ্লিকেশন ডিস্ট্রিবিউশন প্যাক" in updated or "Application Distribution Pack" in updated:
+              raise SystemExit("Distribution Pack heading remains after patch")
+          if updated.count("<PWAInstallButton lang={lang} />") != 1:
+              raise SystemExit("Independent PWA install control was not preserved exactly once")
+          target.write_text(updated, encoding="utf-8")
+          print("Removed Distribution Pack block; independent PWA install control preserved.")
+          PY
+
+      - name: Install dependencies and verify Standard build
+        working-directory: ${{ env.STANDARD_ROOT }}
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+          npm run build
+          python3 scripts/create_app_pack.py
+
+      - name: Verify cPanel ZIP contents
+        working-directory: ${{ env.STANDARD_ROOT }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          pack = Path("public/downloads/tadabburul-quran-app-pack.zip")
+          if not pack.is_file() or pack.stat().st_size < 100_000:
+              raise SystemExit("Standard cPanel ZIP missing or unexpectedly small")
+          with zipfile.ZipFile(pack) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"ZIP integrity failure: {bad}")
+              names = z.namelist()
+              if "index.html" not in names or not any(n.startswith("assets/") and n.endswith(".js") for n in names):
+                  raise SystemExit("Built PWA entrypoint/assets missing")
+          print(f"Verified {pack} ({pack.stat().st_size} bytes)")
+          PY
+
+      - name: Upload Standard cPanel ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabbur-standard-cpanel-no-distribution-pack
+          path: ${{ env.STANDARD_ROOT }}/public/downloads/tadabburul-quran-app-pack.zip
+          if-no-files-found: error
+          retention-days: 30
