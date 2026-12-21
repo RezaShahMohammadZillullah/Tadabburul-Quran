@@ -39,7 +39,7 @@ jobs:
           target = root / "src/components/SettingsView.tsx"
           source = target.read_text(encoding="utf-8")
           pattern = re.compile(
-              r"        /\*\{? Distribution & Application Pack Actions \*/\}"
+              r"        \{/\* Distribution & Application Pack Actions \*/\}"
               r"[\s\S]*?"
               r"            <PWAInstallButton lang=\{lang\} />\n"
               r"          </div>\n"
