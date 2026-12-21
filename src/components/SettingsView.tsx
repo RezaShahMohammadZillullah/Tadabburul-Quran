@@ -5,7 +5,6 @@ import {
   CalendarPlus,
   CheckCircle2,
   Clock,
-  Copy,
   Download,
   ExternalLink,
   FileText,
@@ -15,10 +14,8 @@ import {
   LogOut,
   Mic,
   Moon,
-  Package,
   RotateCcw,
   Send,
-  Share2,
   Shield,
   SlidersHorizontal,
   Sun,
@@ -116,9 +113,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSendTestPrayerNotif,
   voiceAssistantEnabled = false,
   onChangeVoiceAssistantEnabled,
-  onOpenEnterpriseDemo,
   onOpenAcademyPortal,
-  onOpenDownloadCenter,
   onRequestExit,
 }) => {
   const t = TRANSLATIONS[lang].settings;
@@ -140,19 +135,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [permStatus, setPermStatus] = useState(() => getNotificationPermission());
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [prayerTestNotice, setPrayerTestNotice] = useState<string | null>(null);
-  const [linkCopied, setLinkCopied] = useState<'copied' | 'manual' | null>(null);
   const [academyCodeInput, setAcademyCodeInput] = useState('');
-  const PRODUCTION_APP_URL = 'https://tadabbur.vartexengg.com';
-  const isPreviewOrLocalOrigin =
-    typeof window !== 'undefined' &&
-    (window.location.origin.includes('ais-dev-') ||
-      window.location.origin.includes('ais-pre-') ||
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1');
-  const [customShareUrl, setCustomShareUrl] = useState<string>(() => {
-    if (typeof window === 'undefined') return PRODUCTION_APP_URL;
-    return isPreviewOrLocalOrigin ? PRODUCTION_APP_URL : window.location.origin;
-  });
   const abortRef = useRef<AbortController | null>(null);
   const tafsirAbortRef = useRef<AbortController | null>(null);
   const shareInputRef = useRef<HTMLInputElement | null>(null);
@@ -1199,119 +1182,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </a>
         </div>
 
-        {/* Distribution & Application Pack Actions */}
-        <div className="pt-3 border-t border-emerald-950/10 dark:border-emerald-100/10 space-y-3">
-          <div className="flex items-center gap-2 text-emerald-800 dark:text-amber-300">
-            <Package className="w-4 h-4 shrink-0" />
-            <p className="text-xs sm:text-sm font-bold">
-              {lang === 'bn'
-                ? 'অ্যাপ্লিকেশন ডিস্ট্রিবিউশন প্যাক (বিতরণের জন্য)'
-                : 'Application Distribution Pack'}
-            </p>
-          </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {lang === 'bn'
-              ? 'সরাসরি ব্যবহারকারীদের সাথে শেয়ার করতে লিংক কপি করুন, ডিভাইসে ইনস্টল করুন অথবা ওয়েব হোস্টিং ও Android/Windows প্যাকেজিংয়ের জন্য সম্পূর্ণ অ্যাপ্লিকেশন প্যাক (.zip) ডাউনলোড করুন।'
-              : 'Share or install directly on Android/iOS/Desktop, or download the complete production .zip pack (web bundle + Android TWA/Capacitor & Windows configs) for hosting and APK/Store distribution.'}
-          </p>
-          {/* Visible Shareable URL Box + Copy & Share Actions */}
-          <div className="space-y-2">
-            <label
-              htmlFor="tadabbur-share-url"
-              className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400"
-            >
-              {lang === 'bn'
-                ? 'ডিস্ট্রিবিউশন লিংক (হোস্ট করার পর আপনার লাইভ লিংকটি এখানে বসিয়ে শেয়ার করতে পারবেন):'
-                : 'Distribution URL (paste your live hosted domain URL to copy/share):'}
-            </label>
-            <input
-              id="tadabbur-share-url"
-              ref={shareInputRef}
-              type="url"
-              value={customShareUrl}
-              onChange={(e) => setCustomShareUrl(e.target.value)}
-              onClick={(e) => e.currentTarget.select()}
-              className="w-full min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-[#07110E] border border-emerald-950/10 dark:border-emerald-200/15 text-xs font-mono text-slate-800 dark:text-slate-200"
-            />
-            {isDevSandboxUrl && customShareUrl.includes('ais-dev-') && (
-              <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
-                {lang === 'bn'
-                  ? 'দ্রষ্টব্য: এটি কেবল প্রিভিউ লিংক। সবার কাছে WhatsApp-এ পাঠাতে চাইলে আগে উপরের ডানদিকে Share/Deploy থেকে পাবলিশ করুন অথবা নিচের .zip প্যাকের ফাইলগুলো সরাসরি আপনার ডোমেইনের ওয়েব ফোল্ডারে (cPanel / Cloudflare Pages / Netlify / Vercel) আনজিপ করে সেই পাবলিক লিংকটি ব্যবহার করুন।'
-                  : 'Note: ais-dev URLs are private to your workspace. To share publicly via WhatsApp, publish via Deploy/Share or extract the .zip pack directly inside your domain web folder (cPanel / Cloudflare Pages / Netlify / Vercel).'}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <a
-              href="/downloads/tadabburul-quran-app-pack.zip"
-              download="tadabburul-quran-app-pack.zip"
-              className="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>
-                {lang === 'bn'
-                  ? 'স্ট্যান্ডার্ড cPanel প্যাক (.zip)'
-                  : 'Standard cPanel Pack (.zip)'}
-              </span>
-            </a>
-
-            <a
-              href="/downloads/tadabburul-quran-enterprise-academy-local.zip"
-              download="tadabburul-quran-enterprise-academy-local.zip"
-              className="min-h-[44px] px-4 rounded-xl border border-amber-500/45 bg-amber-50 dark:bg-amber-950/35 text-amber-950 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/45 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
-            >
-              <Download className="w-4 h-4 shrink-0" />
-              <span>
-                {lang === 'bn'
-                  ? 'এন্টারপ্রাইজ হিফজ অ্যাকাডেমি ইনস্টলার (.zip)'
-                  : 'Enterprise Hifz Academy Installer (.zip)'}
-              </span>
-            </a>
-
-            <a
-              href="/Tadabburul-Quran-Feature-Roadmap-Summary.md"
-              download="Tadabburul-Quran-Feature-Roadmap-Summary.md"
-              className="min-h-[44px] px-4 rounded-xl border border-emerald-700/30 dark:border-emerald-300/25 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
-            >
-              <FileText className="w-4 h-4 shrink-0" />
-              <span>
-                {lang === 'bn'
-                  ? 'ইংরেজি ফিচার ও রোডম্যাপ গাইড (.md)'
-                  : 'Feature & Roadmap Summary (.md)'}
-              </span>
-            </a>
-
-            {onOpenDownloadCenter && (
-              <button
-                type="button"
-                onClick={onOpenDownloadCenter}
-                className="min-h-[44px] px-4 rounded-xl border border-emerald-700/35 dark:border-emerald-300/30 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-50 dark:hover:bg-emerald-900/35 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
-              >
-                <Package className="w-4 h-4 shrink-0" />
-                <span>
-                  {lang === 'bn'
-                    ? 'সব ডাউনলোড ও রোডম্যাপ'
-                    : 'All Downloads & Roadmap'}
-                </span>
-              </button>
-            )}
-
-            {onOpenEnterpriseDemo && (
-              <button
-                type="button"
-                onClick={onOpenEnterpriseDemo}
-                className="min-h-[44px] px-4 rounded-xl border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
-              >
-                <Package className="w-4 h-4 shrink-0" />
-                <span>
-                  {lang === 'bn'
-                    ? 'অ্যাকাডেমি ডেমো দেখুন'
-                    : 'Preview Academy Demo'}
-                </span>
-              </button>
-            )}
-            {onOpenAcademyPortal && (
+        {onOpenAcademyPortal && (
               <div className="w-full rounded-2xl border border-emerald-700/20 dark:border-amber-300/20 bg-emerald-50/50 dark:bg-emerald-950/20 p-4 space-y-2">
                 <div className="text-sm font-bold text-emerald-950 dark:text-amber-200">
                   {lang === 'bn' ? 'Academy User Panel / একাডেমি লগইন' : 'Academy User Panel'}
@@ -1342,88 +1213,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
             )}
-
-            {isPreviewOrLocalOrigin && (
-              <a
-                href="/downloads/tadabburul-quran-github-source.zip"
-                download="tadabburul-quran-github-source.zip"
-                className="min-h-[44px] px-4 rounded-xl border border-emerald-700/35 dark:border-amber-300/35 bg-emerald-50/80 dark:bg-emerald-950/60 text-emerald-900 dark:text-amber-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>
-                  {lang === 'bn'
-                    ? 'সোর্স কোড ব্যাকআপ ডাউনলোড (GitHub .zip)'
-                    : 'Download Source Backup (GitHub .zip)'}
-                </span>
-              </a>
-            )}
-
-            <button
-              type="button"
-              onClick={async () => {
-                const targetUrl = customShareUrl.trim();
-                if (!targetUrl) return;
-                let copied = false;
-                try {
-                  if (navigator.clipboard && window.isSecureContext) {
-                    await navigator.clipboard.writeText(targetUrl);
-                    copied = true;
-                  }
-                } catch {
-                  copied = false;
-                }
-
-                if (!copied && shareInputRef.current) {
-                  try {
-                    shareInputRef.current.focus();
-                    shareInputRef.current.select();
-                    shareInputRef.current.setSelectionRange(0, targetUrl.length);
-                    copied = document.execCommand('copy');
-                  } catch {
-                    copied = false;
-                  }
-                }
-
-                setLinkCopied(copied ? 'copied' : 'manual');
-                window.setTimeout(() => setLinkCopied(null), 3500);
-              }}
-              className="min-h-[44px] px-4 rounded-xl border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <Copy className="w-4 h-4 shrink-0" />
-              <span>
-                {linkCopied === 'copied'
-                  ? lang === 'bn'
-                    ? 'অ্যাপ লিংক কপি হয়েছে ✓'
-                    : 'App Link Copied ✓'
-                  : linkCopied === 'manual'
-                  ? lang === 'bn'
-                    ? 'উপরের বক্স থেকে কপি করুন'
-                    : 'Copy from box above'
-                  : lang === 'bn'
-                  ? 'অ্যাপ লিংক কপি করুন'
-                  : 'Copy App Link'}
-              </span>
-            </button>
-
-            <a
-              href={`https://wa.me/?text=${encodeURIComponent(
-                `${
-                  lang === 'bn'
-                    ? 'তাদাব্বুরুল কুরআন — কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী অ্যাপ:'
-                    : 'Tadabburul Quran — Quran, Hifz & Daily Worship Companion:'
-                } ${customShareUrl.trim()}`
-              )}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="min-h-[44px] px-4 rounded-xl border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-300 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
-            >
-              <Share2 className="w-4 h-4 shrink-0" />
-              <span>{lang === 'bn' ? 'হোয়াটসঅ্যাপে শেয়ার' : 'Share on WhatsApp'}</span>
-            </a>
-
-            <PWAInstallButton lang={lang} />
-          </div>
-        </div>
       </section>
 
       {onRequestExit && (
