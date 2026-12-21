@@ -22,7 +22,7 @@ jobs:
         run: |
           curl -fL "https://github.com/RezaShahMohammadZillullah/Tadabburul-Quran/raw/refs/heads/main/tadabbur-source-latest-fixed%284%29.zip" -o standard-source.zip
           unzip -q standard-source.zip -d standard-source
-          ROOT="$(find standard-source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          ROOT="standard-source"
           test -f "$ROOT/src/components/SettingsView.tsx"
           echo "STANDARD_ROOT=$ROOT" >> "$GITHUB_ENV"
 
