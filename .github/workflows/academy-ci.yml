@@ -4,7 +4,7 @@ on:
   push:
     branches: [Academy, academy-contact-change-workflow, master-source-archive, feature/standard-qaida-integration]
   pull_request:
-    branches: [Academy, academy-email-phone-auth]
+    branches: [Academy, academy-email-phone-auth, fix/standard-remove-distribution-pack]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
