@@ -99,3 +99,12 @@ test('preserves existing Bangla Dua, Azkar, Hifz, and stop commands', () => {
   const stop = parseVoiceCommand('stop');
   assert.equal(stop.action, 'stop');
 });
+
+
+test('recognizes Qaida navigation commands in Bangla and English', () => {
+  for (const phrase of ['কায়দা', 'কায়দা', 'নূরানী', 'নাদিয়া', 'qaida', 'noorani']) {
+    const parsed = parseVoiceCommand(phrase);
+    assert.equal(parsed.matched, true, phrase);
+    assert.equal(parsed.tab, 'qaida', phrase);
+  }
+});

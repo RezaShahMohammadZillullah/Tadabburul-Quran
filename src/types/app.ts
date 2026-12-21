@@ -4,7 +4,7 @@ export type LanguageCode = 'bn' | 'en';
 
 export type ThemeMode = 'light' | 'dark';
 
-export type NavTab = 'prayers' | 'qibla' | 'quran' | 'hifz' | 'dua' | 'settings';
+export type NavTab = 'prayers' | 'qibla' | 'quran' | 'hifz' | 'qaida' | 'dua' | 'settings';
 
 export type MadhabType = 'hanafi' | 'standard';
 
