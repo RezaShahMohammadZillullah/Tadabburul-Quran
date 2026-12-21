@@ -1,6 +1,8 @@
 name: Standard Qaida CI
 
 on:
+  push:
+    branches: [feature/standard-qaida-integration]
   pull_request:
     branches: [fix/standard-remove-distribution-pack]
     types: [opened, synchronize, reopened]
