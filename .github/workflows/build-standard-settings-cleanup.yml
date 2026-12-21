@@ -57,7 +57,7 @@ jobs:
       - name: Install dependencies and verify Standard build
         working-directory: ${{ env.STANDARD_ROOT }}
         run: |
-          npm install --no-audit --no-fund
+          npm install --legacy-peer-deps --no-audit --no-fund
           npm run lint
           npm run build
           python3 scripts/create_app_pack.py
