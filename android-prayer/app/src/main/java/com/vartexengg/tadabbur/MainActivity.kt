@@ -3,8 +3,11 @@ package com.vartexengg.tadabbur
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -46,6 +49,20 @@ class MainActivity : Activity() {
         }
         setContentView(webView)
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
+        showLastCrash()
+    }
+
+    private fun showLastCrash() {
+        val crash = AudioDiagnostics.takeLastCrash(this) ?: return
+        AlertDialog.Builder(this)
+            .setTitle("আগের বার অ্যাপ বন্ধ হয়ে গিয়েছিল")
+            .setMessage(crash)
+            .setPositiveButton("Copy") { _, _ ->
+                getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("Tadabbur crash", crash))
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     @Suppress("DEPRECATION")

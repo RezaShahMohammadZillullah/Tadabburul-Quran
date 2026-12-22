@@ -65,6 +65,7 @@ class NativePrayerScheduler(private val context: Context) {
             )
         } catch (error: Exception) {
             prefs.edit().putString("last_test_status", "error:${error.message}").apply()
+            AudioDiagnostics.report(context, "অডিও সার্ভিস চালু করা যায়নি", error)
             return
         }
         worker.execute {
@@ -87,7 +88,11 @@ class NativePrayerScheduler(private val context: Context) {
                 prefs.edit().putString("last_test_status", "started").apply()
             } catch (error: Exception) {
                 prefs.edit().putString("last_test_status", "error:${error.message}").apply()
-                context.stopService(Intent(context, PrayerPlaybackService::class.java))
+                AudioDiagnostics.report(context, "Dua-র অডিও প্রস্তুত করা যায়নি। ইন্টারনেট সংযোগ দেখুন", error)
+                // A failed test must not cut off a real Waqt playback.
+                if (!PrayerPlaybackService.isPlayingEvent) {
+                    context.stopService(Intent(context, PrayerPlaybackService::class.java))
+                }
             }
         }
     }
