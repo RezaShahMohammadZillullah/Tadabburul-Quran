@@ -81,28 +81,29 @@ class MainActivity : Activity() {
     inner class PrayerAudioJavascriptBridge {
         @JavascriptInterface
         fun requestAudioPermissions(): String {
-            runOnUiThread {
-                val alarm = getSystemService(AlarmManager::class.java)
-                if (Build.VERSION.SDK_INT >= 31 && !alarm.canScheduleExactAlarms()) {
-                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                        data = Uri.parse("package:$packageName")
-                    })
-                }
-                if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    ActivityCompat.requestPermissions(this@MainActivity,
-                        arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4107)
-                }
-            }
             val alarm = getSystemService(AlarmManager::class.java)
             val exactAllowed = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
             val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            return when {
-                !exactAllowed -> "exact_alarm_permission_required"
-                !notificationsAllowed -> "notification_permission_required"
-                else -> "ready"
+
+            // Ask for one permission at a time; launching Settings and a runtime dialog together
+            // can cause Android to lose one of the requests.
+            if (!exactAllowed) {
+                runOnUiThread {
+                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                }
+                return "exact_alarm_permission_required"
             }
+            if (!notificationsAllowed) {
+                runOnUiThread {
+                    ActivityCompat.requestPermissions(this@MainActivity,
+                        arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4107)
+                }
+                return "notification_permission_required"
+            }
+            return "ready"
         }
 
         @JavascriptInterface
