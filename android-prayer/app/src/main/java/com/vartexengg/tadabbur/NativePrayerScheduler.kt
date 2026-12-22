@@ -34,11 +34,15 @@ class NativePrayerScheduler(private val context: Context) {
                     val event = JSONObject().put("id", source.getString("id"))
                         .put("prayer", prayer).put("waqt", waqt)
                     if (prayer == "fajr" || prayer == "maghrib") {
-                        val dua = prepareRandomDua(candidates) ?: continue
-                        val duration = dua.optLong("durationMs")
-                        if (duration <= 0) continue
-                        val playAt = waqt - duration - 500L
-                        event.put("dua", dua).put("playAt", playAt).put("alarmAt", playAt - 1500L)
+                        val dua = prepareRandomDua(candidates)
+                        val duration = dua?.optLong("durationMs") ?: 0L
+                        if (dua != null && duration > 0) {
+                            val playAt = waqt - duration - 500L
+                            event.put("dua", dua).put("playAt", playAt).put("alarmAt", playAt - 1500L)
+                        } else {
+                            // Never miss the prayer Adhan if a Dua clip cannot be prepared.
+                            event.put("duaUnavailable", true).put("playAt", waqt).put("alarmAt", waqt - 1000L)
+                        }
                     } else event.put("playAt", waqt).put("alarmAt", waqt - 1000L)
                     if (event.getLong("alarmAt") > System.currentTimeMillis()) prepared.put(event)
                 }
@@ -69,7 +73,7 @@ class NativePrayerScheduler(private val context: Context) {
         val all = (0 until candidates.length()).map { candidates.getJSONObject(it) }.toMutableList()
         Collections.shuffle(all)
         val previous = prefs.getInt("last_dua_id", -1)
-        val order = (all.filter { it.optInt("id") != previous } + all.filter { it.optInt("id") == previous }).toMutableList()
+        val order = (all.filter { it.optInt("id") != previous } + all.filter { it.optInt("id") == previous }).take(8)
         for (candidate in order) {
             try {
                 val sourceSegments = candidate.optJSONArray("segments") ?: continue
