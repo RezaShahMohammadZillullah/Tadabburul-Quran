@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { selectRandomDailyAzkar } from '../src/utils/dailyAzkarAudioSelection';
+
+const items = [
+  { id: 1, audioVerses: [{ ch: 9, v: 129 }] },
+  { id: 2, audioVerses: [{ ch: 3, v: 173, wFrom: 14 }] },
+  { id: 3, audioVerses: [] },
+  { id: 4, audioVerses: [{ ch: 115, v: 1 }] },
+];
+
+test('selects a valid Daily Azkar audio candidate', () => {
+  assert.equal(selectRandomDailyAzkar(items, null, () => 0)?.id, 1);
+  assert.equal(selectRandomDailyAzkar(items, null, () => 0.99)?.id, 2);
+});
+
+test('avoids the last played item when another candidate exists', () => {
+  assert.equal(selectRandomDailyAzkar(items, 1, () => 0)?.id, 2);
+});
+
+test('allows the only valid item to repeat when no alternative exists', () => {
+  const only = [items[0]];
+  assert.equal(selectRandomDailyAzkar(only, 1, () => 0)?.id, 1);
+});
+
+test('returns null when no valid Arabic audio segments exist', () => {
+  assert.equal(selectRandomDailyAzkar([items[2], items[3]], null), null);
+});
+
+test('clamps out-of-range random values safely', () => {
+  assert.equal(selectRandomDailyAzkar(items, null, () => -5)?.id, 1);
+  assert.equal(selectRandomDailyAzkar(items, null, () => 4)?.id, 2);
+});
