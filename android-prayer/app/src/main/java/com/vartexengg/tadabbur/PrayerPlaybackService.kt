@@ -36,7 +36,11 @@ class PrayerPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val event = try { JSONObject(intent?.getStringExtra("event_json") ?: "") }
+        // The test flow starts this service in foreground before downloading/preparing
+        // the Dua. The first command only establishes the foreground notification.
+        val eventJson = intent?.getStringExtra("event_json")
+            ?: return START_NOT_STICKY
+        val event = try { JSONObject(eventJson) }
         catch (_: Exception) { stopSelf(startId); return START_NOT_STICKY }
         val segments = event.optJSONObject("dua")?.optJSONArray("segments")
         hasDua = segments != null && segments.length() > 0
