@@ -28,7 +28,7 @@ $docNo=static function(string $table,string $col,string $prefix)use($db,$academy
 $amount=static function($v):int{if(!is_numeric($v)||!is_finite((float)$v)||(float)$v<=0||(float)$v>100000000)api_error('INVALID_AMOUNT',422);$s=number_format((float)$v,2,'.','');return (int)round((float)$s*100);};
 if($method==='GET'&&$path==='hisab/summary'){
  $q=$db->prepare("SELECT COALESCE(SUM(CASE WHEN entry_type='income' THEN amount_paisa ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount_paisa ELSE 0 END),0) expense FROM finance_ledger_entries WHERE academy_id=?");$q->execute([$academyId]);$l=$q->fetch(PDO::FETCH_ASSOC)?:[];
- $q=$db->prepare("SELECT COALESCE(SUM(amount_paisa),0) FROM student_fee_payments WHERE academy_id=?");$q->execute([$academyId]);$feesCollected=(int)$q->fetchColumn();
+ $q=$db->prepare("SELECT COALESCE(SUM(amount_paisa),0) FROM student_fee_payments WHERE academy_id=? AND reversed_at IS NULL");$q->execute([$academyId]);$feesCollected=(int)$q->fetchColumn();
  $q=$db->prepare("SELECT COALESCE(SUM(amount_paisa-discount_paisa-paid_paisa),0) FROM student_fee_invoices WHERE academy_id=? AND status IN ('unpaid','partial')");$q->execute([$academyId]);$outstanding=(int)$q->fetchColumn();
  $income=(int)($l['income']??0)+$feesCollected;$expense=(int)($l['expense']??0);
  api_json_response(['ok'=>true,'income'=>$income,'expense'=>$expense,'cashBalance'=>$income-$expense,'outstanding'=>$outstanding,'feesCollected'=>$feesCollected]);
