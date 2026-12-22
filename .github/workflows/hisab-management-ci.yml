@@ -49,3 +49,5 @@ jobs:
           assert required <= names, required-names
           print('PASS: finance schema tables created')
           PY
+
+# Final feature verification trigger.
