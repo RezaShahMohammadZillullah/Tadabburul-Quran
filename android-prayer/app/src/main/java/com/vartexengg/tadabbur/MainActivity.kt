@@ -3,16 +3,22 @@ package com.vartexengg.tadabbur
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : Activity() {
@@ -21,6 +27,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyImmersiveMode()
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -41,8 +48,26 @@ class MainActivity : Activity() {
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
+    @Suppress("DEPRECATION")
+    private fun applyImmersiveMode() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveMode()
+    }
+
     override fun onResume() {
         super.onResume()
+        applyImmersiveMode()
         if (::webView.isInitialized) webView.post {
             webView.evaluateJavascript("window.dispatchEvent(new Event('nativePrayerAudioResume'))", null)
         }
@@ -64,13 +89,50 @@ class MainActivity : Activity() {
                     })
                 }
                 if (Build.VERSION.SDK_INT >= 33 &&
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this@MainActivity,
                         arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4107)
                 }
             }
             val alarm = getSystemService(AlarmManager::class.java)
-            return if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) "ready" else "permission_required"
+            val exactAllowed = Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()
+            val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            return when {
+                !exactAllowed -> "exact_alarm_permission_required"
+                !notificationsAllowed -> "notification_permission_required"
+                else -> "ready"
+            }
+        }
+
+        @JavascriptInterface
+        fun sendTestNotification(): String {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return "notification_permission_required"
+            }
+            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                return "notifications_disabled"
+            }
+            val channelId = "waqt_audio"
+            if (Build.VERSION.SDK_INT >= 26) {
+                val manager = getSystemService(NotificationManager::class.java)
+                manager.createNotificationChannel(NotificationChannel(
+                    channelId, "Prayer audio", NotificationManager.IMPORTANCE_DEFAULT
+                ))
+            }
+            val notification = NotificationCompat.Builder(this@MainActivity, channelId)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("তাদাব্বুরুল কুরআন")
+                .setContentText("ওয়াক্ত অ্যালার্ট পরীক্ষা সফল হয়েছে।")
+                .setAutoCancel(true)
+                .build()
+            return try {
+                NotificationManagerCompat.from(this@MainActivity).notify(4110, notification)
+                "sent"
+            } catch (_: SecurityException) {
+                "notification_permission_required"
+            }
         }
 
         @JavascriptInterface fun syncSchedule(payload: String) { NativePrayerScheduler(this@MainActivity).sync(payload) }
