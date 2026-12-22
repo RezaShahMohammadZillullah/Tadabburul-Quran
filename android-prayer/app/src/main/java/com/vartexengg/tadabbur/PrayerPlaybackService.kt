@@ -14,6 +14,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.RawResourceDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import org.json.JSONObject
@@ -79,6 +80,13 @@ class PrayerPlaybackService : Service() {
                                 adhanStarted = true
                                 adhanPlayer?.play()
                             }, 500L)
+                        }
+                    }
+                    override fun onPlayerError(error: PlaybackException) {
+                        // A broken cached Dua must not suppress the prayer Adhan.
+                        if (!adhanStarted) {
+                            adhanStarted = true
+                            adhanPlayer?.let { startAtWaqt(it) }
                         }
                     }
                 })
