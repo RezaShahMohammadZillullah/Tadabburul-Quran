@@ -1,16 +1,6 @@
 name: Android Waqt audio APK
 
 on:
-  push:
-    branches:
-      - feat/waqt-synchronized-dua-adhan
-    paths:
-      - 'android-prayer/**'
-      - '.github/workflows/android-prayer-audio.yml'
-      - 'public/audio/prayer/mecca-adhan-two-takbirs.mp3'
-      - 'src/**'
-      - 'package.json'
-      - 'package-lock.json'
   pull_request:
     branches:
       - Academy
@@ -21,6 +11,10 @@ on:
       - 'src/**'
       - 'package.json'
       - 'package-lock.json'
+
+concurrency:
+  group: android-waqt-audio-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
