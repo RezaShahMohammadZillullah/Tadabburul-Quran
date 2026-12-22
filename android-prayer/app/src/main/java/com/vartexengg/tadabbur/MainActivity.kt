@@ -136,6 +136,21 @@ class MainActivity : Activity() {
             }
         }
 
+        @JavascriptInterface
+        fun testFajrSequence(candidates: String): String {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return "notification_permission_required"
+            }
+            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                return "notifications_disabled"
+            }
+            return try {
+                NativePrayerScheduler(this@MainActivity).testSequence(candidates)
+                "preparing"
+            } catch (_: Exception) { "error" }
+        }
+
         @JavascriptInterface fun syncSchedule(payload: String) { NativePrayerScheduler(this@MainActivity).sync(payload) }
         @JavascriptInterface fun cancelSchedule() { NativePrayerScheduler(this@MainActivity).cancelAll() }
     }
