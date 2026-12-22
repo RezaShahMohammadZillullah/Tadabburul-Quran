@@ -38,8 +38,9 @@ class NativePrayerScheduler(private val context: Context) {
                         val dua = prepareRandomDua(candidates) ?: continue
                         val duration = dua.optLong("durationMs")
                         if (duration <= 0) continue
-                        event.put("dua", dua).put("alarmAt", waqt - duration - 500L)
-                    } else event.put("alarmAt", waqt)
+                        val playAt = waqt - duration - 500L
+                        event.put("dua", dua).put("playAt", playAt).put("alarmAt", playAt - 1500L)
+                    } else event.put("playAt", waqt).put("alarmAt", waqt - 1000L)
                     if (event.getLong("alarmAt") > System.currentTimeMillis()) prepared.put(event)
                 }
                 prefs.edit().putString("last_payload", payload)

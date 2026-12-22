@@ -23,6 +23,8 @@ class PrayerPlaybackService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var adhanStarted = false
     private var hasDua = false
+    private var playbackStarted = false
+    private var playbackTargetMs = 0L
     override fun onCreate() {
         super.onCreate()
         createChannel()
@@ -33,7 +35,9 @@ class PrayerPlaybackService : Service() {
         catch (_: Exception) { stopSelf(startId); return START_NOT_STICKY }
         val segments = event.optJSONObject("dua")?.optJSONArray("segments")
         hasDua = segments != null && segments.length() > 0
-        adhanStarted = false
+        adhanStarted = !hasDua
+        playbackStarted = false
+        playbackTargetMs = event.optLong("playAt", event.optLong("alarmAt"))
         val attrs = AudioAttributes.Builder().setUsage(C.USAGE_ALARM)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build()
         player?.release()
@@ -41,10 +45,15 @@ class PrayerPlaybackService : Service() {
             setAudioAttributes(attrs, true)
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY && !playbackStarted) {
+                        playbackStarted = true
+                        val delay = (playbackTargetMs - System.currentTimeMillis()).coerceAtLeast(0L)
+                        handler.postDelayed({ player?.play() }, delay)
+                    }
                     if (state == Player.STATE_ENDED) {
-                        if (!adhanStarted) {
+                        if (hasDua && !adhanStarted) {
                             adhanStarted = true
-                            if (hasDua) handler.postDelayed({ playAdhan() }, 500L) else playAdhan()
+                            handler.postDelayed({ playAdhan() }, 500L)
                         } else stopPlayback()
                     }
                 }
@@ -62,14 +71,25 @@ class PrayerPlaybackService : Service() {
                 items.add(MediaItem.Builder().setUri(file.toURI().toString())
                     .setClippingConfiguration(clipping).build())
             }
-            if (items.isEmpty()) { adhanStarted = true; playAdhan() }
-            else {
+            if (items.isEmpty()) {
+                hasDua = false
+                adhanStarted = true
+                prepareAdhan()
+            } else {
                 player?.setMediaItems(items)
                 player?.prepare()
-                player?.play()
             }
-        } else { adhanStarted = true; playAdhan() }
+        } else {
+            adhanStarted = true
+            prepareAdhan()
+        }
         return START_NOT_STICKY
+    }
+    private fun prepareAdhan() {
+        player?.setMediaItem(MediaItem.fromUri(
+            RawResourceDataSource.buildRawResourceUri(R.raw.mecca_adhan_two_takbirs)
+        ))
+        player?.prepare()
     }
     private fun playAdhan() {
         player?.setMediaItem(MediaItem.fromUri(

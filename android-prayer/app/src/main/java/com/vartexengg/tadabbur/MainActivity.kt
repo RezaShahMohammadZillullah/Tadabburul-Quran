@@ -35,7 +35,7 @@ class MainActivity : Activity() {
                 override fun shouldInterceptRequest(view: WebView, url: String) =
                     assetLoader.shouldInterceptRequest(Uri.parse(url))
             }
-            addJavascriptInterface(PrayerAudioJavascriptBridge(this@MainActivity), "AndroidPrayerAudio")
+            addJavascriptInterface(PrayerAudioJavascriptBridge(), "AndroidPrayerAudio")
         }
         setContentView(webView)
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
