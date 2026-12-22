@@ -1,0 +1,37 @@
+name: Waqt audio feature verification
+
+on:
+  pull_request:
+    branches:
+      - Academy
+    paths:
+      - '.github/workflows/waqt-audio-ci.yml'
+      - 'src/utils/prayerAudioSchedule.ts'
+      - 'src/utils/dailyAzkarAudioSelection.ts'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Standard production build
+        run: npm run build:standard
