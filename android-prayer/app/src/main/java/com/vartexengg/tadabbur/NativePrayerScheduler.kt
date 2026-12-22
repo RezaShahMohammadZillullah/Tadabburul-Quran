@@ -55,6 +55,29 @@ class NativePrayerScheduler(private val context: Context) {
         }
     }
 
+    fun testSequence(candidatesPayload: String) {
+        worker.execute {
+            try {
+                val candidates = JSONArray(candidatesPayload)
+                val dua = prepareRandomDua(candidates)
+                    ?: throw IllegalStateException("No playable Arabic Dua is available")
+                val event = JSONObject()
+                    .put("id", "manual-fajr-test")
+                    .put("prayer", "fajr")
+                    .put("playAt", System.currentTimeMillis())
+                    .put("dua", dua)
+                    .put("isTest", true)
+                context.startForegroundService(
+                    Intent(context, PrayerPlaybackService::class.java)
+                        .putExtra("event_json", event.toString())
+                )
+                prefs.edit().putString("last_test_status", "started").apply()
+            } catch (error: Exception) {
+                prefs.edit().putString("last_test_status", "error:${error.message}").apply()
+            }
+        }
+    }
+
     fun cancelAll() {
         cancelPendingAlarms()
         context.stopService(Intent(context, PrayerPlaybackService::class.java))
