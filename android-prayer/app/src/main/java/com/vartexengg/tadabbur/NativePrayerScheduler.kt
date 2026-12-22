@@ -57,6 +57,7 @@ class NativePrayerScheduler(private val context: Context) {
 
     fun cancelAll() {
         cancelPendingAlarms()
+        context.stopService(Intent(context, PrayerPlaybackService::class.java))
         prefs.edit().remove("prepared_events").remove("last_payload").apply()
     }
 
@@ -178,8 +179,15 @@ class NativePrayerScheduler(private val context: Context) {
         private val worker = Executors.newSingleThreadExecutor()
         fun restore(context: Context) {
             val prefs = context.getSharedPreferences("waqt_prayer_audio", Context.MODE_PRIVATE)
-            val events = JSONArray(prefs.getString("prepared_events", "[]") ?: "[]")
-            NativePrayerScheduler(context).schedulePrepared(events)
+            val stored = JSONArray(prefs.getString("prepared_events", "[]") ?: "[]")
+            val future = JSONArray()
+            val now = System.currentTimeMillis()
+            for (i in 0 until stored.length()) {
+                val event = stored.optJSONObject(i) ?: continue
+                if (event.optLong("alarmAt") > now) future.put(event)
+            }
+            prefs.edit().putString("prepared_events", future.toString()).apply()
+            NativePrayerScheduler(context).schedulePrepared(future)
         }
     }
 }
