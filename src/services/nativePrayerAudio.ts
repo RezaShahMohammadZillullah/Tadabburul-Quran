@@ -13,6 +13,7 @@ declare global {
       syncSchedule: (payload: string) => void;
       cancelSchedule: () => void;
       sendTestNotification: () => string;
+      testFajrSequence: (candidates: string) => string;
     };
   }
 }
@@ -37,5 +38,11 @@ export function cancelNativePrayerSchedule(): void {
 export function sendNativePrayerTestNotification(): string {
   if (!isNativePrayerAudioAvailable()) return 'unsupported';
   try { return window.AndroidPrayerAudio!.sendTestNotification(); }
+  catch { return 'error'; }
+}
+
+export function testNativeFajrSequence(candidates: NativePrayerAudioPayload['candidates']): string {
+  if (!isNativePrayerAudioAvailable()) return 'unsupported';
+  try { return window.AndroidPrayerAudio!.testFajrSequence(JSON.stringify(candidates)); }
   catch { return 'error'; }
 }
