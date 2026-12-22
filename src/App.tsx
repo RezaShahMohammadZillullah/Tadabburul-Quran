@@ -521,7 +521,7 @@ export default function App() {
   useEffect(() => {
     if (!isNativePrayerAudioAvailable()) return;
     const sync = () => {
-      if (!prayerNotifConfig.audioEnabled || !prayerNotifConfig.fardPrayers) {
+      if (!prayerNotifConfig.audioEnabled) {
         cancelNativePrayerSchedule();
         return;
       }
@@ -557,7 +557,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', sync);
     };
   }, [
-    prayerNotifConfig.audioEnabled, prayerNotifConfig.fardPrayers,
+    prayerNotifConfig.audioEnabled,
     location.latitude, location.longitude, location.timezone,
     prayerConfig.madhab, prayerConfig.method, prayerConfig.sehriMarginMinutes, lang,
   ]);
