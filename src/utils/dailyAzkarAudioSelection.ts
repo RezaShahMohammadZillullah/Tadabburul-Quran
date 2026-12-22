@@ -15,6 +15,15 @@ export interface DailyAzkarAudioCandidate {
   }>;
 }
 
+function isValidWordRange(segment: DailyAzkarAudioCandidate['audioVerses'][number]): boolean {
+  const hasFrom = segment.wFrom !== undefined;
+  const hasTo = segment.wTo !== undefined;
+  if (hasFrom && (!Number.isInteger(segment.wFrom) || segment.wFrom! < 1)) return false;
+  if (hasTo && (!Number.isInteger(segment.wTo) || segment.wTo! < 1)) return false;
+  if (hasFrom && hasTo && segment.wTo! < segment.wFrom!) return false;
+  return true;
+}
+
 export function selectRandomDailyAzkar<T extends DailyAzkarAudioCandidate>(
   items: readonly T[],
   lastPlayedId: number | null,
@@ -32,7 +41,8 @@ export function selectRandomDailyAzkar<T extends DailyAzkarAudioCandidate>(
           segment.ch >= 1 &&
           segment.ch <= 114 &&
           Number.isInteger(segment.v) &&
-          segment.v >= 1
+          segment.v >= 1 &&
+          isValidWordRange(segment)
       )
   );
 
