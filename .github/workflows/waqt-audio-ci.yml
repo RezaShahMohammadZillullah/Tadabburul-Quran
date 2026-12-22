@@ -1,6 +1,17 @@
 name: Waqt audio feature verification
 
 on:
+  push:
+    branches:
+      - feat/waqt-synchronized-dua-adhan
+    paths:
+      - '.github/workflows/waqt-audio-ci.yml'
+      - 'src/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
   pull_request:
     branches:
       - Academy
