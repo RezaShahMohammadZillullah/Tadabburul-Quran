@@ -12,6 +12,7 @@ declare global {
       requestAudioPermissions: () => string;
       syncSchedule: (payload: string) => void;
       cancelSchedule: () => void;
+      sendTestNotification: () => string;
     };
   }
 }
@@ -31,4 +32,10 @@ export function syncNativePrayerSchedule(payload: NativePrayerAudioPayload): voi
 export function cancelNativePrayerSchedule(): void {
   if (!isNativePrayerAudioAvailable()) return;
   try { window.AndroidPrayerAudio!.cancelSchedule(); } catch { /* WebView teardown */ }
+}
+
+export function sendNativePrayerTestNotification(): string {
+  if (!isNativePrayerAudioAvailable()) return 'unsupported';
+  try { return window.AndroidPrayerAudio!.sendTestNotification(); }
+  catch { return 'error'; }
 }
