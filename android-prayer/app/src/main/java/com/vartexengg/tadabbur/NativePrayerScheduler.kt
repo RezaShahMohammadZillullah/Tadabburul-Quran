@@ -56,6 +56,17 @@ class NativePrayerScheduler(private val context: Context) {
     }
 
     fun testSequence(candidatesPayload: String) {
+        // Enter foreground immediately while the Activity is visible. Audio preparation can
+        // take time on a first run; starting the service only after network work risks Android
+        // rejecting a late foreground-service start.
+        try {
+            context.startForegroundService(
+                Intent(context, PrayerPlaybackService::class.java).putExtra("prepare_only", true)
+            )
+        } catch (error: Exception) {
+            prefs.edit().putString("last_test_status", "error:${error.message}").apply()
+            return
+        }
         worker.execute {
             try {
                 val candidates = JSONArray(candidatesPayload)
@@ -67,13 +78,16 @@ class NativePrayerScheduler(private val context: Context) {
                     .put("playAt", System.currentTimeMillis())
                     .put("dua", dua)
                     .put("isTest", true)
-                context.startForegroundService(
+                // The service is already foreground, so this is a normal command to the
+                // running service rather than a delayed foreground-service launch.
+                context.startService(
                     Intent(context, PrayerPlaybackService::class.java)
                         .putExtra("event_json", event.toString())
                 )
                 prefs.edit().putString("last_test_status", "started").apply()
             } catch (error: Exception) {
                 prefs.edit().putString("last_test_status", "error:${error.message}").apply()
+                context.stopService(Intent(context, PrayerPlaybackService::class.java))
             }
         }
     }
