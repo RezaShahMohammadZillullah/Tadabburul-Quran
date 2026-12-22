@@ -70,7 +70,7 @@ class NativePrayerScheduler(private val context: Context) {
         val all = (0 until candidates.length()).map { candidates.getJSONObject(it) }.toMutableList()
         Collections.shuffle(all)
         val previous = prefs.getInt("last_dua_id", -1)
-        val order = all.filter { it.optInt("id") != previous } + all.filter { it.optInt("id") == previous }
+        val order = (all.filter { it.optInt("id") != previous } + all.filter { it.optInt("id") == previous }).toMutableList()
         for (candidate in order) {
             try {
                 val sourceSegments = candidate.optJSONArray("segments") ?: continue

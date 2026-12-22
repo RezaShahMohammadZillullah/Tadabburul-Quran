@@ -96,6 +96,7 @@ class PrayerPlaybackService : Service() {
             }
             if (items.isEmpty()) {
                 hasDua = false
+                adhanStarted = true
                 adhanPlayer?.let { startAtWaqt(it) }
             } else {
                 duaPlayer?.setMediaItems(items)
