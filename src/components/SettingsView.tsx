@@ -26,7 +26,7 @@ import { PRESET_CITIES } from '../data/cities';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from '../i18n/translations';
 import { getNotificationPermission } from '../services/dailyNotifications';
-import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions } from '../services/nativePrayerAudio';
+import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions, sendNativePrayerTestNotification } from '../services/nativePrayerAudio';
 import {
   clearAllOfflineData,
   getOfflineStats,
@@ -871,16 +871,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={async () => {
-              let allowed = permStatus === 'granted';
-              if (!allowed) {
-                allowed = await onEnableDailyNotif();
-                setPermStatus(getNotificationPermission());
-              }
-              if (allowed) {
-                const sent = await onSendTestPrayerNotif();
-                setPrayerTestNotice(sent ? t.prayerNotifSentToast : tp.dailyNotifDeniedToast);
+              if (isNativePrayerAudioAvailable()) {
+                const status = sendNativePrayerTestNotification();
+                setPrayerTestNotice(status === 'sent' ? t.prayerNotifSentToast : tp.dailyNotifDeniedToast);
               } else {
-                setPrayerTestNotice(tp.dailyNotifDeniedToast);
+                let allowed = permStatus === 'granted';
+                if (!allowed) {
+                  allowed = await onEnableDailyNotif();
+                  setPermStatus(getNotificationPermission());
+                }
+                if (allowed) {
+                  const sent = await onSendTestPrayerNotif();
+                  setPrayerTestNotice(sent ? t.prayerNotifSentToast : tp.dailyNotifDeniedToast);
+                } else {
+                  setPrayerTestNotice(tp.dailyNotifDeniedToast);
+                }
               }
               window.setTimeout(() => setPrayerTestNotice(null), 4000);
             }}
