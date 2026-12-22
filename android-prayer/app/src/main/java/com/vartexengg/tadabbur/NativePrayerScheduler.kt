@@ -1,0 +1,180 @@
+package com.vartexengg.tadabbur
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Collections
+import java.util.concurrent.Executors
+import kotlin.math.max
+
+class NativePrayerScheduler(private val context: Context) {
+    private val prefs = context.getSharedPreferences("waqt_prayer_audio", Context.MODE_PRIVATE)
+    private val worker = Executors.newSingleThreadExecutor()
+
+    fun sync(payload: String) {
+        worker.execute {
+            try {
+                cancelPendingAlarms()
+                val root = JSONObject(payload)
+                val events = root.optJSONArray("events") ?: JSONArray()
+                val candidates = root.optJSONArray("candidates") ?: JSONArray()
+                val prepared = JSONArray()
+                for (i in 0 until events.length()) {
+                    val source = events.getJSONObject(i)
+                    val waqt = source.getLong("waqt")
+                    if (waqt <= System.currentTimeMillis()) continue
+                    val prayer = source.getString("prayer")
+                    val event = JSONObject().put("id", source.getString("id"))
+                        .put("prayer", prayer).put("waqt", waqt)
+                    if (prayer == "fajr" || prayer == "maghrib") {
+                        val dua = prepareRandomDua(candidates) ?: continue
+                        val duration = dua.optLong("durationMs")
+                        if (duration <= 0) continue
+                        event.put("dua", dua).put("alarmAt", waqt - duration - 500L)
+                    } else event.put("alarmAt", waqt)
+                    if (event.getLong("alarmAt") > System.currentTimeMillis()) prepared.put(event)
+                }
+                prefs.edit().putString("last_payload", payload)
+                    .putString("prepared_events", prepared.toString()).apply()
+                schedulePrepared(prepared)
+            } catch (error: Exception) {
+                prefs.edit().putString("last_status", "error:${error.message}").apply()
+            }
+        }
+    }
+
+    fun cancelAll() {
+        cancelPendingAlarms()
+        prefs.edit().remove("prepared_events").remove("last_payload").apply()
+    }
+
+    private fun cancelPendingAlarms() {
+        val old = JSONArray(prefs.getString("prepared_events", "[]") ?: "[]")
+        val alarm = context.getSystemService(AlarmManager::class.java)
+        for (i in 0 until old.length()) {
+            val id = old.optJSONObject(i)?.optString("id") ?: continue
+            alarm.cancel(pendingIntent(id))
+        }
+    }
+
+    private fun prepareRandomDua(candidates: JSONArray): JSONObject? {
+        val all = (0 until candidates.length()).map { candidates.getJSONObject(it) }.toMutableList()
+        Collections.shuffle(all)
+        val previous = prefs.getInt("last_dua_id", -1)
+        val order = all.filter { it.optInt("id") != previous } + all.filter { it.optInt("id") == previous }
+        for (candidate in order) {
+            try {
+                val sourceSegments = candidate.optJSONArray("segments") ?: continue
+                if (sourceSegments.length() == 0) continue
+                val output = JSONArray()
+                var total = 0L
+                for (i in 0 until sourceSegments.length()) {
+                    val segment = sourceSegments.getJSONObject(i)
+                    val chapter = segment.getInt("ch")
+                    val verse = segment.getInt("v")
+                    val file = cachedVerse(chapter, verse)
+                    val range = clipRange(segment, chapter, verse, file)
+                    if (range.second - range.first < 250) throw IllegalStateException("Invalid clip")
+                    total += range.second - range.first
+                    output.put(JSONObject().put("path", file.absolutePath)
+                        .put("startMs", range.first).put("endMs", range.second))
+                }
+                if (total > 0) {
+                    prefs.edit().putInt("last_dua_id", candidate.getInt("id")).apply()
+                    return JSONObject().put("id", candidate.getInt("id"))
+                        .put("durationMs", total).put("segments", output)
+                }
+            } catch (_: Exception) { /* try next available Azkar item */ }
+        }
+        return null
+    }
+
+    private fun cachedVerse(chapter: Int, verse: Int): File {
+        val dir = File(context.filesDir, "prayer-audio").apply { mkdirs() }
+        val file = File(dir, "%03d%03d.mp3".format(chapter, verse))
+        if (file.exists() && file.length() > 1024) return file
+        val url = "https://verses.quran.foundation/Alafasy/mp3/%03d%03d.mp3".format(chapter, verse)
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 12000
+        connection.readTimeout = 20000
+        connection.setRequestProperty("User-Agent", "TadabburulQuran-Android/1.0")
+        try {
+            connection.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+        } finally { connection.disconnect() }
+        if (file.length() <= 1024) throw IllegalStateException("Arabic audio download failed")
+        return file
+    }
+
+    private fun clipRange(segment: JSONObject, chapter: Int, verse: Int, file: File): Pair<Long, Long> {
+        val retriever = MediaMetadataRetriever()
+        val duration = try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } finally { retriever.release() }
+        if (duration <= 0) throw IllegalStateException("Audio duration unavailable")
+        val fromWord = segment.optInt("wFrom", 0)
+        val toWord = segment.optInt("wTo", 0)
+        if (fromWord == 0 && toWord == 0) return 0L to duration
+        val url = URL("https://api.quran.com/api/v4/chapter_recitations/7/$chapter?segments=true")
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 12000
+        connection.readTimeout = 20000
+        val json = try { connection.inputStream.bufferedReader().use { JSONObject(it.readText()) } }
+        finally { connection.disconnect() }
+        val timestamps = json.optJSONObject("audio_file")?.optJSONArray("timestamps") ?: JSONArray()
+        var verseData: JSONObject? = null
+        for (i in 0 until timestamps.length()) {
+            val item = timestamps.optJSONObject(i) ?: continue
+            if (item.optString("verse_key") == "$chapter:$verse") { verseData = item; break }
+        }
+        val ts = verseData ?: throw IllegalStateException("Word timestamps unavailable")
+        val base = ts.optLong("timestamp_from")
+        val words = ts.optJSONArray("segments") ?: JSONArray()
+        var start: Long? = null
+        var end: Long? = null
+        for (i in 0 until words.length()) {
+            val word = words.optJSONArray(i) ?: continue
+            val position = word.optInt(0)
+            if (fromWord > 0 && position >= fromWord && start == null) start = max(0L, word.optLong(1) - base - 50L)
+            if (toWord > 0 && position <= toWord) end = word.optLong(2) - base + 110L
+        }
+        val startMs = (start ?: 0L).coerceIn(0L, duration - 1)
+        val endMs = (end ?: duration).coerceIn(startMs + 1, duration)
+        return startMs to endMs
+    }
+
+    private fun schedulePrepared(events: JSONArray) {
+        val alarm = context.getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT >= 31 && !alarm.canScheduleExactAlarms()) {
+            prefs.edit().putString("last_status", "permission_required").apply()
+            return
+        }
+        for (i in 0 until events.length()) {
+            val event = events.getJSONObject(i)
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, event.getLong("alarmAt"),
+                pendingIntent(event.getString("id")))
+        }
+    }
+
+    private fun pendingIntent(id: String): PendingIntent {
+        val intent = Intent(context, PrayerAlarmReceiver::class.java).putExtra("event_id", id)
+        return PendingIntent.getBroadcast(context, id.hashCode(), intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    companion object {
+        fun restore(context: Context) {
+            val prefs = context.getSharedPreferences("waqt_prayer_audio", Context.MODE_PRIVATE)
+            val events = JSONArray(prefs.getString("prepared_events", "[]") ?: "[]")
+            NativePrayerScheduler(context).schedulePrepared(events)
+        }
+    }
+}

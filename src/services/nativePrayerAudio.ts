@@ -1,0 +1,34 @@
+export interface NativePrayerAudioPayload {
+  events: Array<{ id: string; prayer: string; waqt: number }>;
+  candidates: Array<{
+    id: number;
+    segments: Array<{ ch: number; v: number; wFrom?: number; wTo?: number }>;
+  }>;
+}
+
+declare global {
+  interface Window {
+    AndroidPrayerAudio?: {
+      requestAudioPermissions: () => string;
+      syncSchedule: (payload: string) => void;
+      cancelSchedule: () => void;
+    };
+  }
+}
+
+export function isNativePrayerAudioAvailable(): boolean {
+  return typeof window !== 'undefined' && !!window.AndroidPrayerAudio;
+}
+export function requestNativePrayerAudioPermissions(): string {
+  if (!isNativePrayerAudioAvailable()) return 'unsupported';
+  try { return window.AndroidPrayerAudio!.requestAudioPermissions(); }
+  catch { return 'error'; }
+}
+export function syncNativePrayerSchedule(payload: NativePrayerAudioPayload): void {
+  if (!isNativePrayerAudioAvailable()) return;
+  try { window.AndroidPrayerAudio!.syncSchedule(JSON.stringify(payload)); } catch { /* WebView teardown */ }
+}
+export function cancelNativePrayerSchedule(): void {
+  if (!isNativePrayerAudioAvailable()) return;
+  try { window.AndroidPrayerAudio!.cancelSchedule(); } catch { /* WebView teardown */ }
+}

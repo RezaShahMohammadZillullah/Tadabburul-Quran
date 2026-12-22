@@ -1,0 +1,105 @@
+package com.vartexengg.tadabbur
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.RawResourceDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import org.json.JSONObject
+import java.io.File
+
+class PrayerPlaybackService : Service() {
+    private var player: ExoPlayer? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var adhanStarted = false
+    private var hasDua = false
+    override fun onCreate() {
+        super.onCreate()
+        createChannel()
+        startForeground(4108, notification())
+    }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val event = try { JSONObject(intent?.getStringExtra("event_json") ?: "") }
+        catch (_: Exception) { stopSelf(startId); return START_NOT_STICKY }
+        val segments = event.optJSONObject("dua")?.optJSONArray("segments")
+        hasDua = segments != null && segments.length() > 0
+        adhanStarted = false
+        val attrs = AudioAttributes.Builder().setUsage(C.USAGE_ALARM)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build()
+        player?.release()
+        player = ExoPlayer.Builder(this).build().apply {
+            setAudioAttributes(attrs, true)
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_ENDED) {
+                        if (!adhanStarted) {
+                            adhanStarted = true
+                            if (hasDua) handler.postDelayed({ playAdhan() }, 500L) else playAdhan()
+                        } else stopPlayback()
+                    }
+                }
+            })
+        }
+        if (hasDua) {
+            val items = ArrayList<MediaItem>()
+            for (i in 0 until segments!!.length()) {
+                val clip = segments.getJSONObject(i)
+                val file = File(clip.getString("path"))
+                if (!file.exists()) continue
+                val clipping = MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionMs(clip.getLong("startMs"))
+                    .setEndPositionMs(clip.getLong("endMs")).build()
+                items.add(MediaItem.Builder().setUri(file.toURI().toString())
+                    .setClippingConfiguration(clipping).build())
+            }
+            if (items.isEmpty()) { adhanStarted = true; playAdhan() }
+            else {
+                player?.setMediaItems(items)
+                player?.prepare()
+                player?.play()
+            }
+        } else { adhanStarted = true; playAdhan() }
+        return START_NOT_STICKY
+    }
+    private fun playAdhan() {
+        player?.setMediaItem(MediaItem.fromUri(
+            RawResourceDataSource.buildRawResourceUri(R.raw.mecca_adhan_two_takbirs)
+        ))
+        player?.prepare()
+        player?.play()
+    }
+    private fun stopPlayback() {
+        player?.release()
+        player = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel("waqt_audio", "Prayer audio", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+    private fun notification(): Notification =
+        NotificationCompat.Builder(this, "waqt_audio")
+            .setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
+            .setContentTitle("তাদাব্বুরুল কুরআন")
+            .setContentText("ওয়াক্তের অডিও চলছে").setOngoing(true).build()
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        player?.release()
+        player = null
+        super.onDestroy()
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+}
