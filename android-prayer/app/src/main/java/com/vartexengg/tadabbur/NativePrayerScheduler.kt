@@ -17,7 +17,6 @@ import kotlin.math.max
 
 class NativePrayerScheduler(private val context: Context) {
     private val prefs = context.getSharedPreferences("waqt_prayer_audio", Context.MODE_PRIVATE)
-    private val worker = Executors.newSingleThreadExecutor()
 
     fun sync(payload: String) {
         worker.execute {
@@ -172,6 +171,7 @@ class NativePrayerScheduler(private val context: Context) {
     }
 
     companion object {
+        private val worker = Executors.newSingleThreadExecutor()
         fun restore(context: Context) {
             val prefs = context.getSharedPreferences("waqt_prayer_audio", Context.MODE_PRIVATE)
             val events = JSONArray(prefs.getString("prepared_events", "[]") ?: "[]")
