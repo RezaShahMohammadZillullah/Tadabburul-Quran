@@ -27,6 +27,15 @@ test('returns null when no valid Arabic audio segments exist', () => {
   assert.equal(selectRandomDailyAzkar([items[2], items[3]], null), null);
 });
 
+test('rejects invalid word positions and reversed word ranges', () => {
+  const invalid = [
+    { id: 5, audioVerses: [{ ch: 2, v: 1, wFrom: 0 }] },
+    { id: 6, audioVerses: [{ ch: 2, v: 1, wTo: -1 }] },
+    { id: 7, audioVerses: [{ ch: 2, v: 1, wFrom: 8, wTo: 3 }] },
+  ];
+  assert.equal(selectRandomDailyAzkar(invalid, null), null);
+});
+
 test('clamps out-of-range random values safely', () => {
   assert.equal(selectRandomDailyAzkar(items, null, () => -5)?.id, 1);
   assert.equal(selectRandomDailyAzkar(items, null, () => 4)?.id, 2);
