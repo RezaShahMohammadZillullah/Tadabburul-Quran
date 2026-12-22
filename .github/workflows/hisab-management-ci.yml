@@ -1,0 +1,51 @@
+name: Hisab Management CI
+on:
+  push:
+    branches: [feat/hisab-management]
+  pull_request:
+    branches: [Academy]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hisab-management-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build:enterprise
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, fileinfo, openssl, pdo_sqlite, sqlite3, zip, xml
+      - name: PHP syntax
+        run: |
+          set -euo pipefail
+          php -l public/api/index.php
+          php -l public/api/hisab_routes.php
+      - name: Finance schema smoke test
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          db=sqlite3.connect(':memory:')
+          db.execute('PRAGMA foreign_keys=ON')
+          db.executescript("""
+          CREATE TABLE academies(id INTEGER PRIMARY KEY);
+          CREATE TABLE users(id INTEGER PRIMARY KEY, academy_id INTEGER);
+          """)
+          db.executescript(open('public/api/migrations/002_hisab_finance.sql',encoding='utf-8').read())
+          names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          required={'fee_structures','student_fee_invoices','student_fee_payments','finance_categories','finance_ledger_entries'}
+          assert required <= names, required-names
+          print('PASS: finance schema tables created')
+          PY
