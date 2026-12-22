@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DAILY_AZKAR } from '../src/data/dailyAzkar';
 import { selectRandomDailyAzkar } from '../src/utils/dailyAzkarAudioSelection';
 
 const items = [
@@ -8,6 +9,14 @@ const items = [
   { id: 3, audioVerses: [] },
   { id: 4, audioVerses: [{ ch: 115, v: 1 }] },
 ];
+
+test('all 32 production Daily Azkar entries pass audio segment validation', () => {
+  assert.equal(DAILY_AZKAR.length, 32);
+  assert.equal(selectRandomDailyAzkar(DAILY_AZKAR, null, () => 0.5) !== null, true);
+  for (const item of DAILY_AZKAR) {
+    assert.equal(selectRandomDailyAzkar([item], null, () => 0)?.id, item.id);
+  }
+});
 
 test('selects a valid Daily Azkar audio candidate', () => {
   assert.equal(selectRandomDailyAzkar(items, null, () => 0)?.id, 1);
