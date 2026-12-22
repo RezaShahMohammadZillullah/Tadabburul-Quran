@@ -107,6 +107,33 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun getNotificationPermissionStatus(): String {
+            val runtimeAllowed = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            return if (runtimeAllowed && NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                "granted"
+            } else if (!runtimeAllowed) {
+                "default"
+            } else {
+                "denied"
+            }
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission(): String {
+            val runtimeAllowed = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (runtimeAllowed) {
+                return if (NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) "ready" else "notifications_disabled"
+            }
+            runOnUiThread {
+                ActivityCompat.requestPermissions(this@MainActivity,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4108)
+            }
+            return "notification_permission_required"
+        }
+
+        @JavascriptInterface
         fun sendTestNotification(): String {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -146,7 +173,7 @@ class MainActivity : Activity() {
                 return "notifications_disabled"
             }
             return try {
-                NativePrayerScheduler(this@MainActivity).testSequence(candidates)
+                runOnUiThread { NativePrayerScheduler(this@MainActivity).testSequence(candidates) }
                 "preparing"
             } catch (_: Exception) { "error" }
         }
