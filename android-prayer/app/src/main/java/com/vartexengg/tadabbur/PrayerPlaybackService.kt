@@ -36,10 +36,18 @@ class PrayerPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // The test flow starts this service in foreground before downloading/preparing
-        // the Dua. The first command only establishes the foreground notification.
+        // The test flow first starts a foreground-only preparation phase while the
+        // Activity is visible. Keep that service instance alive for the later event_json
+        // command; START_NOT_STICKY here can leave the second start command racing a
+        // service instance that Android is allowed not to recreate.
+        if (intent?.getBooleanExtra("prepare_only", false) == true) {
+            return START_STICKY
+        }
         val eventJson = intent?.getStringExtra("event_json")
-            ?: return START_NOT_STICKY
+            ?: run {
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
         val event = try { JSONObject(eventJson) }
         catch (_: Exception) { stopSelf(startId); return START_NOT_STICKY }
         val segments = event.optJSONObject("dua")?.optJSONArray("segments")
