@@ -526,7 +526,7 @@ export default function App() {
         return;
       }
       const now = new Date();
-      const events: Array<{ id: string; prayer: string; waqt: number }> = [];
+      const events: Array<{ id: string; prayer: string; waqt: number; dateKey: string }> = [];
       for (let day = 0; day < 8; day += 1) {
         const targetDay = new Date(now.getTime() + day * 24 * 60 * 60 * 1000);
         const schedule = calculatePrayerSchedule(
