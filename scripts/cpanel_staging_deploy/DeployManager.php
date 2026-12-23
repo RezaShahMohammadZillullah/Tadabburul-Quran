@@ -156,7 +156,7 @@ final class TadabburStagingDeploy
         $deployReal = realpath($this->deployDir);
         $parentReal = realpath(dirname($this->targetDir));
         if ($deployReal === false || $parentReal === false || dirname($deployReal) !== $parentReal ||
-            !in_array(basename($deployReal), ['academy-update-deploy', 'academy-update-deploy-v2'], true) || basename($this->targetDir) !== 'academy-update') {
+            !in_array(basename($deployReal), ['academy-update-deploy', 'academy-update-deploy-v3'], true) || basename($this->targetDir) !== 'academy-update') {
             throw new RuntimeException('Unexpected deployment path; only an approved Academy staging deployment folder and its sibling staging app are allowed.');
         }
         if (is_link($this->deployDir) || is_link($this->targetDir) || is_link($this->privateDataDir)) {
