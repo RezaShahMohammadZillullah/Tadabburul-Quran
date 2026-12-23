@@ -49,7 +49,7 @@ Keep that protection enabled during installation, testing, and rollback. Do not 
 2. Type `RESTORE-STAGING` and submit once.
 3. Confirm the previous staging web app and database are back.
 
-The replaced web app is retained in an `academy-update.__failed_*` folder for diagnosis. The snapshot and rollback folder must not be deleted until the release is accepted.
+The replaced web app is retained in an `academy-update.__failed_*` folder for diagnosis. **Database warning:** restore rewinds SQLite to the snapshot taken before installation; any staging records created or changed after installation will be discarded. The snapshot and rollback folder must not be deleted until the release is accepted.
 
 ## Boundaries
 
