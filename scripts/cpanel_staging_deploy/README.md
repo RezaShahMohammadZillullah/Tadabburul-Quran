@@ -4,18 +4,18 @@
 
 ## Required cPanel protection
 Before opening either PHP page, use cPanel **Directory Privacy** to password-protect:
-`/public_html/academy/academy-update-deploy/`.
+`/public_html/academy/academy-update-deploy-v2/`.
 Do not share the directory password or any private config in chat. The ZIP is not an authentication mechanism; the hosting-level password protection is mandatory. Keep protection enabled while the deployment helper exists.
 
 ## Extraction location
-Extract the package into `/public_html/academy/`. It creates a new sibling directory named `academy-update-deploy`; it does not merge into the existing `academy-update` folder. The package payload is nested under `academy-update-deploy/payload/`.
+Extract the package into `/public_html/academy/`. It creates a new sibling directory named `academy-update-deploy-v2`; it does not merge into the existing `academy-update` folder. The package payload is nested under `academy-update-deploy-v2/payload/`.
 
 ## Install
 1. Confirm the existing staging app is `/public_html/academy/academy-update/`.
 2. Confirm the private staging database exists at `/home/ACCOUNT/tadabbur-enterprise-private/academy-update/data/academy.sqlite`.
-3. Open `https://academy.vartexengg.com/academy-update-deploy/install.php` while authenticated through Directory Privacy.
+3. Open `https://academy.vartexengg.com/academy-update-deploy-v2/install.php` while authenticated through Directory Privacy.
 4. Type `INSTALL-STAGING` and submit.
-5. Wait for the success message. The old web directory is renamed to a sibling rollback folder (no duplicate web-tree copy); a consistent SQLite online backup is stored under the private `academy-update-deploy-backups` folder before the swap.
+5. Wait for the success message. The old web directory is renamed to a sibling rollback folder (no duplicate web-tree copy); a consistent SQLite online backup is stored under the private `academy-update-deploy-v2-backups` folder before the swap.
 6. Test staging only. Do not touch the Live Academy URL.
 
 ## Restore
