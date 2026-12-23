@@ -6,6 +6,7 @@ import android.app.AlarmManager
 import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -50,7 +51,7 @@ class MainActivity : Activity() {
             addJavascriptInterface(PrayerAudioJavascriptBridge(), "AndroidPrayerAudio")
         }
         setContentView(webView)
-        webView.loadUrl("https://appassets.androidplatform.net/index.html")
+        loadAppRoute(intent.getStringExtra("target_url"))
         showLastCrash()
     }
 
@@ -77,6 +78,19 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (::webView.isInitialized) loadAppRoute(intent.getStringExtra("target_url"))
+    }
+
+    private fun loadAppRoute(targetUrl: String?) {
+        val parsed = Uri.parse(targetUrl ?: "")
+        val query = parsed.encodedQuery?.let { "?$it" } ?: ""
+        val fragment = parsed.encodedFragment?.let { "#$it" } ?: ""
+        webView.loadUrl("https://appassets.androidplatform.net/index.html$query$fragment")
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -198,10 +212,21 @@ class MainActivity : Activity() {
                     NotificationChannel(channelId, "Daily and prayer alerts", NotificationManager.IMPORTANCE_DEFAULT)
                 )
             }
+            val openIntent = Intent(this@MainActivity, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra("target_url", targetUrl)
+            }
+            val contentIntent = PendingIntent.getActivity(
+                this@MainActivity,
+                tag.hashCode(),
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
             val notification = NotificationCompat.Builder(this@MainActivity, channelId)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setContentIntent(contentIntent)
                 .setAutoCancel(true)
                 .build()
             return try {
