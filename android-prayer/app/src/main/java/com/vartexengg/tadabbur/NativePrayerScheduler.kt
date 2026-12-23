@@ -157,7 +157,18 @@ class NativePrayerScheduler(private val context: Context) {
         val stableDateKey = dateKey.ifBlank {
             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(waqt))
         }
-        val index = Math.floorMod(stableDateKey.hashCode(), pool.size)
+        val dayOfYear = try {
+            val parsed = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(stableDateKey)
+            val calendar = java.util.Calendar.getInstance().apply { time = parsed ?: java.util.Date(waqt) }
+            calendar.get(java.util.Calendar.DAY_OF_YEAR)
+        } catch (_: Exception) {
+            java.util.Calendar.getInstance().apply { timeInMillis = waqt }
+                .get(java.util.Calendar.DAY_OF_YEAR)
+        }
+        // Each prayer advances through its own duration-sorted half of the catalog.
+        // A given prayer therefore repeats its same assigned Dua on same-day resyncs,
+        // while Fajr and Maghrib never share that day's selected item.
+        val index = Math.floorMod(dayOfYear - 1, pool.size)
         return JSONObject(pool[index].toString())
     }
 
