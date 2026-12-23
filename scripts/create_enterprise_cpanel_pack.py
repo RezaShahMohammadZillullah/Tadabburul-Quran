@@ -27,8 +27,9 @@ def build_enterprise_bundle() -> Path:
     return ENTERPRISE_DIST_DIR
 
 
-def add_directory(zf: zipfile.ZipFile, source: Path, prefix: str, excluded_dirs: set[str] | None = None) -> None:
+def add_directory(zf: zipfile.ZipFile, source: Path, prefix: str, excluded_dirs: set[str] | None = None, excluded_files: set[str] | None = None) -> None:
     excluded_dirs = excluded_dirs or set()
+    excluded_files = excluded_files or set()
     for root_str, dirs, files in os.walk(source):
         root_path = Path(root_str)
         rel_dir = root_path.relative_to(source)
@@ -58,7 +59,7 @@ def build_staging_pack(dist: Path, output: Path) -> None:
 
     wrapper = "academy-update-deploy"
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        add_directory(zf, dist, f"{wrapper}/payload", {"downloads", "private-data", "node_modules"})
+        add_directory(zf, dist, f"{wrapper}/payload", {"downloads", "private-data", "node_modules"}, {"diagnose-index.php"})
         zf.write(cleanup, f"{wrapper}/payload/scripts/cleanup_academy_audio.php")
         zf.write(schedule, f"{wrapper}/payload/scripts/generate_live_classes.php")
         add_directory(zf, vendor, f"{wrapper}/payload/vendor", {"tests", ".git"})
@@ -99,7 +100,7 @@ def build_regular_pack(dist: Path, output: Path) -> None:
     if missing:
         raise SystemExit("Missing required Enterprise deployment files: " + ", ".join(missing))
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        add_directory(zf, dist, "")
+        add_directory(zf, dist, "", excluded_files={"diagnose-index.php"})
         zf.write(cleanup, "scripts/cleanup_academy_audio.php")
         zf.write(schedule, "scripts/generate_live_classes.php")
         add_directory(zf, vendor, "vendor", {"tests", ".git"})
