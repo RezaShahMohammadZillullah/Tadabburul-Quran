@@ -1,4 +1,4 @@
 Options -Indexes
-<FilesMatch "^(state\.json|state\.json\.tmp)$">
+<FilesMatch "^(state\.json|state\.json\.tmp|\.deploy\.lock)$">
   Require all denied
 </FilesMatch>
