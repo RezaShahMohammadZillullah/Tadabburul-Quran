@@ -20,7 +20,7 @@ if (!class_exists(SQLite3::class)) {
 }
 $root = sys_get_temp_dir() . '/tadabbur-deploy-test-' . bin2hex(random_bytes(5));
 $academy = $root . '/public_html/academy';
-$deploy = $academy . '/academy-update-deploy-v2';
+$deploy = $academy . '/academy-update-deploy-v3';
 $target = $academy . '/academy-update';
 $data = $root . '/tadabbur-enterprise-private/academy-update/data';
 mkdir($deploy, 0700, true);
