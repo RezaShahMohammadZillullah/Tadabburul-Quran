@@ -63,23 +63,11 @@ class NativePrayerScheduler(private val context: Context) {
 
     fun testFajrSequence(candidatesJson: String) {
         val testId = "manual-fajr-test-${System.currentTimeMillis()}"
-        // Enter foreground immediately while the Settings screen is still visible.
-        // Downloading/preparing a Daily Azkar clip first could otherwise delay the
-        // foreground-service start until Android considers the app backgrounded.
-        try {
-            context.startForegroundService(
-                Intent(context, PrayerPlaybackService::class.java)
-                    .setAction(PrayerPlaybackService.ACTION_PREPARE_TEST)
-                    .putExtra("test_id", testId)
-            )
-        } catch (error: Exception) {
-            prefs.edit().putString("last_status", "fajr_test_error:" + error.message).apply()
-            return
-        }
+        // Prepare the selected Daily Azkar clip while the Settings screen is open,
+        // then start the media-playback foreground service once with the ready event.
         worker.execute {
             try {
                 val candidates = JSONArray(candidatesJson)
-                // A manual test prepares only the first playable Daily Azkar Dua.
                 var dua: JSONObject? = null
                 for (i in 0 until candidates.length()) {
                     val candidate = candidates.optJSONObject(i) ?: continue
@@ -95,19 +83,12 @@ class NativePrayerScheduler(private val context: Context) {
                     .put("playAt", now)
                     .put("alarmAt", now)
                     .put("dua", dua)
-                context.startService(
+                context.startForegroundService(
                     Intent(context, PrayerPlaybackService::class.java)
-                        .setAction(PrayerPlaybackService.ACTION_PLAY_TEST)
                         .putExtra("event_json", event.toString())
                 )
                 prefs.edit().putString("last_status", "fajr_test_started").apply()
             } catch (error: Exception) {
-                try {
-                    context.startService(
-                        Intent(context, PrayerPlaybackService::class.java)
-                            .setAction(PrayerPlaybackService.ACTION_CANCEL_TEST)
-                    )
-                } catch (_: Exception) { /* service may already have stopped */ }
                 prefs.edit().putString("last_status", "fajr_test_error:" + error.message).apply()
             }
         }
