@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__ . '/install.php';
+require_once __DIR__ . '/bootstrap.php';
 $message = '';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <title>Restore Academy staging</title><body style="font:16px system-ui;max-width:720px;margin:40px auto;padding:0 18px">
 <h1>Restore previous Academy staging version</h1>
 <p>This restores the retained staging web directory and the private SQLite database snapshot. The currently installed web directory is retained as a failed-version folder.</p>
-<?php if ($message !== ''): ?><p style="color:green"><?=h($message)?></p><?php endif ?>
-<?php if ($error !== ''): ?><p style="color:#b91c1c"><?=h($error)?></p><?php endif ?>
+<?php if ($message !== ''): ?><p style="color:green"><?=staging_deploy_h($message)?></p><?php endif ?>
+<?php if ($error !== ''): ?><p style="color:#b91c1c"><?=staging_deploy_h($error)?></p><?php endif ?>
 <form method="post"><label>Type <code>RESTORE-STAGING</code> to confirm<br><input name="confirm" required autocomplete="off"></label><p><button type="submit">Restore previous version</button></p></form>
 <p><a href="install.php">Back to installer</a></p></body></html>
