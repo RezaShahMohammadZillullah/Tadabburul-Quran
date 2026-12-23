@@ -539,6 +539,7 @@ export default function App() {
             id: `${milestone.time.getTime()}_${milestone.id}`,
             prayer: milestone.id,
             waqt: milestone.time.getTime(),
+            dateKey: getLocalDateStamp(targetDay, location.timezone),
           });
         }
       }
