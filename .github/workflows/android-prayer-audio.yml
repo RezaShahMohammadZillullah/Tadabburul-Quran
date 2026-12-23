@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/android-immersive-test-alert
+      - release/android-waqt-user-build
   pull_request:
     branches:
       - Academy
@@ -44,6 +45,8 @@ jobs:
           mkdir -p android-prayer/app/src/main/assets android-prayer/app/src/main/res/raw
           cp -R dist/. android-prayer/app/src/main/assets/
           cp public/audio/prayer/mecca-adhan-two-takbirs.mp3 android-prayer/app/src/main/res/raw/mecca_adhan_two_takbirs.mp3
+          mkdir -p android-prayer/app/src/main/res/mipmap-xxxhdpi
+          cp public/pwa-512x512.png android-prayer/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -53,4 +56,11 @@ jobs:
         with:
           name: tadabburul-quran-waqt-android-debug
           path: android-prayer/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload PWA build
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabburul-quran-pwa-dist
+          path: dist/
           if-no-files-found: error
