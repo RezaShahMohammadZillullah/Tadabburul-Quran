@@ -19,6 +19,13 @@ final class TadabburStagingDeploy
 
     public function install(): array
     {
+        $lock = $this->acquireLock();
+        try { return $this->installLocked(); }
+        finally { flock($lock, LOCK_UN); fclose($lock); }
+    }
+
+    private function installLocked(): array
+    {
         $this->assertEnvironment();
         $payload = $this->deployDir . DIRECTORY_SEPARATOR . 'payload';
         $dbPath = $this->privateDataDir . DIRECTORY_SEPARATOR . 'academy.sqlite';
@@ -80,6 +87,13 @@ final class TadabburStagingDeploy
 
     public function restore(): array
     {
+        $lock = $this->acquireLock();
+        try { return $this->restoreLocked(); }
+        finally { flock($lock, LOCK_UN); fclose($lock); }
+    }
+
+    private function restoreLocked(): array
+    {
         $this->assertEnvironment();
         $state = $this->readState();
         foreach (['target_dir', 'rollback_dir', 'database_path', 'database_snapshot'] as $key) {
@@ -120,6 +134,18 @@ final class TadabburStagingDeploy
         $state['failed_app_dir'] = $failedDir;
         $this->writeState($state);
         return $state;
+    }
+
+    private function acquireLock()
+    {
+        $path = $this->deployDir . DIRECTORY_SEPARATOR . '.deploy.lock';
+        $handle = @fopen($path, 'c');
+        if ($handle === false || !flock($handle, LOCK_EX | LOCK_NB)) {
+            if (is_resource($handle)) fclose($handle);
+            throw new RuntimeException('Another staging deployment or restore is already running.');
+        }
+        @chmod($path, 0600);
+        return $handle;
     }
 
     private function assertEnvironment(): void
