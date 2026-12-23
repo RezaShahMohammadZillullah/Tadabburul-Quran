@@ -61,6 +61,32 @@ class NativePrayerScheduler(private val context: Context) {
         }
     }
 
+    fun testFajrSequence(candidatesJson: String) {
+        worker.execute {
+            try {
+                val candidates = JSONArray(candidatesJson)
+                val ordered = prepareOrderedDuas(candidates)
+                val dua = nextDuaInDurationOrder(ordered)
+                    ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
+                val now = System.currentTimeMillis()
+                val event = JSONObject()
+                    .put("id", "manual-fajr-test-$now")
+                    .put("prayer", "fajr")
+                    .put("waqt", now)
+                    .put("playAt", now)
+                    .put("alarmAt", now)
+                    .put("dua", dua)
+                context.startForegroundService(
+                    Intent(context, PrayerPlaybackService::class.java)
+                        .putExtra("event_json", event.toString())
+                )
+                prefs.edit().putString("last_status", "fajr_test_started").apply()
+            } catch (error: Exception) {
+                prefs.edit().putString("last_status", "fajr_test_error:" + error.message).apply()
+            }
+        }
+    }
+
     fun cancelAll() {
         cancelPendingAlarms()
         context.stopService(Intent(context, PrayerPlaybackService::class.java))
