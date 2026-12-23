@@ -11,7 +11,7 @@ if (!is_string($deployAuthUser) || trim($deployAuthUser) === '') {
 require_once __DIR__ . '/DeployManager.php';
 
 function staging_deploy_manager(): TadabburStagingDeploy {
-    // In the deployed package __DIR__ is /public_html/academy/academy-update-deploy.
+    // In the deployed package __DIR__ is /public_html/academy/academy-update-deploy-v2.
     $deployDir = __DIR__;
     $academyRoot = dirname($deployDir);
     $home = dirname($deployDir, 3);

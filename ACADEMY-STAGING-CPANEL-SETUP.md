@@ -7,11 +7,11 @@ This guide is for the staging application only:
 
 ## What the ZIP does
 
-The archive contains one top-level folder named `academy-update-deploy/`. Extract it into:
+The archive contains one top-level folder named `academy-update-deploy-v4/`. Extract it into:
 `/public_html/academy/`
 
 It creates a new sibling folder:
-`/public_html/academy/academy-update-deploy/`
+`/public_html/academy/academy-update-deploy-v4/`
 
 It does not merge files into the existing:
 `/public_html/academy/academy-update/`
@@ -20,8 +20,12 @@ The installer builds a consistent SQLite snapshot before changing the web app, t
 
 ## Mandatory cPanel protection
 
+## Updating an already-installed staging release
+
+Because the v1, v2 and v3 deployment helper folders already exist, leave all three folders and their state files untouched. This package extracts into a new, separate `/public_html/academy/academy-update-deploy-v4/` folder. Its installer takes a fresh snapshot of the **current** staging app and database. After this v3 update, use only `academy-update-deploy-v4/restore.php` to roll back this release. Do not run Restore from v1, v2 or v3 for this update.
+
 Before opening the installer, use **cPanel → Directory Privacy** to password-protect:
-`/public_html/academy/academy-update-deploy/`
+`/public_html/academy/academy-update-deploy-v4/`
 
 Keep that protection enabled during installation, testing, and rollback. Do not share the directory password or private configuration in chat. Do not expose the installer publicly.
 
@@ -37,15 +41,15 @@ Keep that protection enabled during installation, testing, and rollback. Do not 
 ## Install using cPanel File Manager
 
 1. Upload the ZIP to `/public_html/academy/`.
-2. Extract it there. Confirm the new `academy-update-deploy` folder appears beside the existing `academy-update` folder.
+2. Extract it there. Confirm the new `academy-update-deploy-v4` folder appears beside the existing `academy-update` folder.
 3. Enable Directory Privacy for the new deployment folder.
-4. Open `https://academy.vartexengg.com/academy-update-deploy/install.php`.
+4. Open `https://academy.vartexengg.com/academy-update-deploy-v4/install.php`.
 5. Type `INSTALL-STAGING` and submit once. Do not refresh or submit repeatedly while it is running.
 6. Confirm the success message, then test only the staging URL.
 
 ## Restore
 
-1. Open `https://academy.vartexengg.com/academy-update-deploy/restore.php`.
+1. Open `https://academy.vartexengg.com/academy-update-deploy-v4/restore.php`.
 2. Type `RESTORE-STAGING` and submit once.
 3. Confirm the previous staging web app and database are back.
 
