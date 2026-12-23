@@ -45,10 +45,11 @@ def build_staging_pack(dist: Path, output: Path) -> None:
     cleanup = ROOT / "scripts" / "cleanup_academy_audio.php"
     schedule = ROOT / "scripts" / "generate_live_classes.php"
     vendor = ROOT / "vendor"
+    staging_guide = ROOT / "ACADEMY-STAGING-CPANEL-SETUP.md"
     required = [
         dist / "index.html", dist / "api" / "index.php", dist / "api" / "lib.php",
         dist / "api" / "drive.php", dist / "api" / ".htaccess",
-        cleanup, schedule, vendor / "autoload.php",
+        cleanup, schedule, vendor / "autoload.php", staging_guide,
         STAGING_HELPER / "install.php", STAGING_HELPER / "restore.php",
         STAGING_HELPER / "bootstrap.php", STAGING_HELPER / "DeployManager.php",
         STAGING_HELPER / ".htaccess", STAGING_HELPER / "README.md",
@@ -65,6 +66,7 @@ def build_staging_pack(dist: Path, output: Path) -> None:
         add_directory(zf, vendor, f"{wrapper}/payload/vendor", {"tests", ".git"})
         for name in ["install.php", "restore.php", "bootstrap.php", "DeployManager.php", ".htaccess", "README.md"]:
             zf.write(STAGING_HELPER / name, f"{wrapper}/{name}")
+        zf.write(staging_guide, f"{wrapper}/ACADEMY-STAGING-CPANEL-SETUP.md")
 
     with zipfile.ZipFile(output) as zf:
         bad = zf.testzip()
