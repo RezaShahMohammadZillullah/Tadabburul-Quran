@@ -4,7 +4,7 @@ require_once __DIR__ . '/bootstrap.php';
 $message = '';
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!hash_equals('RESTORE-STAGING', (string)($_POST['confirm'] ?? ''))) {
+    if (!staging_verify_csrf() || !hash_equals('RESTORE-STAGING', (string)($_POST['confirm'] ?? ''))) {
         $error = 'Confirmation text did not match.';
     } else {
         try {
@@ -20,5 +20,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <p>This restores the retained staging web directory and the private SQLite database snapshot. The currently installed web directory is retained as a failed-version folder.</p>
 <?php if ($message !== ''): ?><p style="color:green"><?=staging_deploy_h($message)?></p><?php endif ?>
 <?php if ($error !== ''): ?><p style="color:#b91c1c"><?=staging_deploy_h($error)?></p><?php endif ?>
-<form method="post"><label>Type <code>RESTORE-STAGING</code> to confirm<br><input name="confirm" required autocomplete="off"></label><p><button type="submit">Restore previous version</button></p></form>
+<form method="post"><input type="hidden" name="csrf" value="<?=staging_deploy_h(staging_csrf_token())?>"><label>Type <code>RESTORE-STAGING</code> to confirm<br><input name="confirm" required autocomplete="off"></label><p><button type="submit">Restore previous version</button></p></form>
 <p><a href="install.php">Back to installer</a></p></body></html>
