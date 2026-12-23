@@ -31,7 +31,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -48,22 +48,9 @@ class MainActivity : Activity() {
             }
             addJavascriptInterface(PrayerAudioJavascriptBridge(), "AndroidPrayerAudio")
         }
-        // Apply system-bar insets to a native parent, not WebView's own content.
-        // WebView can otherwise lay its viewport underneath Android's bottom nav bar.
-        val content = android.widget.FrameLayout(this).apply {
-            clipToPadding = true
-            addView(webView, android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-            ))
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
-            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-            insets
-        }
-        setContentView(content)
-        ViewCompat.requestApplyInsets(content)
+        // Let Android fit the WebView inside the system bars. This avoids
+        // edge-to-edge viewport overlap with the three-button/gesture navigation area.
+        setContentView(webView)
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
