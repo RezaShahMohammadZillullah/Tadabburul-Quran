@@ -1,5 +1,13 @@
 <?php
 declare(strict_types=1);
+
+// cPanel Directory Privacy must authenticate this request before any installer code runs.
+$deployAuthUser = $_SERVER['PHP_AUTH_USER'] ?? $_SERVER['REMOTE_USER'] ?? '';
+if (!is_string($deployAuthUser) || trim($deployAuthUser) === '') {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    exit('Access denied. Enable cPanel Directory Privacy for this deployment folder first.');
+}
 require_once __DIR__ . '/DeployManager.php';
 
 function staging_deploy_manager(): TadabburStagingDeploy {
