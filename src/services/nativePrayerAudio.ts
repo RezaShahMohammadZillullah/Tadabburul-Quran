@@ -1,5 +1,5 @@
 export interface NativePrayerAudioPayload {
-  events: Array<{ id: string; prayer: string; waqt: number }>;
+  events: Array<{ id: string; prayer: string; waqt: number; dateKey: string }>;
   candidates: Array<{
     id: number;
     segments: Array<{ ch: number; v: number; wFrom?: number; wTo?: number }>;
