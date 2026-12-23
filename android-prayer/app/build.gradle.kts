@@ -6,7 +6,7 @@ android {
     namespace = "com.vartexengg.tadabbur"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.vartexengg.tadabbur"
+        applicationId = "com.vartexengg.tadabbur.user"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
