@@ -3,11 +3,8 @@ package com.vartexengg.tadabbur
 import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
-import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -49,20 +46,6 @@ class MainActivity : Activity() {
         }
         setContentView(webView)
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
-        showLastCrash()
-    }
-
-    private fun showLastCrash() {
-        val crash = AudioDiagnostics.takeLastCrash(this) ?: return
-        AlertDialog.Builder(this)
-            .setTitle("আগের বার অ্যাপ বন্ধ হয়ে গিয়েছিল")
-            .setMessage(crash)
-            .setPositiveButton("Copy") { _, _ ->
-                getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("Tadabbur crash", crash))
-            }
-            .setNegativeButton("Close", null)
-            .show()
     }
 
     @Suppress("DEPRECATION")
@@ -178,21 +161,6 @@ class MainActivity : Activity() {
             } catch (_: SecurityException) {
                 "notification_permission_required"
             }
-        }
-
-        @JavascriptInterface
-        fun testFajrSequence(candidates: String): String {
-            if (Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                return "notification_permission_required"
-            }
-            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
-                return "notifications_disabled"
-            }
-            return try {
-                runOnUiThread { NativePrayerScheduler(this@MainActivity).testSequence(candidates) }
-                "preparing"
-            } catch (_: Exception) { "error" }
         }
 
         @JavascriptInterface fun syncSchedule(payload: String) { NativePrayerScheduler(this@MainActivity).sync(payload) }
