@@ -36,7 +36,7 @@ def add_directory(zf: zipfile.ZipFile, source: Path, prefix: str, excluded_dirs:
         dirs[:] = sorted(d for d in dirs if d not in excluded_dirs)
         for name in sorted(files):
             full = root_path / name
-            if name.endswith(".zip"):
+            if name.endswith(".zip") or name in excluded_files:
                 continue
             zf.write(full, (Path(prefix) / rel_dir / name).as_posix())
 
