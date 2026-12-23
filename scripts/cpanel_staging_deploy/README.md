@@ -8,6 +8,10 @@ Before opening either PHP page, use cPanel **Directory Privacy** to password-pro
 Do not share the directory password or any private config in chat. The ZIP is not an authentication mechanism; the hosting-level password protection is mandatory. Keep protection enabled while the deployment helper exists.
 
 ## Extraction location
+
+## Updating an already-installed staging release
+
+If the earlier `/public_html/academy/academy-update-deploy/` helper folder exists from a previous installation, leave it and its `state.json` untouched. This v2 package uses its own `academy-update-deploy-v2/` state and takes a fresh snapshot of the **current** staging database and app before updating. After v2 is installed, use only the v2 `restore.php` for this update; do not run Restore from the older helper, because that older snapshot predates later staging records.
 Extract the package into `/public_html/academy/`. It creates a new sibling directory named `academy-update-deploy-v2`; it does not merge into the existing `academy-update` folder. The package payload is nested under `academy-update-deploy-v2/payload/`.
 
 ## Install
