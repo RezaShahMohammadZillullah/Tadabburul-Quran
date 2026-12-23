@@ -49,5 +49,28 @@ jobs:
           assert required <= names, required-names
           print('PASS: finance schema tables created')
           PY
+      - name: Finance aggregation regression
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          db=sqlite3.connect(':memory:')
+          db.executescript("""
+          CREATE TABLE student_fee_payments(academy_id INTEGER,paid_date TEXT,amount_paisa INTEGER,reversed_at TEXT);
+          CREATE TABLE finance_ledger_entries(academy_id INTEGER,entry_date TEXT,entry_type TEXT,amount_paisa INTEGER);
+          INSERT INTO student_fee_payments VALUES(1,'2026-12-01',50000,NULL),(1,'2026-12-02',10000,'2026-12-03');
+          INSERT INTO finance_ledger_entries VALUES(1,'2026-12-04','income',20000),(1,'2026-12-05','expense',7000);
+          """)
+          q="""SELECT month,SUM(income_paisa) income,SUM(expense_paisa) expense,SUM(receipts) receipts FROM (
+          SELECT substr(paid_date,1,7) month,SUM(amount_paisa) income_paisa,0 expense_paisa,COUNT(*) receipts
+          FROM student_fee_payments WHERE academy_id=? AND reversed_at IS NULL GROUP BY substr(paid_date,1,7)
+          UNION ALL
+          SELECT substr(entry_date,1,7) month,SUM(CASE WHEN entry_type='income' THEN amount_paisa ELSE 0 END) income_paisa,
+          SUM(CASE WHEN entry_type='expense' THEN amount_paisa ELSE 0 END) expense_paisa,0 receipts
+          FROM finance_ledger_entries WHERE academy_id=? GROUP BY substr(entry_date,1,7))
+          GROUP BY month ORDER BY month DESC"""
+          row=db.execute(q,(1,1)).fetchone()
+          assert row == ('2026-12',70000,7000,1), row
+          print('PASS: same-month income and expense are reported independently; reversed receipts excluded')
+          PY
 
 # Final feature verification trigger.
