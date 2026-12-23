@@ -65,9 +65,15 @@ class NativePrayerScheduler(private val context: Context) {
         worker.execute {
             try {
                 val candidates = JSONArray(candidatesJson)
-                val ordered = prepareOrderedDuas(candidates)
-                val dua = nextDuaInDurationOrder(ordered)
-                    ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
+                // A manual test should prepare only one Dua. Preparing the full catalog
+                // can trigger dozens of downloads and timestamp requests on a phone.
+                var dua: JSONObject? = null
+                for (i in 0 until candidates.length()) {
+                    val candidate = candidates.optJSONObject(i) ?: continue
+                    dua = try { prepareCandidate(candidate) } catch (_: Exception) { null }
+                    if (dua != null) break
+                }
+                dua ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
                 val now = System.currentTimeMillis()
                 val event = JSONObject()
                     .put("id", "manual-fajr-test-$now")
