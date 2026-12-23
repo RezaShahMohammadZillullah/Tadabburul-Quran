@@ -18,12 +18,14 @@ function staging_deploy_h(string $value): string {
 }
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_name('TADABBUR_DEPLOY_SESSION');
     $secure = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+    $cookiePath = rtrim(dirname((string)($_SERVER['SCRIPT_NAME'] ?? '/')), '/') . '/';
     session_set_cookie_params([
         'httponly' => true,
         'secure' => $secure,
         'samesite' => 'Strict',
-        'path' => '/',
+        'path' => $cookiePath,
     ]);
     session_start();
 }
