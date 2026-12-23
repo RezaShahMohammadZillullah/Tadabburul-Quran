@@ -98,7 +98,7 @@ jobs:
               html = archive.read(root + 'payload/index.html').decode('utf-8')
               assert '/academy-update/assets/' in html, 'Staging JS/CSS assets must use /academy-update/ base path'
               import re
-              match = re.search(r'<script[^>]+src="([^"]+\\.js)"', html)
+              match = re.search(r'<script[^>]+src="([^"]+\.js)"', html)
               assert match, 'Staging JavaScript bundle reference missing'
               js_path = match.group(1).removeprefix('/academy-update/')
               assert root + 'payload/' + js_path in names, f'Staging JS bundle missing: {js_path}'
