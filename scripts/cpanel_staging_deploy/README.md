@@ -21,7 +21,7 @@ Extract the package into `/public_html/academy/`. It creates a new sibling direc
 ## Restore
 1. Open the same protected folder's `restore.php`.
 2. Type `RESTORE-STAGING` and submit.
-3. The prior staging web tree and database snapshot are restored. The replaced web tree is retained under an `academy-update.__failed_*` sibling for diagnosis.
+3. The prior staging web tree and database snapshot are restored. The replaced web tree is retained under an `academy-update.__failed_*` sibling for diagnosis. **Database warning:** restore rewinds SQLite to the pre-install snapshot; staging records created or changed after installation are discarded.
 
 ## Important limits
 - The installer refuses unexpected paths, symbolic links, missing payload markers, missing database, or missing SQLite3 support.
