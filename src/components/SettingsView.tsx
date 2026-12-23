@@ -24,9 +24,10 @@ import {
 } from 'lucide-react';
 import { PRESET_CITIES } from '../data/cities';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
+import { DAILY_AZKAR } from '../data/dailyAzkar';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from '../i18n/translations';
 import { getNotificationPermission } from '../services/dailyNotifications';
-import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions } from '../services/nativePrayerAudio';
+import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions, testNativeFajrSequence } from '../services/nativePrayerAudio';
 import {
   clearAllOfflineData,
   getOfflineStats,
@@ -139,6 +140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [permStatus, setPermStatus] = useState(() => getNotificationPermission());
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [prayerTestNotice, setPrayerTestNotice] = useState<string | null>(null);
+  const [fajrAudioTestNotice, setFajrAudioTestNotice] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<'copied' | 'manual' | null>(null);
   const [academyCodeInput, setAcademyCodeInput] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -764,6 +766,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {prayerNotifConfig.audioEnabled ? (lang === 'bn' ? 'চালু' : 'ON') : (lang === 'bn' ? 'বন্ধ' : 'OFF')}
           </button>
         </div>
+
+        {isNativePrayerAudioAvailable() && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const result = testNativeFajrSequence(
+                  DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }))
+                );
+                setFajrAudioTestNotice(
+                  result === 'started'
+                    ? (lang === 'bn' ? 'Fajr test শুরু হয়েছে—দোয়ার পর আযান শুনুন।' : 'Fajr test started—listen for Dua followed by Adhan.')
+                    : (lang === 'bn' ? 'Fajr test চালু করা যায়নি।' : 'Could not start Fajr test.')
+                );
+                window.setTimeout(() => setFajrAudioTestNotice(null), 6000);
+              }}
+              className="min-h-[42px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'Fajr Test' : 'Fajr Test'}</span>
+            </button>
+            {fajrAudioTestNotice && (
+              <p className="text-xs font-medium text-emerald-700 dark:text-amber-300">{fajrAudioTestNotice}</p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
