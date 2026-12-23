@@ -58,7 +58,7 @@ def build_staging_pack(dist: Path, output: Path) -> None:
     if missing:
         raise SystemExit("Missing safe staging package files: " + ", ".join(missing))
 
-    wrapper = "academy-update-deploy-v3"
+    wrapper = "academy-update-deploy-v4"
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         add_directory(zf, dist, f"{wrapper}/payload", {"downloads", "private-data", "node_modules"}, {"diagnose-index.php"})
         zf.write(cleanup, f"{wrapper}/payload/scripts/cleanup_academy_audio.php")
@@ -86,7 +86,7 @@ def build_staging_pack(dist: Path, output: Path) -> None:
         if any(name.startswith("academy-update/") for name in names):
             raise SystemExit("Unsafe ZIP layout: payload must not merge into the existing staging app.")
     print(f"Created guarded staging package {output} ({output.stat().st_size / (1024 * 1024):.2f} MB)")
-    print("PASS: ZIP extracts only to academy-update-deploy-v3/; installer snapshots current staging SQLite and retains web rollback.")
+    print("PASS: ZIP extracts only to academy-update-deploy-v4/; installer snapshots current staging SQLite and retains web rollback.")
 
 
 def build_regular_pack(dist: Path, output: Path) -> None:
