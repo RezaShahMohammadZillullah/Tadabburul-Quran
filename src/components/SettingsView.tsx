@@ -776,8 +776,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }))
                 );
                 setFajrAudioTestNotice(
-                  result === 'started'
-                    ? (lang === 'bn' ? 'Fajr test শুরু হয়েছে—দোয়ার পর আযান শুনুন।' : 'Fajr test started—listen for Dua followed by Adhan.')
+                  result === 'started' || result === 'preparing'
+                    ? (lang === 'bn' ? 'Fajr test প্রস্তুত হচ্ছে—দোয়ার পর আযান শুনুন।' : 'Fajr test is preparing—listen for Dua followed by Adhan.')
                     : (lang === 'bn' ? 'Fajr test চালু করা যায়নি।' : 'Could not start Fajr test.')
                 );
                 window.setTimeout(() => setFajrAudioTestNotice(null), 6000);
