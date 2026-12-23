@@ -5,6 +5,7 @@ on:
     branches:
       - fix/android-immersive-test-alert
       - release/android-waqt-user-build
+      - release/android-waqt-parallel-user-test
   pull_request:
     branches:
       - Academy
