@@ -24,10 +24,9 @@ import {
 } from 'lucide-react';
 import { PRESET_CITIES } from '../data/cities';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
-import { DAILY_AZKAR } from '../data/dailyAzkar';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from '../i18n/translations';
 import { getNotificationPermission } from '../services/dailyNotifications';
-import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions, sendNativePrayerTestNotification, testNativeFajrSequence } from '../services/nativePrayerAudio';
+import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions, sendNativePrayerTestNotification } from '../services/nativePrayerAudio';
 import {
   clearAllOfflineData,
   getOfflineStats,
@@ -911,31 +910,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Send className="w-3.5 h-3.5" />
             <span>{t.prayerNotifTest}</span>
           </button>
-
-          {isNativePrayerAudioAvailable() && (
-            <button
-              type="button"
-              onClick={() => {
-                const candidates = DAILY_AZKAR.filter((item) => item.audioVerses.length > 0).map((item) => ({
-                  id: item.id,
-                  segments: item.audioVerses.map((segment) => ({
-                    ch: segment.ch, v: segment.v, wFrom: segment.wFrom, wTo: segment.wTo,
-                  })),
-                }));
-                const status = testNativeFajrSequence(candidates);
-                setPrayerTestNotice(
-                  status === 'preparing'
-                    ? (lang === 'bn' ? 'Fajr Dua প্রস্তুত হচ্ছে; এরপর ৫০০ ms বিরতিতে Adhan বাজবে।' : 'Preparing Fajr Dua, followed by Adhan after 500 ms.')
-                    : (lang === 'bn' ? 'Audio test চালু হয়নি। Notification Permission পরীক্ষা করুন।' : 'Audio test could not start. Check notification permission.')
-                );
-                window.setTimeout(() => setPrayerTestNotice(null), 5500);
-              }}
-              className="min-h-[44px] px-4 rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span>{lang === 'bn' ? 'Test Fajr Sequence (Dua + Adhan)' : 'Test Fajr Sequence (Dua + Adhan)'}</span>
-            </button>
-          )}
 
           <button
             type="button"
