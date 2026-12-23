@@ -25,6 +25,12 @@ class NativePrayerScheduler(private val context: Context) {
                 val root = JSONObject(payload)
                 val events = root.optJSONArray("events") ?: JSONArray()
                 val candidates = root.optJSONArray("candidates") ?: JSONArray()
+                // Prepare every valid Daily Azkar item once, measure its real playable
+                // duration, then use a shortest-to-longest cycle for Fajr/Maghrib.
+                val orderedDuas = if ((0 until events.length()).any {
+                    val prayer = events.optJSONObject(it)?.optString("prayer")
+                    prayer == "fajr" || prayer == "maghrib"
+                }) prepareOrderedDuas(candidates) else emptyList()
                 val prepared = JSONArray()
                 for (i in 0 until events.length()) {
                     val source = events.getJSONObject(i)
@@ -34,7 +40,7 @@ class NativePrayerScheduler(private val context: Context) {
                     val event = JSONObject().put("id", source.getString("id"))
                         .put("prayer", prayer).put("waqt", waqt)
                     if (prayer == "fajr" || prayer == "maghrib") {
-                        val dua = prepareRandomDua(candidates)
+                        val dua = nextDuaInDurationOrder(orderedDuas)
                         val duration = dua?.optLong("durationMs") ?: 0L
                         if (dua != null && duration > 0) {
                             val playAt = waqt - duration - 500L
@@ -70,36 +76,51 @@ class NativePrayerScheduler(private val context: Context) {
         }
     }
 
-    private fun prepareRandomDua(candidates: JSONArray): JSONObject? {
-        val all = (0 until candidates.length()).map { candidates.getJSONObject(it) }.toMutableList()
-        Collections.shuffle(all)
-        val previous = prefs.getInt("last_dua_id", -1)
-        val order = (all.filter { it.optInt("id") != previous } + all.filter { it.optInt("id") == previous }).take(8)
-        for (candidate in order) {
+    private fun prepareOrderedDuas(candidates: JSONArray): List<JSONObject> {
+        val prepared = ArrayList<JSONObject>()
+        for (i in 0 until candidates.length()) {
+            val candidate = candidates.optJSONObject(i) ?: continue
             try {
-                val sourceSegments = candidate.optJSONArray("segments") ?: continue
-                if (sourceSegments.length() == 0) continue
-                val output = JSONArray()
-                var total = 0L
-                for (i in 0 until sourceSegments.length()) {
-                    val segment = sourceSegments.getJSONObject(i)
-                    val chapter = segment.getInt("ch")
-                    val verse = segment.getInt("v")
-                    val file = cachedVerse(chapter, verse)
-                    val range = clipRange(segment, chapter, verse, file)
-                    if (range.second - range.first < 250) throw IllegalStateException("Invalid clip")
-                    total += range.second - range.first
-                    output.put(JSONObject().put("path", file.absolutePath)
-                        .put("startMs", range.first).put("endMs", range.second))
-                }
-                if (total > 0) {
-                    prefs.edit().putInt("last_dua_id", candidate.getInt("id")).apply()
-                    return JSONObject().put("id", candidate.getInt("id"))
-                        .put("durationMs", total).put("segments", output)
-                }
-            } catch (_: Exception) { /* try next available Azkar item */ }
+                prepareCandidate(candidate)?.let { prepared.add(it) }
+            } catch (_: Exception) {
+                // Skip an unavailable Daily Azkar item; other items and Adhan remain usable.
+            }
         }
-        return null
+        return prepared.sortedWith(
+            compareBy<JSONObject> { it.optLong("durationMs") }
+                .thenBy { it.optInt("id") }
+        )
+    }
+
+    private fun prepareCandidate(candidate: JSONObject): JSONObject? {
+        val sourceSegments = candidate.optJSONArray("segments") ?: return null
+        if (sourceSegments.length() == 0) return null
+        val output = JSONArray()
+        var total = 0L
+        for (i in 0 until sourceSegments.length()) {
+            val segment = sourceSegments.getJSONObject(i)
+            val chapter = segment.getInt("ch")
+            val verse = segment.getInt("v")
+            val file = cachedVerse(chapter, verse)
+            val range = clipRange(segment, chapter, verse, file)
+            if (range.second - range.first < 250) return null
+            total += range.second - range.first
+            output.put(JSONObject().put("path", file.absolutePath)
+                .put("startMs", range.first).put("endMs", range.second))
+        }
+        if (total <= 0L) return null
+        return JSONObject().put("id", candidate.getInt("id"))
+            .put("durationMs", total).put("segments", output)
+    }
+
+    private fun nextDuaInDurationOrder(ordered: List<JSONObject>): JSONObject? {
+        if (ordered.isEmpty()) return null
+        val previousId = prefs.getInt("last_dua_id", -1)
+        val previousIndex = ordered.indexOfFirst { it.optInt("id") == previousId }
+        val next = ordered[(previousIndex + 1).mod(ordered.size)]
+        prefs.edit().putInt("last_dua_id", next.getInt("id")).apply()
+        // Return a defensive copy so later scheduling cannot mutate the catalog entry.
+        return JSONObject(next.toString())
     }
 
     private fun cachedVerse(chapter: Int, verse: Int): File {
