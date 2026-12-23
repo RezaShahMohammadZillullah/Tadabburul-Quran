@@ -8,9 +8,9 @@ declare(strict_types=1);
 final class TadabburStagingDeploy
 {
     public function __construct(
-        private readonly string $deployDir,
-        private readonly string $targetDir,
-        private readonly string $privateDataDir
+        private string $deployDir,
+        private string $targetDir,
+        private string $privateDataDir
     ) {
         $this->deployDir = rtrim($this->deployDir, DIRECTORY_SEPARATOR);
         $this->targetDir = rtrim($this->targetDir, DIRECTORY_SEPARATOR);
@@ -41,6 +41,12 @@ final class TadabburStagingDeploy
         }
         if (!mkdir($backupDir, 0700, true)) {
             throw new RuntimeException('Cannot create database snapshot directory.');
+        }
+        $requiredBytes = max(5 * 1024 * 1024, (int)filesize($dbPath) + 2 * 1024 * 1024);
+        $freeBytes = @disk_free_space($backupRoot);
+        if ($freeBytes !== false && $freeBytes < $requiredBytes) {
+            @rmdir($backupDir);
+            throw new RuntimeException('Not enough free space for a safe SQLite snapshot; no app files were changed.');
         }
         $snapshot = $backupDir . DIRECTORY_SEPARATOR . 'academy.sqlite';
         $this->sqliteBackup($dbPath, $snapshot);
