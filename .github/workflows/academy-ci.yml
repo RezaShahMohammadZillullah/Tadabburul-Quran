@@ -98,6 +98,7 @@ jobs:
               missing = required - names
               assert not missing, f'Missing guarded staging package entries: {sorted(missing)}'
               assert not any(name.startswith('academy-update/') for name in names), 'ZIP would merge into existing staging app'
+              assert root + 'payload/api/diagnose-index.php' not in names, 'Temporary diagnostic endpoint must not ship in staging ZIP'
               html = archive.read(root + 'payload/index.html').decode('utf-8')
               assert '/academy-update/assets/' in html, 'Staging JS/CSS assets must use /academy-update/ base path'
               import re
