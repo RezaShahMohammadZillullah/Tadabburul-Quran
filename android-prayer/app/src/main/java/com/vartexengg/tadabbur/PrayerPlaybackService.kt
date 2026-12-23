@@ -36,6 +36,10 @@ class PrayerPlaybackService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PREPARE_TEST -> return START_NOT_STICKY
+            ACTION_CANCEL_TEST -> { stopPlayback(); return START_NOT_STICKY }
+        }
         val event = try { JSONObject(intent?.getStringExtra("event_json") ?: "") }
         catch (_: Exception) { stopSelf(startId); return START_NOT_STICKY }
         val segments = event.optJSONObject("dua")?.optJSONArray("segments")
@@ -151,4 +155,10 @@ class PrayerPlaybackService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    companion object {
+        const val ACTION_PREPARE_TEST = "com.vartexengg.tadabbur.action.PREPARE_FAJR_TEST"
+        const val ACTION_PLAY_TEST = "com.vartexengg.tadabbur.action.PLAY_FAJR_TEST"
+        const val ACTION_CANCEL_TEST = "com.vartexengg.tadabbur.action.CANCEL_FAJR_TEST"
+    }
 }
