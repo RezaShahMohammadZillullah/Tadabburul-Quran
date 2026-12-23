@@ -67,6 +67,9 @@ jobs:
       - name: PHP API smoke tests
         run: bash tests/php_api_smoke.sh
 
+      - name: Staging deploy and SQLite rollback integration test
+        run: php tests/staging_deploy_integration.php
+
       - name: Build Academy staging cPanel ZIP
         env:
           VITE_BASE_PATH: /academy-update/
