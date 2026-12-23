@@ -23,13 +23,11 @@ $academy = $root . '/public_html/academy';
 $deploy = $academy . '/academy-update-deploy';
 $target = $academy . '/academy-update';
 $data = $root . '/tadabbur-enterprise-private/academy-update/data';
-mkdir($deploy . '/payload/api', 0700, true);
+mkdir($deploy, 0700, true);
 mkdir($target, 0700, true);
 mkdir($data, 0700, true);
 file_put_contents($target . '/version.txt', 'old-release');
-file_put_contents($deploy . '/payload/index.html', 'new-index');
-file_put_contents($deploy . '/payload/api/index.php', '<?php // new API');
-file_put_contents($deploy . '/payload/api/lib.php', '<?php // new API library');
+
 $db = new SQLite3($data . '/academy.sqlite');
 $db->exec('CREATE TABLE proof (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
 $db->exec("INSERT INTO proof(value) VALUES ('before')");
@@ -37,6 +35,16 @@ $db->close();
 
 try {
     $manager = new TadabburStagingDeploy($deploy, $target, $data);
+    try {
+        $manager->install();
+        throw new RuntimeException('FAIL: incomplete payload was unexpectedly accepted');
+    } catch (RuntimeException $e) {
+        expect(is_file($target . '/version.txt'), 'preflight rejection leaves the previous app untouched');
+    }
+    mkdir($deploy . '/payload/api', 0700, true);
+    file_put_contents($deploy . '/payload/index.html', 'new-index');
+    file_put_contents($deploy . '/payload/api/index.php', '<?php // new API');
+    file_put_contents($deploy . '/payload/api/lib.php', '<?php // new API library');
     $state = $manager->install();
     expect(is_file($target . '/index.html'), 'new web payload activated');
     expect(!file_exists($target . '/version.txt'), 'old app is no longer active');
@@ -58,7 +66,7 @@ try {
     expect($values === ['before'], 'database restored to exact pre-deployment snapshot');
     expect(isset($restored['restored_at']), 'restore state timestamp recorded');
 
-    echo "PASS: staging web swap, private SQLite snapshot, and full web+database restore.\n";
+    echo "PASS: unsafe preflight rejection, staging web swap, private SQLite snapshot, and full web+database restore.\n";
 } finally {
     removeTree($root);
 }
