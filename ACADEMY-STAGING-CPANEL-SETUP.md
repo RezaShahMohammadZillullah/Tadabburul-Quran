@@ -20,6 +20,10 @@ The installer builds a consistent SQLite snapshot before changing the web app, t
 
 ## Mandatory cPanel protection
 
+## Updating an already-installed staging release
+
+If `/public_html/academy/academy-update-deploy/` already exists from the previous staging deployment, do not delete it, overwrite it, or run its Restore page for this update. This package extracts into the separate `/public_html/academy/academy-update-deploy-v2/` folder, whose installer takes a new snapshot of the **current** staging app and database. After the v2 update, use only `academy-update-deploy-v2/restore.php` to roll back this release. The older helper's snapshot predates later staging records and must not be used for this update.
+
 Before opening the installer, use **cPanel → Directory Privacy** to password-protect:
 `/public_html/academy/academy-update-deploy-v2/`
 
