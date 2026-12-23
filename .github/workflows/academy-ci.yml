@@ -83,7 +83,7 @@ jobs:
           from zipfile import ZipFile
           zips = list(Path('public/downloads').glob('academy-update-staging-cpanel.zip'))
           assert len(zips) == 1, 'Expected exactly one Academy staging ZIP'
-          root = 'academy-update-deploy-v3/'
+          root = 'academy-update-deploy-v4/'
           with ZipFile(zips[0]) as archive:
               assert archive.testzip() is None, 'ZIP integrity check failed'
               names = set(archive.namelist())
