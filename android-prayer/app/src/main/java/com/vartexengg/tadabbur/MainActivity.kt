@@ -123,6 +123,10 @@ class MainActivity : Activity() {
             return "ready"
         }
 
+        // Names exposed here must match src/services/nativePrayerAudio.ts.
+        @JavascriptInterface
+        fun notificationPermissionStatus(): String = getNotificationPermissionStatus()
+
         @JavascriptInterface
         fun getNotificationPermissionStatus(): String {
             val runtimeAllowed = Build.VERSION.SDK_INT < 33 ||
@@ -177,6 +181,34 @@ class MainActivity : Activity() {
                 "sent"
             } catch (_: SecurityException) {
                 "notification_permission_required"
+            }
+        }
+
+        @JavascriptInterface
+        fun showNotification(title: String, body: String, tag: String, targetUrl: String): Boolean {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return false
+            }
+            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) return false
+
+            val channelId = "daily_alerts"
+            if (Build.VERSION.SDK_INT >= 26) {
+                getSystemService(NotificationManager::class.java).createNotificationChannel(
+                    NotificationChannel(channelId, "Daily and prayer alerts", NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val notification = NotificationCompat.Builder(this@MainActivity, channelId)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .build()
+            return try {
+                NotificationManagerCompat.from(this@MainActivity).notify(tag.hashCode(), notification)
+                true
+            } catch (_: SecurityException) {
+                false
             }
         }
 
