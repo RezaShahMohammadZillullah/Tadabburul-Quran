@@ -48,14 +48,22 @@ class MainActivity : Activity() {
             }
             addJavascriptInterface(PrayerAudioJavascriptBridge(), "AndroidPrayerAudio")
         }
-        webView.clipToPadding = true
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        // Apply system-bar insets to a native parent, not WebView's own content.
+        // WebView can otherwise lay its viewport underneath Android's bottom nav bar.
+        val content = android.widget.FrameLayout(this).apply {
+            clipToPadding = true
+            addView(webView, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             insets
         }
-        setContentView(webView)
-        ViewCompat.requestApplyInsets(webView)
+        setContentView(content)
+        ViewCompat.requestApplyInsets(content)
         webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
