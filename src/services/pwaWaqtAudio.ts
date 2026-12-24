@@ -22,6 +22,16 @@ interface PreparedDua {
 
 type WaqtCandidate = { id: number; segments: AzkarAudioVerseSegment[] };
 
+const chapterAudioRequests = new Map<number, ReturnType<typeof fetchChapterAudio>>();
+function getChapterAudio(chapterId: number) {
+  const existing = chapterAudioRequests.get(chapterId);
+  if (existing) return existing;
+  const request = fetchChapterAudio(DUA_RECITER_ID, chapterId);
+  chapterAudioRequests.set(chapterId, request);
+  request.catch(() => chapterAudioRequests.delete(chapterId));
+  return request;
+}
+
 const ADHAN_URL = `${import.meta.env.BASE_URL}audio/prayer/mecca-adhan-two-takbirs.mp3`;
 const DUA_RECITER_ID = 7;
 const DUA_GAP_MS = 500;
@@ -55,15 +65,10 @@ export function resolveWaqtAudioRange(
 
 async function prepareCandidate(candidate: WaqtCandidate): Promise<PreparedWaqtDua<PreparedDua> | null> {
   if (!candidate.segments.length) return null;
-  const chapterAudio = new Map<number, Awaited<ReturnType<typeof fetchChapterAudio>>>();
   const clips: WaqtAudioRange[] = [];
   for (const segment of candidate.segments) {
-    let chapter = chapterAudio.get(segment.ch);
-    if (!chapter) {
-      chapter = await fetchChapterAudio(DUA_RECITER_ID, segment.ch);
-      if (!chapter.audioUrl) return null;
-      chapterAudio.set(segment.ch, chapter);
-    }
+    const chapter = await getChapterAudio(segment.ch);
+    if (!chapter.audioUrl) return null;
     const verse = chapter.timestamps.find((item) => item.verseKey === `${segment.ch}:${segment.v}`);
     if (!verse) return null;
     const clip = resolveWaqtAudioRange(chapter.audioUrl, verse, segment);
