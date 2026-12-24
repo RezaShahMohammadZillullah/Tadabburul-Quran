@@ -78,7 +78,9 @@ async function prepareCandidate(candidate: WaqtCandidate): Promise<PreparedWaqtD
 function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let watchdog = 0;
     const cleanup = () => {
+      if (watchdog) window.clearTimeout(watchdog);
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
@@ -103,6 +105,7 @@ function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void>
     };
     const onEnded = () => finish();
     const onError = () => fail();
+    watchdog = window.setTimeout(fail, 30000);
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
