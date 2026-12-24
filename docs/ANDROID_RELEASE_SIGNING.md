@@ -23,7 +23,7 @@ When keytool asks for the key password, press Enter to use the same password as 
 Create the Base64 value for the GitHub secret:
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\\tadabbur-release.jks")) | Set-Clipboard
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\tadabbur-release.jks")) | Set-Clipboard
 ```
 
 Keep a copy of `tadabbur-release.jks` on a secure offline backup (for example, a protected USB drive). The GitHub secret stores the working copy for CI, but GitHub will not show its value again after saving. If both the secret and the offline key backup are lost, future updates will be blocked.
