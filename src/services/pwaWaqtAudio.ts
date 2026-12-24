@@ -127,6 +127,7 @@ export class PwaWaqtAudioScheduler {
   private timers = new Map<string, number>();
   private activeAudio: HTMLAudioElement | null = null;
   private generation = 0;
+  private syncRevision = 0;
   private unlocked = false;
 
   async enableFromUserGesture(): Promise<boolean> {
@@ -156,7 +157,7 @@ export class PwaWaqtAudioScheduler {
     const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
     const prepared = results.filter((item): item is PreparedWaqtDua<PreparedDua> => Boolean(item));
     const selected = selectWaqtDua(createWaqtDuaPools(prepared), 'fajr', dateKey);
-    if (!selected) return false;
+    if (generation !== this.generation || !selected) return false;
     void this.playSequence(selected.value, Date.now() + selected.durationMs + DUA_GAP_MS, generation);
     return true;
   }
@@ -173,6 +174,7 @@ export class PwaWaqtAudioScheduler {
 
   async sync(events: PwaWaqtEvent[], candidates: WaqtCandidate[]): Promise<void> {
     this.cancelTimers();
+    const revision = ++this.syncRevision;
     const generation = this.generation;
     if (!this.unlocked || typeof document === 'undefined') return;
     const needsDua = events.some((event) => event.prayer === 'fajr' || event.prayer === 'maghrib');
@@ -181,7 +183,7 @@ export class PwaWaqtAudioScheduler {
       const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
       results.forEach((item) => { if (item) prepared.push(item); });
     }
-    if (generation !== this.generation) return;
+    if (generation !== this.generation || revision !== this.syncRevision) return;
     const pools = createWaqtDuaPools(prepared);
     const now = Date.now();
     for (const event of events) {
@@ -209,6 +211,7 @@ export class PwaWaqtAudioScheduler {
 
   stop(): void {
     this.generation += 1;
+    this.syncRevision += 1;
     this.cancelTimers();
     this.activeAudio?.pause();
   }
