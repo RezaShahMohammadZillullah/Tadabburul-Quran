@@ -25,7 +25,7 @@ interface AyahShareModalProps {
   onClose: () => void;
 }
 
-const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
+export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   lang,
   verse,
   chapter,
@@ -36,7 +36,6 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
   const t = TRANSLATIONS[lang].quran;
   const [options, setOptions] = useState<AyahCardOptions>(() => loadAyahCardPrefs());
   const [copiedText, setCopiedText] = useState(false);
-  const [heading, setHeading] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [busyPng, setBusyPng] = useState(false);
   const [printTheme, setPrintTheme] = useState<AyahCardTheme | null>(null);
@@ -81,15 +80,6 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
     );
   }, [verse, chapter, lang, arabicScript, useWaqfPronunciation]);
 
-  useEffect(() => {
-    setHeading(content?.surahLabel ?? '');
-  }, [verse?.verseKey]);
-
-  const displayContent = useMemo(() => {
-    if (!content) return null;
-    return { ...content, surahLabel: heading };
-  }, [content, heading]);
-
   const shareUrl = useMemo(() => {
     if (!verse) return 'https://tadabbur.vartexengg.com/';
     return buildSharedCardUrl(
@@ -103,8 +93,8 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
 
   const plainCopy = useMemo(() => {
     if (!content) return '';
-    return buildPlainShareText(displayContent ?? content, options, shareUrl);
-  }, [content, displayContent, options, shareUrl]);
+    return buildPlainShareText(content, options, shareUrl);
+  }, [content, options, shareUrl]);
 
   const handleFinishPrint = useCallback(() => {
     setPrintTheme(null);
@@ -115,13 +105,13 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
     ? options
     : sanitizeAyahCardOptions({ ...options, showTransliteration: false });
 
-  const cacheKey = `${verse?.verseKey ?? ''}|${heading}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}`;
+  const cacheKey = `${verse?.verseKey ?? ''}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}|${effectiveOptions.customHeading ?? '<default>'}`;
 
   useEffect(() => {
-    if (!verse || !displayContent) return;
+    if (!verse || !content) return;
     let active = true;
     const timer = window.setTimeout(() => {
-      generateAyahCardBlob(displayContent, effectiveOptions, arabicScript).then((blob) => {
+      generateAyahCardBlob(content, effectiveOptions, arabicScript).then((blob) => {
         if (active && blob) {
           cachedBlobRef.current = { key: cacheKey, blob };
         }
@@ -131,7 +121,7 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [verse, displayContent, cacheKey, effectiveOptions, arabicScript]);
+  }, [verse, content, cacheKey, effectiveOptions, arabicScript]);
 
   const handleCopyText = async () => {
     try {
@@ -154,13 +144,13 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
   };
 
   const handleDownloadPng = async () => {
-    if (!verse || !displayContent || busyPng) return;
+    if (!verse || !content || busyPng) return;
     setBusyPng(true);
     try {
       const blob =
         cachedBlobRef.current?.key === cacheKey
           ? cachedBlobRef.current.blob
-          : await generateAyahCardBlob(displayContent, effectiveOptions, arabicScript);
+          : await generateAyahCardBlob(content, effectiveOptions, arabicScript);
       if (blob) {
         cachedBlobRef.current = { key: cacheKey, blob };
         const url = URL.createObjectURL(blob);
@@ -178,20 +168,20 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
   };
 
   const handleNativeShare = async () => {
-    if (!verse || !displayContent || busyPng) return;
+    if (!verse || !content || busyPng) return;
     setShareNotice(null);
     const cached = cachedBlobRef.current?.key === cacheKey ? cachedBlobRef.current.blob : null;
     if (!cached) setBusyPng(true);
     try {
       const blob =
-        cached ?? (await generateAyahCardBlob(displayContent, effectiveOptions, arabicScript));
+        cached ?? (await generateAyahCardBlob(content, effectiveOptions, arabicScript));
       if (blob) {
         cachedBlobRef.current = { key: cacheKey, blob };
       }
       const outcome = await shareCardPngWithFallback({
         blob,
         fileName: `tadabbur-${verse.verseKey.replace(':', '-')}-${effectiveOptions.theme}.png`,
-        title: `${heading} (${displayContent.refLabel})`,
+        title: `${content.surahLabel} (${content.refLabel})`,
         text: plainCopy,
         shareUrl,
         lang,
@@ -214,7 +204,7 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
     (effectiveOptions.showTransliteration ? 1 : 0) +
     (effectiveOptions.showMeaning ? 1 : 0);
 
-  if (!verse || !content || !displayContent) return null;
+  if (!verse || !content) return null;
 
   return (
     <div
@@ -222,7 +212,7 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
       onClick={onClose}
     >
       <AyahCardPrintPortal
-        content={displayContent}
+        content={content}
         options={effectiveOptions}
         arabicScript={arabicScript}
         printTheme={printTheme ?? effectiveOptions.theme}
@@ -370,26 +360,34 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-
-          {/* Editable card heading */}
-          <div className="space-y-1.5">
-            <label htmlFor="ayah-share-heading" className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-              {lang === 'bn' ? 'কার্ডের শিরোনাম (ইচ্ছামতো সম্পাদনা বা মুছে দিন)' : 'Card heading (edit or clear)'}
-            </label>
-            <input
-              id="ayah-share-heading"
-              type="text"
-              value={heading}
-              onChange={(event) => setHeading(event.target.value)}
-              placeholder={lang === 'bn' ? 'শিরোনাম ফাঁকা রাখতে পারেন' : 'Leave blank for no heading'}
-              className="w-full min-h-[44px] rounded-xl border border-emerald-950/15 dark:border-emerald-200/15 bg-white dark:bg-[#0E1D18] px-3 text-sm text-slate-900 dark:text-slate-100 outline-none focus:ring-2 focus:ring-emerald-600"
-            />
+            {/* Heading editor */}
+            <div className="pt-2 border-t border-emerald-950/10 dark:border-emerald-200/10 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="ayah-card-heading" className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {lang === 'bn' ? 'কার্ডের হেডিং' : 'Card heading'}
+                </label>
+                <div className="flex items-center gap-3">
+                  <button type="button" onClick={() => updateOptions((prev) => ({ ...prev, customHeading: '' }))}
+                    className="text-[0.75rem] font-semibold text-slate-500 dark:text-slate-400 underline cursor-pointer min-h-[28px]">
+                    {lang === 'bn' ? 'হেডিং বাদ দিন' : 'No heading'}
+                  </button>
+                  <button type="button" onClick={() => updateOptions((prev) => ({ ...prev, customHeading: null }))}
+                    className="text-[0.75rem] font-semibold text-emerald-800 dark:text-amber-300 underline cursor-pointer min-h-[28px]">
+                    {lang === 'bn' ? 'ডিফল্ট' : 'Default'}
+                  </button>
+                </div>
+              </div>
+              <input id="ayah-card-heading" type="text" maxLength={120}
+                value={options.customHeading === null || options.customHeading === undefined ? `${content?.surahLabel ?? ''} · ${content?.refLabel ?? ''}` : options.customHeading}
+                onChange={(e) => updateOptions((prev) => ({ ...prev, customHeading: e.target.value.slice(0, 120) }))}
+                placeholder={lang === 'bn' ? 'যেমন: আজকের আয়াত' : 'e.g. Verse of the day'}
+                className="w-full min-h-[42px] px-3 rounded-lg border border-emerald-950/15 dark:border-emerald-200/15 bg-white dark:bg-[#0E1D18] text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/40" />
+            </div>
           </div>
 
           {/* Live Customizable Card Preview */}
           <AyahCardVisual
-            content={displayContent}
+            content={content}
             options={effectiveOptions}
             arabicScript={arabicScript}
           />
@@ -481,51 +479,3 @@ const AyahShareModalContent: React.FC<AyahShareModalProps> = ({
     </div>
   );
 };
-
-
-/**
- * Keep an unexpected share-preview rendering error from unmounting the whole
- * Tadabbur app. The boundary resets when a new ayah is selected or the modal
- * is closed, so a later share attempt can recover normally.
- */
-class AyahShareErrorBoundary extends React.Component<
-  { children: React.ReactNode; onClose: () => void },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Ayah Share preview failed to render:', error, info.componentStack);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div role="alertdialog" aria-modal="true" className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0E1D18] p-5 shadow-2xl">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Ayah Share সাময়িকভাবে খুলতে পারেনি
-            </h3>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-              অ্যাপটি সচল আছে। Share বন্ধ করে আবার চেষ্টা করুন।
-            </p>
-            <button type="button" onClick={this.props.onClose} className="mt-4 min-h-[44px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white">
-              বন্ধ করুন
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-export const AyahShareModal: React.FC<AyahShareModalProps> = (props) => (
-  <AyahShareErrorBoundary key={props.verse?.verseKey ?? 'closed'} onClose={props.onClose}>
-    <AyahShareModalContent {...props} />
-  </AyahShareErrorBoundary>
-);
