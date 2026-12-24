@@ -30,6 +30,7 @@ class PrayerPlaybackService : Service() {
     private var hasDua = false
     private var duaStarted = false
     private var adhanStarted = false
+    private var adhanScheduled = false
     private var playAtMs = 0L
     private var focusRequest: AudioFocusRequest? = null
 
@@ -62,6 +63,7 @@ class PrayerPlaybackService : Service() {
         hasDua = segments != null && segments.length() > 0
         duaStarted = false
         adhanStarted = false
+        adhanScheduled = false
         playAtMs = event.optLong("playAt", event.optLong("alarmAt"))
         val attrs = AudioAttributes.Builder().setUsage(C.USAGE_ALARM)
             .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build()
@@ -77,6 +79,7 @@ class PrayerPlaybackService : Service() {
             // Media3 automatic focus handling rejects USAGE_ALARM. Request focus explicitly
             // immediately before playback instead.
             setAudioAttributes(attrs, false)
+            repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_READY && !hasDua && !adhanStarted) {
@@ -107,20 +110,13 @@ class PrayerPlaybackService : Service() {
                             startAtWaqt(this@apply)
                         }
                         if (state == Player.STATE_ENDED) {
-                            // Keep the requested 500 ms pause between Dua and Adhan.
-                            handler.postDelayed({
-                                adhanStarted = true
-                                adhanPlayer?.let { playWithFocus(it) }
-                            }, 500L)
+                            scheduleAdhanAfterDua()
                         }
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
                         AudioDiagnostics.report(this@PrayerPlaybackService, "Dua বাজানো যায়নি", error)
-                        if (!adhanStarted) {
-                            adhanStarted = true
-                            adhanPlayer?.let { startAtWaqt(it) }
-                        }
+                        scheduleAdhanAfterDua()
                     }
                 })
             }
@@ -147,6 +143,23 @@ class PrayerPlaybackService : Service() {
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** Start the bundled two-takbir Adhan exactly once, 500 ms after Dua completion. */
+    private fun scheduleAdhanAfterDua() {
+        if (adhanStarted || adhanScheduled) return
+        adhanScheduled = true
+        handler.postDelayed({
+            adhanScheduled = false
+            if (adhanStarted) return@postDelayed
+            val player = adhanPlayer
+            if (player == null) {
+                stopPlayback()
+                return@postDelayed
+            }
+            adhanStarted = true
+            playWithFocus(player)
+        }, 500L)
     }
 
     private fun startAtWaqt(target: ExoPlayer) {
