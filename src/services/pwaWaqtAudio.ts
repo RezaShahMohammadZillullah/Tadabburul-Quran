@@ -34,21 +34,21 @@ export function resolveWaqtAudioRange(
 ): WaqtAudioRange | null {
   if (!audioUrl || !Number.isFinite(timestamp.timestampFrom) || !Number.isFinite(timestamp.timestampTo)) return null;
   const base = timestamp.timestampFrom;
-  let start = 0;
-  let end = Math.max(0, timestamp.timestampTo - base);
+  let start = base;
+  let end = timestamp.timestampTo;
   if (segment.wFrom && segment.wFrom > 0) {
     const word = timestamp.segments.find((item) => item.wordPosition >= segment.wFrom!);
     if (!word) return null;
-    start = Math.max(0, word.startMs - base - 50);
+    start = Math.max(base, word.startMs - 50);
   }
   if (segment.wTo && segment.wTo > 0) {
     const words = timestamp.segments.filter((item) => item.wordPosition <= segment.wTo!);
     const last = words[words.length - 1];
     if (!last) return null;
-    end = last.endMs - base + 110;
+    end = last.endMs + 110;
   }
-  start = Math.max(0, start);
-  end = Math.min(Math.max(0, timestamp.timestampTo - base), end);
+  start = Math.max(base, start);
+  end = Math.min(timestamp.timestampTo, end);
   if (end - start < MIN_CLIP_MS) return null;
   return { url: audioUrl, startMs: start, endMs: end };
 }
@@ -82,6 +82,7 @@ function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void>
       audio.removeEventListener('timeupdate', onTime);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
+      audio.removeEventListener('loadedmetadata', begin);
     };
     const finish = () => {
       if (settled) return;
@@ -109,6 +110,7 @@ function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void>
       audio.currentTime = clip.startMs / 1000;
       audio.play().catch(fail);
     };
+    audio.src = clip.url;
     if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) begin();
     else {
       audio.addEventListener('loadedmetadata', begin, { once: true });
@@ -129,10 +131,15 @@ export class PwaWaqtAudioScheduler {
 
   enableFromUserGesture(): void {
     if (typeof Audio === 'undefined') return;
-    const probe = new Audio();
-    probe.muted = true;
-    this.unlocked = true;
-    void probe.play().then(() => probe.pause()).catch(() => { this.unlocked = false; });
+    const audio = new Audio(ADHAN_URL);
+    audio.muted = true;
+    this.activeAudio = audio;
+    void audio.play().then(() => {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+      this.unlocked = true;
+    }).catch(() => { this.unlocked = false; });
   }
 
   async sync(events: PwaWaqtEvent[], candidates: WaqtCandidate[]): Promise<void> {
@@ -157,7 +164,10 @@ export class PwaWaqtAudioScheduler {
         dua = selected?.value ?? null;
         if (dua) playAt = event.waqt - selected!.durationMs - DUA_GAP_MS;
       }
-      if (playAt <= now) playAt = event.waqt;
+      if (playAt <= now) {
+        dua = null;
+        playAt = event.waqt;
+      }
       const delay = playAt - now;
       const timer = window.setTimeout(() => {
         this.timers.delete(event.id);
@@ -186,7 +196,7 @@ export class PwaWaqtAudioScheduler {
       try {
         for (const clip of dua.segments) {
           if (generation !== this.generation) return;
-          const audio = new Audio(clip.url);
+          const audio = this.activeAudio ?? new Audio();
           this.activeAudio = audio;
           await playRange(audio, clip);
         }
@@ -200,8 +210,9 @@ export class PwaWaqtAudioScheduler {
       if (wait > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, wait));
     }
     if (generation !== this.generation || document.visibilityState !== 'visible') return;
-    const adhan = new Audio(ADHAN_URL);
+    const adhan = this.activeAudio ?? new Audio();
     this.activeAudio = adhan;
+    adhan.src = ADHAN_URL;
     adhan.loop = false;
     try {
       await adhan.play();
