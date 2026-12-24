@@ -3,9 +3,17 @@ import { LanguageCode } from '../types/app';
 export type ShareCardOutcome =
   | { kind: 'shared-native'; notice?: undefined }
   | { kind: 'cancelled'; notice?: undefined }
-  | { kind: 'image-copied'; notice: string; inIframe: boolean }
-  | { kind: 'text-copied'; notice: string; inIframe: boolean }
-  | { kind: 'downloaded'; notice: string; inIframe: boolean };
+  | { kind: 'native-share-sheet-opened'; notice: string; inIframe: false }
+  | { kind: 'downloaded'; notice: string; inIframe: boolean }
+  | { kind: 'unavailable'; notice: string; inIframe: boolean };
+
+declare global {
+  interface Window {
+    AndroidCardShare?: {
+      sharePng: (base64Png: string, fileName: string) => string;
+    };
+  }
+}
 
 function isRunningInIframe(): boolean {
   if (typeof window === 'undefined') return false;
@@ -16,10 +24,22 @@ function isRunningInIframe(): boolean {
   }
 }
 
+async function blobToBase64(blob: Blob): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error || new Error('Unable to read card image'));
+    reader.readAsDataURL(blob);
+  });
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) throw new Error('Invalid PNG data URL');
+  return dataUrl.slice(comma + 1);
+}
+
 /**
- * Triggers native Web Share (OS share sheet: WhatsApp, Messenger, Facebook, X, etc.)
- * with the rendered PNG card image File synchronously when `blob` is pre-rendered,
- * so browser transient user activation never expires.
+ * Shares the actual rendered PNG. Android WebView uses a native ACTION_SEND
+ * bridge; supported browsers use Web Share file sharing. If neither can hand
+ * off the image, download the PNG instead of pretending it was copied/shared.
  */
 export async function shareCardPngWithFallback(params: {
   blob: Blob | null;
@@ -29,120 +49,94 @@ export async function shareCardPngWithFallback(params: {
   shareUrl?: string;
   lang: LanguageCode;
 }): Promise<ShareCardOutcome> {
-  const { blob, fileName, title, text, shareUrl, lang } = params;
+  const { blob, fileName, title, lang } = params;
   const inIframe = isRunningInIframe();
 
-  const file =
-    blob && typeof File !== 'undefined'
-      ? new File([blob], fileName, { type: 'image/png' })
-      : null;
+  if (!blob || blob.size === 0) {
+    return {
+      kind: 'unavailable',
+      inIframe,
+      notice: lang === 'bn'
+        ? 'কার্ডের ছবি তৈরি হয়নি। আবার চেষ্টা করুন।'
+        : 'The card image could not be generated. Please try again.',
+    };
+  }
 
-  // 1. Native Share Sheet with actual PNG File (matches OS share sheet UX)
+  // 1. Android APK/WebView: pass the real PNG to the native Android chooser.
+  if (typeof window !== 'undefined' && window.AndroidCardShare) {
+    try {
+      const base64 = await blobToBase64(blob);
+      const result = window.AndroidCardShare.sharePng(base64, fileName);
+      if (result === 'opening') {
+        return {
+          kind: 'native-share-sheet-opened',
+          inIframe: false,
+          notice: lang === 'bn'
+            ? 'Android শেয়ার মেনু খোলা হয়েছে। WhatsApp বা Messenger-এ ছবিটি সংযুক্ত আছে কি না দেখে তারপর পাঠান।'
+            : 'Android share sheet opened. Check that the image is attached in WhatsApp or Messenger before sending.',
+        };
+      }
+    } catch {
+      // Fall through to browser file sharing or a real PNG download.
+    }
+  }
+
+  const file = typeof File !== 'undefined'
+    ? new File([blob], fileName, { type: 'image/png' })
+    : null;
+
+  // 2. Browser/PWA: only use Web Share when the actual image file is supported.
   if (file && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-    let canAttemptFileShare = true;
+    let canShareFile = true;
     if (typeof navigator.canShare === 'function') {
       try {
-        canAttemptFileShare = navigator.canShare({ files: [file] });
+        canShareFile = navigator.canShare({ files: [file] });
       } catch {
-        canAttemptFileShare = true;
+        canShareFile = false;
       }
     }
 
-    if (canAttemptFileShare) {
+    if (canShareFile) {
       try {
-        await navigator.share({
-          files: [file],
-          title,
-        });
+        await navigator.share({ files: [file], title });
         return { kind: 'shared-native' };
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
           return { kind: 'cancelled' };
         }
-        // NotAllowedError inside sandboxed iframe or unsupported file-share: try text+url or image clipboard below
+        // Do not fall back to text/link sharing: the requested image was not shared.
       }
     }
   }
 
-  // 2. Native Share Sheet (title/text/url) if device Web Share supports apps without files
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-    try {
-      await navigator.share(
-        shareUrl ? { title, text, url: shareUrl } : { title, text }
-      );
-      return { kind: 'shared-native' };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return { kind: 'cancelled' };
-      }
-    }
-  }
-
-  // 3. Copy actual PNG image to clipboard (never silently replace an image card with plain text)
-  if (
-    blob &&
-    typeof ClipboardItem !== 'undefined' &&
-    typeof navigator !== 'undefined' &&
-    navigator.clipboard &&
-    typeof navigator.clipboard.write === 'function'
-  ) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-      return {
-        kind: 'image-copied',
-        inIframe,
-        notice: inIframe
-          ? lang === 'bn'
-            ? 'প্রিভিউ ফ্রেমে থাকায় ডিভাইসের শেয়ার মেনু ব্লক ছিল — কার্ডের ছবি (PNG) কপি হয়েছে ✓ (নিচের "নতুন ট্যাবে খুলে শেয়ার করুন" চাপলে WhatsApp/Facebook/Messenger-এর পূর্ণ লিস্ট আসবে, অথবা সরাসরি Ctrl+V করে ছবি পাঠান)'
-            : 'Preview frame blocks the OS share menu — Card PNG image copied ✓ (Open in a new tab below for native WhatsApp/Messenger/X share sheet, or Paste Ctrl+V directly)'
-          : lang === 'bn'
-            ? 'এই ব্রাউজারে সরাসরি শেয়ার মেনু সাপোর্ট নেই — কার্ডের ছবি (PNG) কপি হয়েছে ✓। WhatsApp/Messenger-এ গিয়ে সরাসরি Paste (Ctrl+V) করুন অথবা নিচের অ্যাপ বাটন ব্যবহার করুন।'
-            : 'Native OS share sheet is unavailable in this browser — Card PNG image copied ✓. Paste (Ctrl+V) in WhatsApp/Messenger or use the app buttons below.',
-      };
-    } catch {
-      // fall through to PNG download
-    }
-  }
-
-  // 4. Download PNG fallback if clipboard image write is blocked
-  if (blob && typeof document !== 'undefined') {
+  // 3. Honest fallback: save the actual PNG so the user can attach it manually.
+  if (typeof document !== 'undefined') {
     try {
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       return {
         kind: 'downloaded',
         inIframe,
-        notice: inIframe
-          ? lang === 'bn'
-            ? 'প্রিভিউ ফ্রেমে সরাসরি শেয়ার মেনু ব্লক থাকায় কার্ড ইমেজ (.png) ডাউনলোড হয়েছে ✓ — নতুন ট্যাবে অ্যাপ খুললে সব শেয়ার অ্যাপের লিস্ট পাবেন।'
-            : 'OS share sheet is blocked inside preview iframe — Card PNG downloaded ✓. Open in a new tab for the full native share menu.'
-          : lang === 'bn'
-            ? 'কার্ড ইমেজ (.png) ডাউনলোড হয়েছে ✓ — ছবি হিসেবে শেয়ার করুন।'
-            : 'Card image (.png) downloaded ✓.',
+        notice: lang === 'bn'
+          ? 'কার্ডের PNG ছবি ডাউনলোড হয়েছে। এখন WhatsApp/Messenger-এ Attach বা Gallery থেকে ছবিটি নির্বাচন করে পাঠান।'
+          : 'The PNG card was downloaded. Attach it from Gallery/Files in WhatsApp or Messenger.',
       };
     } catch {
-      // ignore
+      // Report a clear failure below.
     }
   }
 
-  // 5. Last resort: plain text clipboard
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    // ignore
-  }
   return {
-    kind: 'text-copied',
+    kind: 'unavailable',
     inIframe,
-    notice:
-      lang === 'bn'
-        ? 'টেক্সট কপি হয়েছে ✓'
-        : 'Copied text ✓',
+    notice: lang === 'bn'
+      ? 'এই পরিবেশে ছবিটি শেয়ার বা ডাউনলোড করা যায়নি।'
+      : 'This environment could not share or download the image.',
   };
 }
