@@ -72,13 +72,9 @@ class NativePrayerScheduler(private val context: Context) {
         worker.execute {
             try {
                 val candidates = JSONArray(candidatesJson)
-                var dua: JSONObject? = null
-                for (i in 0 until candidates.length()) {
-                    val candidate = candidates.optJSONObject(i) ?: continue
-                    dua = try { prepareCandidate(candidate) } catch (_: Exception) { null }
-                    if (dua != null) break
-                }
-                dua ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
+                // Use the shortest playable Daily Azkar item for a quick, predictable test.
+                val dua = prepareOrderedDuas(candidates).firstOrNull()
+                    ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
                 val now = System.currentTimeMillis()
                 val event = JSONObject()
                     .put("id", testId)
@@ -94,6 +90,29 @@ class NativePrayerScheduler(private val context: Context) {
                 prefs.edit().putString("last_status", "fajr_test_started").apply()
             } catch (error: Exception) {
                 prefs.edit().putString("last_status", "fajr_test_error:" + error.message).apply()
+            }
+        }
+    }
+
+    /** Plays only the packaged Adhan immediately; this test does not enable the daily schedule. */
+    fun testAdhanOnly() {
+        worker.execute {
+            try {
+                val now = System.currentTimeMillis()
+                val event = JSONObject()
+                    .put("id", "manual-adhan-test-$now")
+                    .put("prayer", "isha")
+                    .put("waqt", now)
+                    .put("playAt", now)
+                    .put("alarmAt", now)
+                context.startForegroundService(
+                    Intent(context, PrayerPlaybackService::class.java)
+                        .putExtra("event_json", event.toString())
+                )
+                prefs.edit().putString("last_status", "adhan_test_started").apply()
+            } catch (error: Exception) {
+                prefs.edit().putString("last_status", "adhan_test_error:" + error.message).apply()
+                AudioDiagnostics.report(context, "আজান টেস্ট চালু করা যায়নি", error)
             }
         }
     }
