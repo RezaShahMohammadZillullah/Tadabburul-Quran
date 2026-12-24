@@ -81,7 +81,9 @@ interface SettingsViewProps {
   onEnableDailyNotif: () => Promise<boolean>;
   onSendTestDailyNotif: (ayah: DailyAyahItem) => Promise<boolean>;
   prayerNotifConfig: PrayerNotificationConfig;
-  onChangePrayerNotifConfig: (cfg: PrayerNotificationConfig) => void;\n  onEnablePwaWaqtAudio?: () => Promise<boolean>;\n  onTestPwaWaqtAudio?: (kind: 'fajr' | 'adhan') => Promise<boolean>;
+  onChangePrayerNotifConfig: (cfg: PrayerNotificationConfig) => void;
+  onEnablePwaWaqtAudio?: () => Promise<boolean>;
+  onTestPwaWaqtAudio?: (kind: 'fajr' | 'adhan') => Promise<boolean>;
   onSendTestPrayerNotif: () => Promise<boolean>;
   voiceAssistantEnabled?: boolean;
   onChangeVoiceAssistantEnabled?: (enabled: boolean) => void;
