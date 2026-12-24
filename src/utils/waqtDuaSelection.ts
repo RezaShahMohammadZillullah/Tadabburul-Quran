@@ -57,9 +57,10 @@ export function selectWaqtDua<T>(
   prayer: 'fajr' | 'maghrib',
   dateKey: string
 ): PreparedWaqtDua<T> | null {
+  const dayOfYear = getDayOfYear(dateKey);
   const pool = (prayer === 'fajr' ? pools.fajr : pools.maghrib);
   const fallback = pool.length ? pool : pools.ordered;
   if (!fallback.length) return null;
-  const index = (getDayOfYear(dateKey) - 1) % fallback.length;
+  const index = (dayOfYear - 1) % fallback.length;
   return fallback[index] ?? null;
 }
