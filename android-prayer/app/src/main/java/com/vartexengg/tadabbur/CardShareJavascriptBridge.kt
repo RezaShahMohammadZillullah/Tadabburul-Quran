@@ -7,6 +7,8 @@ import android.util.Base64
 import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Sends a generated PNG card to Android's real share chooser using a scoped content URI. */
 class CardShareJavascriptBridge(private val activity: Activity) {
@@ -51,12 +53,21 @@ class CardShareJavascriptBridge(private val activity: Activity) {
                 clipData = ClipData.newUri(activity.contentResolver, "Tadabbur card", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            val chooserStarted = CountDownLatch(1)
+            var launchSucceeded = false
             activity.runOnUiThread {
                 try {
                     activity.startActivity(Intent.createChooser(sendIntent, "Share Tadabbur card"))
+                    launchSucceeded = true
                 } catch (_: Exception) {
                     imageFile.delete()
+                } finally {
+                    chooserStarted.countDown()
                 }
+            }
+            if (!chooserStarted.await(5, TimeUnit.SECONDS) || !launchSucceeded) {
+                imageFile.delete()
+                return "error"
             }
             "opening"
         } catch (_: Exception) {
