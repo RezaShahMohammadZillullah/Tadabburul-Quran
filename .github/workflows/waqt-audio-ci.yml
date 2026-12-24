@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/waqt-synchronized-dua-adhan
+      - feat/pwa-waqt-foreground-audio
     paths:
       - '.github/workflows/waqt-audio-ci.yml'
       - 'src/**'
@@ -17,6 +18,7 @@ on:
   pull_request:
     branches:
       - Academy
+      - fix/android-branding-home-banner
     paths:
       - '.github/workflows/waqt-audio-ci.yml'
       - 'src/utils/prayerAudioSchedule.ts'
