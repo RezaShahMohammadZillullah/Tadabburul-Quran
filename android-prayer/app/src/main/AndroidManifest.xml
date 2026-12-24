@@ -9,7 +9,7 @@
         android:name=".TadabburApplication"
         android:allowBackup="false"
         android:label="Tadabburul Quran"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/tadabbur_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
