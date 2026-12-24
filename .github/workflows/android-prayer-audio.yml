@@ -46,6 +46,28 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: gradle -p android-prayer :app:assembleDebug --no-daemon
+      - name: Create temporary CI-only release key
+        run: |
+          keytool -genkeypair -noprompt -v \
+            -keystore "$RUNNER_TEMP/ci-test-release.jks" \
+            -storetype JKS \
+            -storepass "ci-only-test-password" \
+            -keypass "ci-only-test-password" \
+            -alias tadabbur-release \
+            -keyalg RSA -keysize 3072 -validity 2 \
+            -dname "CN=Tadabbur CI Test"
+      - name: Build release variant with temporary CI key
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/ci-test-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ci-only-test-password
+        run: gradle -p android-prayer :app:assembleRelease --no-daemon
+      - name: Verify CI release APK signature
+        run: |
+          APK="android-prayer/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -s "$APK"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: tadabburul-quran-waqt-android-debug
