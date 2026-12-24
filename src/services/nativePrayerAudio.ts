@@ -14,6 +14,7 @@ declare global {
       requestNotificationPermission: () => string;
       showNotification: (title: string, body: string, tag: string, targetUrl: string) => boolean;
       testFajrSequence: (candidatesJson: string) => string;
+      testAdhanOnly: () => string;
       syncSchedule: (payload: string) => void;
       cancelSchedule: () => void;
     };
@@ -81,6 +82,15 @@ export function testNativeFajrSequence(candidates: NativePrayerAudioPayload['can
   if (!isNativePrayerAudioAvailable()) return 'unsupported';
   try {
     return window.AndroidPrayerAudio!.testFajrSequence(JSON.stringify(candidates));
+  } catch {
+    return 'error';
+  }
+}
+
+export function testNativeAdhanOnly(): string {
+  if (!isNativePrayerAudioAvailable()) return 'unsupported';
+  try {
+    return window.AndroidPrayerAudio!.testAdhanOnly();
   } catch {
     return 'error';
   }
