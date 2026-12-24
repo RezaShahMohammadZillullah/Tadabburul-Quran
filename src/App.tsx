@@ -32,6 +32,7 @@ import { TRANSLATIONS } from './i18n/translations';
 import { cancelNativePrayerSchedule, isNativePrayerAudioAvailable, syncNativePrayerSchedule } from './services/nativePrayerAudio';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import { calculatePrayerSchedule } from './utils/astronomy';
+import { getPwaWaqtCandidates, pwaWaqtAudioScheduler } from './services/pwaWaqtAudio';
 
 const IS_ENTERPRISE_EDITION = import.meta.env.MODE === 'enterprise' || (typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'academy.vartexengg.com');
 const IS_STAGING_DEPLOYMENT = import.meta.env.VITE_STAGING_DEPLOYMENT === 'true' || (typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/academy-update');
@@ -516,6 +517,47 @@ export default function App() {
       // ignore
     }
   }, [prayerNotifConfig]);
+
+  // Browser/PWA Waqt audio is foreground-only; it is never advertised as background playback.
+  useEffect(() => {
+    if (isNativePrayerAudioAvailable() || !prayerNotifConfig.audioEnabled) {
+      pwaWaqtAudioScheduler.stop();
+      return;
+    }
+    const sync = () => {
+      const now = new Date();
+      const events: Array<{ id: string; prayer: string; waqt: number; dateKey: string }> = [];
+      for (let day = 0; day < 8; day += 1) {
+        const targetDay = new Date(now.getTime() + day * 24 * 60 * 60 * 1000);
+        const schedule = calculatePrayerSchedule(
+          location.latitude, location.longitude, location.timezone, targetDay,
+          prayerConfig.madhab, prayerConfig.method, lang, prayerConfig.sehriMarginMinutes
+        );
+        for (const milestone of schedule.milestones) {
+          if (!milestone.isFard || milestone.time.getTime() <= Date.now()) continue;
+          events.push({
+            id: `${milestone.time.getTime()}_${milestone.id}`,
+            prayer: milestone.id,
+            waqt: milestone.time.getTime(),
+            dateKey: getLocalDateStamp(targetDay, location.timezone),
+          });
+        }
+      }
+      void pwaWaqtAudioScheduler.sync(events, getPwaWaqtCandidates());
+    };
+    sync();
+    window.addEventListener('focus', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      document.removeEventListener('visibilitychange', sync);
+      pwaWaqtAudioScheduler.stop();
+    };
+  }, [
+    prayerNotifConfig.audioEnabled,
+    location.latitude, location.longitude, location.timezone,
+    prayerConfig.madhab, prayerConfig.method, prayerConfig.sehriMarginMinutes, lang,
+  ]);
 
   // Native Android exact-alarm audio scheduler. Browser/PWA never claims background audio.
   useEffect(() => {
@@ -1102,6 +1144,13 @@ export default function App() {
             onSendTestDailyNotif={handleSendTestDailyNotif}
             prayerNotifConfig={prayerNotifConfig}
             onChangePrayerNotifConfig={setPrayerNotifConfig}
+            onEnablePwaWaqtAudio={() => pwaWaqtAudioScheduler.enableFromUserGesture()}
+            onTestPwaWaqtAudio={(kind) => kind === 'fajr'
+              ? pwaWaqtAudioScheduler.testFajrSequence(
+                  getPwaWaqtCandidates(),
+                  getLocalDateStamp(new Date(), location.timezone)
+                )
+              : Promise.resolve(pwaWaqtAudioScheduler.testAdhanOnly())}
             onSendTestPrayerNotif={handleSendTestPrayerNotif}
             voiceAssistantEnabled={voiceAssistantEnabled}
             onChangeVoiceAssistantEnabled={setVoiceAssistantEnabled}

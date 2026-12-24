@@ -129,17 +129,42 @@ export class PwaWaqtAudioScheduler {
   private generation = 0;
   private unlocked = false;
 
-  enableFromUserGesture(): void {
-    if (typeof Audio === 'undefined') return;
+  async enableFromUserGesture(): Promise<boolean> {
+    if (typeof Audio === 'undefined') return false;
     const audio = new Audio(ADHAN_URL);
     audio.muted = true;
     this.activeAudio = audio;
-    void audio.play().then(() => {
+    try {
+      await audio.play();
       audio.pause();
       audio.currentTime = 0;
       audio.muted = false;
       this.unlocked = true;
-    }).catch(() => { this.unlocked = false; });
+      return true;
+    } catch {
+      this.unlocked = false;
+      return false;
+    }
+  }
+
+  async testFajrSequence(candidates: WaqtCandidate[], dateKey: string): Promise<boolean> {
+    if (!this.unlocked) return false;
+    this.stop();
+    const generation = this.generation;
+    const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
+    const prepared = results.filter((item): item is PreparedWaqtDua<PreparedDua> => Boolean(item));
+    const selected = selectWaqtDua(createWaqtDuaPools(prepared), 'fajr', dateKey);
+    if (!selected) return false;
+    void this.playSequence(selected.value, Date.now() + selected.durationMs + DUA_GAP_MS, generation);
+    return true;
+  }
+
+  testAdhanOnly(): boolean {
+    if (!this.unlocked) return false;
+    this.stop();
+    const generation = this.generation;
+    void this.playSequence(null, Date.now(), generation);
+    return true;
   }
 
   async sync(events: PwaWaqtEvent[], candidates: WaqtCandidate[]): Promise<void> {

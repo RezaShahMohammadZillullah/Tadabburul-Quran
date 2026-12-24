@@ -81,7 +81,7 @@ interface SettingsViewProps {
   onEnableDailyNotif: () => Promise<boolean>;
   onSendTestDailyNotif: (ayah: DailyAyahItem) => Promise<boolean>;
   prayerNotifConfig: PrayerNotificationConfig;
-  onChangePrayerNotifConfig: (cfg: PrayerNotificationConfig) => void;
+  onChangePrayerNotifConfig: (cfg: PrayerNotificationConfig) => void;\n  onEnablePwaWaqtAudio?: () => Promise<boolean>;\n  onTestPwaWaqtAudio?: (kind: 'fajr' | 'adhan') => Promise<boolean>;
   onSendTestPrayerNotif: () => Promise<boolean>;
   voiceAssistantEnabled?: boolean;
   onChangeVoiceAssistantEnabled?: (enabled: boolean) => void;
@@ -751,16 +751,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </p>
             <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
               {isNativePrayerAudioAvailable()
-                ? (lang === 'bn' ? 'শুধু Android অ্যাপে; Fajr ও Maghrib-এ Dua, অন্য ওয়াক্তে শুধু Adhan।' : 'Android app only; Dua at Fajr and Maghrib, Adhan only at other prayers.')
-                : (lang === 'bn' ? 'এই সুবিধার জন্য native Android APK প্রয়োজন। ওয়েব/PWA-তে background audio চালু হবে না।' : 'Native Android APK required. Background audio is not available in the web/PWA version.')}
+                ? (lang === 'bn' ? 'Android-এ ব্যাকগ্রাউন্ডসহ; Fajr ও Maghrib-এ Dua, অন্য ওয়াক্তে শুধু Adhan।' : 'Android background playback; Dua at Fajr and Maghrib, Adhan only at other prayers.')
+                : (lang === 'bn' ? 'PWA-তে পেজ খোলা ও দৃশ্যমান থাকলে অডিও চলবে; পেজ বন্ধ/স্থগিত থাকলে নয়। Fajr ও Maghrib-এ Dua, অন্য ওয়াক্তে শুধু Adhan।' : 'PWA playback works only while the page is open and visible; not when closed or suspended. Dua at Fajr and Maghrib, Adhan only at other prayers.')}
             </p>
           </div>
           <button
             type="button"
-            disabled={!isNativePrayerAudioAvailable()}
-            onClick={() => {
+            disabled={!isNativePrayerAudioAvailable() && !onEnablePwaWaqtAudio}
+            onClick={async () => {
               const enabled = !prayerNotifConfig.audioEnabled;
-              if (enabled) requestNativePrayerAudioPermissions();
+              if (enabled && isNativePrayerAudioAvailable()) {
+                requestNativePrayerAudioPermissions();
+              } else if (enabled && onEnablePwaWaqtAudio) {
+                const unlocked = await onEnablePwaWaqtAudio();
+                if (!unlocked) {
+                  setAudioTestNotice(lang === 'bn' ? 'ব্রাউজার অডিও চালুর অনুমতি দেয়নি। আবার ON করে চেষ্টা করুন।' : 'The browser did not allow audio playback. Try enabling it again.');
+                  return;
+                }
+              }
               onChangePrayerNotifConfig({ ...prayerNotifConfig, audioEnabled: enabled });
             }}
             className={`shrink-0 min-h-[40px] px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -781,8 +789,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={!isNativePrayerAudioAvailable()}
+              disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
               onClick={async () => {
+                if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
+                  const unlocked = await onEnablePwaWaqtAudio?.();
+                  const ok = unlocked && await onTestPwaWaqtAudio('fajr');
+                  setAudioTestNotice(ok
+                    ? (lang === 'bn' ? 'ফজরের Dua + Adhan টেস্ট শুরু হয়েছে।' : 'Fajr Dua + Adhan test started.')
+                    : (lang === 'bn' ? 'PWA অডিও টেস্ট চালু হয়নি।' : 'Could not start the PWA audio test.'));
+                  return;
+                }
+                if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
+                  const unlocked = await onEnablePwaWaqtAudio?.();
+                  const ok = unlocked && await onTestPwaWaqtAudio('adhan');
+                  setAudioTestNotice(ok
+                    ? (lang === 'bn' ? 'Adhan টেস্ট শুরু হয়েছে।' : 'Adhan test started.')
+                    : (lang === 'bn' ? 'PWA Adhan টেস্ট চালু হয়নি।' : 'Could not start the PWA Adhan test.'));
+                  return;
+                }
                 const permission = await requestNativeNotificationPermission();
                 if (permission !== 'granted') {
                   setAudioTestNotice(lang === 'bn'
