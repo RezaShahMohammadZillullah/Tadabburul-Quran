@@ -30,6 +30,7 @@ import { getNotificationPermission } from '../services/dailyNotifications';
 import {
   isNativePrayerAudioAvailable,
   requestNativePrayerAudioPermissions,
+  requestNativeNotificationPermission,
   testNativeAdhanOnly,
   testNativeFajrSequence,
 } from '../services/nativePrayerAudio';
@@ -781,7 +782,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               disabled={!isNativePrayerAudioAvailable()}
-              onClick={() => {
+              onClick={async () => {
+                const permission = await requestNativeNotificationPermission();
+                if (permission !== 'granted') {
+                  setAudioTestNotice(lang === 'bn'
+                    ? 'টেস্টের জন্য Android notification permission প্রয়োজন। অনুমতি দিন, তারপর আবার চেষ্টা করুন।'
+                    : 'Android notification permission is required for this test. Grant it and try again.');
+                  return;
+                }
                 const result = testNativeFajrSequence(
                   DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }))
                 );
@@ -801,7 +809,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               disabled={!isNativePrayerAudioAvailable()}
-              onClick={() => {
+              onClick={async () => {
+                const permission = await requestNativeNotificationPermission();
+                if (permission !== 'granted') {
+                  setAudioTestNotice(lang === 'bn'
+                    ? 'টেস্টের জন্য Android notification permission প্রয়োজন। অনুমতি দিন, তারপর আবার চেষ্টা করুন।'
+                    : 'Android notification permission is required for this test. Grant it and try again.');
+                  return;
+                }
                 const result = testNativeAdhanOnly();
                 const message = result === 'preparing'
                   ? (lang === 'bn' ? 'শুধু Adhan টেস্ট চালুর অনুরোধ পাঠানো হয়েছে।' : 'Adhan-only test request has been sent.')
