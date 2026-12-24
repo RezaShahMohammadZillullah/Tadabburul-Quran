@@ -149,7 +149,9 @@ export class PwaWaqtAudioScheduler {
 
   async testFajrSequence(candidates: WaqtCandidate[], dateKey: string): Promise<boolean> {
     if (!this.unlocked) return false;
-    this.stop();
+    this.generation += 1;
+    this.cancelTimers();
+    this.activeAudio?.pause();
     const generation = this.generation;
     const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
     const prepared = results.filter((item): item is PreparedWaqtDua<PreparedDua> => Boolean(item));
@@ -161,7 +163,9 @@ export class PwaWaqtAudioScheduler {
 
   testAdhanOnly(): boolean {
     if (!this.unlocked) return false;
-    this.stop();
+    this.generation += 1;
+    this.cancelTimers();
+    this.activeAudio?.pause();
     const generation = this.generation;
     void this.playSequence(null, Date.now(), generation);
     return true;
@@ -207,7 +211,6 @@ export class PwaWaqtAudioScheduler {
     this.generation += 1;
     this.cancelTimers();
     this.activeAudio?.pause();
-    this.activeAudio = null;
   }
 
   private cancelTimers(): void {
@@ -248,7 +251,7 @@ export class PwaWaqtAudioScheduler {
     } catch {
       // Browser autoplay or media errors are surfaced by the browser; never loop the clip.
     } finally {
-      if (this.activeAudio === adhan) this.activeAudio = null;
+      // Keep the gesture-authorized media element for the next scheduled Waqt.
     }
   }
 }

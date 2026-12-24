@@ -799,14 +799,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     : (lang === 'bn' ? 'PWA অডিও টেস্ট চালু হয়নি।' : 'Could not start the PWA audio test.'));
                   return;
                 }
-                if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
-                  const unlocked = await onEnablePwaWaqtAudio?.();
-                  const ok = unlocked && await onTestPwaWaqtAudio('adhan');
-                  setAudioTestNotice(ok
-                    ? (lang === 'bn' ? 'Adhan টেস্ট শুরু হয়েছে।' : 'Adhan test started.')
-                    : (lang === 'bn' ? 'PWA Adhan টেস্ট চালু হয়নি।' : 'Could not start the PWA Adhan test.'));
-                  return;
-                }
                 const permission = await requestNativeNotificationPermission();
                 if (permission !== 'granted') {
                   setAudioTestNotice(lang === 'bn'
@@ -832,8 +824,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
             <button
               type="button"
-              disabled={!isNativePrayerAudioAvailable()}
+              disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
               onClick={async () => {
+                if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
+                  const unlocked = await onEnablePwaWaqtAudio?.();
+                  const ok = unlocked && await onTestPwaWaqtAudio('adhan');
+                  setAudioTestNotice(ok
+                    ? (lang === 'bn' ? 'Adhan টেস্ট শুরু হয়েছে।' : 'Adhan test started.')
+                    : (lang === 'bn' ? 'PWA Adhan টেস্ট চালু হয়নি।' : 'Could not start the PWA Adhan test.'));
+                  return;
+                }
                 const permission = await requestNativeNotificationPermission();
                 if (permission !== 'granted') {
                   setAudioTestNotice(lang === 'bn'
