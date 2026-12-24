@@ -36,7 +36,7 @@ export function createWaqtDuaPools<T>(
 }
 
 function getDayOfYear(dateKey: string): number {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dateKey);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   if (!match) throw new RangeError('Waqt Dua dateKey must use YYYY-MM-DD.');
   const year = Number(match[1]);
   const month = Number(match[2]);
