@@ -23,10 +23,17 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PRESET_CITIES } from '../data/cities';
+import { DAILY_AZKAR } from '../data/dailyAzkar';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from '../i18n/translations';
 import { getNotificationPermission } from '../services/dailyNotifications';
-import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions } from '../services/nativePrayerAudio';
+import {
+  isNativePrayerAudioAvailable,
+  requestNativePrayerAudioPermissions,
+  requestNativeNotificationPermission,
+  testNativeAdhanOnly,
+  testNativeFajrSequence,
+} from '../services/nativePrayerAudio';
 import {
   clearAllOfflineData,
   getOfflineStats,
@@ -139,6 +146,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [permStatus, setPermStatus] = useState(() => getNotificationPermission());
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [prayerTestNotice, setPrayerTestNotice] = useState<string | null>(null);
+  const [audioTestNotice, setAudioTestNotice] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<'copied' | 'manual' | null>(null);
   const [academyCodeInput, setAcademyCodeInput] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -765,6 +773,76 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
 
+
+        <div className="rounded-xl border border-emerald-700/15 dark:border-amber-300/15 p-3 space-y-2">
+          <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
+            {lang === 'bn' ? 'অডিও পরীক্ষা (শুধু এই ডিভাইসে)' : 'Audio test (this device only)'}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={!isNativePrayerAudioAvailable()}
+              onClick={async () => {
+                const permission = await requestNativeNotificationPermission();
+                if (permission !== 'granted') {
+                  setAudioTestNotice(lang === 'bn'
+                    ? 'টেস্টের জন্য Android notification permission প্রয়োজন। অনুমতি দিন, তারপর আবার চেষ্টা করুন।'
+                    : 'Android notification permission is required for this test. Grant it and try again.');
+                  return;
+                }
+                const result = testNativeFajrSequence(
+                  DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }))
+                );
+                const message = result === 'preparing'
+                  ? (lang === 'bn' ? 'ফজরের Dua + Adhan টেস্ট প্রস্তুত হচ্ছে। কয়েক মুহূর্ত অপেক্ষা করুন।' : 'Preparing Fajr Dua + Adhan test. Please wait a moment.')
+                  : result === 'notification_permission_required'
+                    ? (lang === 'bn' ? 'Android notification permission দিন, তারপর আবার পরীক্ষা করুন।' : 'Grant Android notification permission, then test again.')
+                    : result === 'notifications_disabled'
+                      ? (lang === 'bn' ? 'ফোনের App notifications চালু করে আবার পরীক্ষা করুন।' : 'Enable app notifications on the phone, then test again.')
+                      : (lang === 'bn' ? 'টেস্ট শুরু করা যায়নি।' : 'Could not start the test.');
+                setAudioTestNotice(message);
+              }}
+              className="min-h-[42px] rounded-lg px-3 text-xs font-semibold border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-200 disabled:opacity-40"
+            >
+              {lang === 'bn' ? 'ফজর: Dua + Adhan' : 'Fajr: Dua + Adhan'}
+            </button>
+            <button
+              type="button"
+              disabled={!isNativePrayerAudioAvailable()}
+              onClick={async () => {
+                const permission = await requestNativeNotificationPermission();
+                if (permission !== 'granted') {
+                  setAudioTestNotice(lang === 'bn'
+                    ? 'টেস্টের জন্য Android notification permission প্রয়োজন। অনুমতি দিন, তারপর আবার চেষ্টা করুন।'
+                    : 'Android notification permission is required for this test. Grant it and try again.');
+                  return;
+                }
+                const result = testNativeAdhanOnly();
+                const message = result === 'preparing'
+                  ? (lang === 'bn' ? 'শুধু Adhan টেস্ট চালুর অনুরোধ পাঠানো হয়েছে।' : 'Adhan-only test request has been sent.')
+                  : result === 'notification_permission_required'
+                    ? (lang === 'bn' ? 'Android notification permission দিন, তারপর আবার পরীক্ষা করুন।' : 'Grant Android notification permission, then test again.')
+                    : result === 'notifications_disabled'
+                      ? (lang === 'bn' ? 'ফোনের App notifications চালু করে আবার পরীক্ষা করুন।' : 'Enable app notifications on the phone, then test again.')
+                      : (lang === 'bn' ? 'টেস্ট শুরু করা যায়নি।' : 'Could not start the test.');
+                setAudioTestNotice(message);
+              }}
+              className="min-h-[42px] rounded-lg px-3 text-xs font-semibold border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-200 disabled:opacity-40"
+            >
+              {lang === 'bn' ? 'শুধু Adhan' : 'Adhan only'}
+            </button>
+          </div>
+          {audioTestNotice && (
+            <p role="status" className="text-xs text-emerald-800 dark:text-amber-200">
+              {audioTestNotice}
+            </p>
+          )}
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            {lang === 'bn'
+              ? 'এগুলো তাৎক্ষণিক পরীক্ষা; দৈনিক ওয়াক্তের অডিও চালু/বন্ধ করবে না।'
+              : 'These are immediate tests and do not change the daily prayer-audio toggle.'}
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button

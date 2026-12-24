@@ -98,6 +98,29 @@ class NativePrayerScheduler(private val context: Context) {
         }
     }
 
+    /** Plays only the packaged Adhan immediately; this test does not enable the daily schedule. */
+    fun testAdhanOnly() {
+        worker.execute {
+            try {
+                val now = System.currentTimeMillis()
+                val event = JSONObject()
+                    .put("id", "manual-adhan-test-$now")
+                    .put("prayer", "isha")
+                    .put("waqt", now)
+                    .put("playAt", now)
+                    .put("alarmAt", now)
+                context.startForegroundService(
+                    Intent(context, PrayerPlaybackService::class.java)
+                        .putExtra("event_json", event.toString())
+                )
+                prefs.edit().putString("last_status", "adhan_test_started").apply()
+            } catch (error: Exception) {
+                prefs.edit().putString("last_status", "adhan_test_error:" + error.message).apply()
+                AudioDiagnostics.report(context, "আজান টেস্ট চালু করা যায়নি", error)
+            }
+        }
+    }
+
     fun cancelAll() {
         cancelPendingAlarms()
         context.stopService(Intent(context, PrayerPlaybackService::class.java))

@@ -8,7 +8,8 @@
     <application
         android:name=".TadabburApplication"
         android:allowBackup="false"
-        android:label="তাদাব্বুরুল কুরআন"
+        android:label="Tadabburul Quran"
+        android:icon="@drawable/tadabbur_launcher"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
@@ -24,6 +25,15 @@
             android:name=".PrayerPlaybackService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_file_paths" />
+        </provider>
         <receiver android:name=".PrayerAlarmReceiver" android:exported="false" />
         <receiver android:name=".PrayerBootReceiver" android:enabled="true" android:exported="true">
             <intent-filter>

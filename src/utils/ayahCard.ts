@@ -10,6 +10,8 @@ export interface AyahCardOptions {
   showTransliteration: boolean;
   showMeaning: boolean;
   theme: AyahCardTheme;
+  /** null = default reference heading; empty string = hide; otherwise custom text. */
+  customHeading?: string | null;
 }
 
 export interface SharedAyahCardRequest {
@@ -27,6 +29,7 @@ export const DEFAULT_AYAH_CARD_OPTIONS: AyahCardOptions = {
   showTransliteration: false,
   showMeaning: true,
   theme: 'emerald',
+  customHeading: null,
 };
 
 export function sanitizeAyahCardOptions(
@@ -37,6 +40,9 @@ export function sanitizeAyahCardOptions(
     input?.showTransliteration ?? DEFAULT_AYAH_CARD_OPTIONS.showTransliteration;
   const showMeaning = input?.showMeaning ?? DEFAULT_AYAH_CARD_OPTIONS.showMeaning;
   const theme: AyahCardTheme = input?.theme === 'white' ? 'white' : 'emerald';
+  const customHeading = typeof input?.customHeading === 'string'
+    ? input.customHeading.slice(0, 120)
+    : null;
 
   // Ensure at least one content section is always selected
   if (!showArabic && !showTransliteration && !showMeaning) {
@@ -45,9 +51,10 @@ export function sanitizeAyahCardOptions(
       showTransliteration: false,
       showMeaning: true,
       theme,
+      customHeading,
     };
   }
-  return { showArabic, showTransliteration, showMeaning, theme };
+  return { showArabic, showTransliteration, showMeaning, theme, customHeading };
 }
 
 export function loadAyahCardPrefs(): AyahCardOptions {
@@ -112,13 +119,8 @@ export function getVerseTransliterationText(
 }
 
 export function getVerseMeaningText(verse: QuranVerse, lang: LanguageCode): string {
-  // Cached verses from older app builds may not contain translation segments.
-  // Treat missing or malformed segment arrays as empty instead of crashing the
-  // entire React tree when the Share modal builds its preview.
-  const segments = lang === 'bn' ? verse?.bnSegments : verse?.enSegments;
-  if (!Array.isArray(segments)) return '';
-  return segments
-    .filter((s) => s && s.type === 'text' && typeof s.content === 'string')
+  return (lang === 'bn' ? verse.bnSegments : verse.enSegments)
+    .filter((s) => s.type === 'text')
     .map((s) => s.content)
     .join('')
     .replace(/\s+/g, ' ')
@@ -143,6 +145,9 @@ export function buildSharedCardUrl(
   params.set('tr', options.showTransliteration ? '1' : '0');
   params.set('mn', options.showMeaning ? '1' : '0');
   params.set('theme', options.theme);
+  if (options.customHeading !== null && options.customHeading !== undefined) {
+    params.set('heading', options.customHeading);
+  }
   params.set('script', arabicScript);
   params.set('lang', lang);
   if (lang === 'bn') {
@@ -166,6 +171,7 @@ export function parseSharedCardParams(search: string): SharedAyahCardRequest | n
       showTransliteration: params.get('tr') === '1',
       showMeaning: params.get('mn') !== '0',
       theme: params.get('theme') === 'white' ? 'white' : 'emerald',
+      customHeading: params.has('heading') ? (params.get('heading') || '').slice(0, 120) : null,
     });
 
     const arabicScript: ArabicScriptType =
@@ -229,11 +235,9 @@ export function buildPlainShareText(
   if (options.showMeaning && content.meaningText) {
     parts.push(`“${content.meaningText}”`);
   }
-  const heading = content.surahLabel.trim();
-  const reference = heading ? `${heading} (${content.refLabel})` : content.refLabel;
   const attribution = options.showMeaning
-    ? `— ${reference}${content.translatorLabel ? ` · ${content.translatorLabel}` : ''}`
-    : `— ${reference}`;
+    ? `— ${content.surahLabel} (${content.refLabel}) · ${content.translatorLabel}`
+    : `— ${content.surahLabel} (${content.refLabel})`;
 
   parts.push(attribution);
   parts.push(`Tadabburul Quran · ${shareUrl}`);
@@ -406,24 +410,27 @@ export async function generateAyahCardBlob(
     ctx.strokeRect(48, 48, width - 96, height - 96);
   }
 
-  // Header Reference
-  ctx.textAlign = 'center';
-  ctx.fillStyle = isWhite ? '#065F46' : '#E6C674';
-  ctx.font = '700 28px "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif';
-  if (content.surahLabel.trim()) {
-    ctx.fillText(content.surahLabel, width / 2, 104);
-    ctx.font = '600 24px "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif';
-    ctx.fillText(content.refLabel, width / 2, 142);
-  } else {
-    ctx.fillText(content.refLabel, width / 2, 118);
+  // Editable card heading (null = default reference; empty = hidden).
+  const cardHeading = normalized.customHeading === null || normalized.customHeading === undefined
+    ? `${content.surahLabel}  ·  ${content.refLabel}`
+    : normalized.customHeading;
+  if (cardHeading) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isWhite ? '#065F46' : '#E6C674';
+    ctx.font = '700 28px "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif';
+    const headingLines = wrapTextLines(ctx, cardHeading, contentWidth);
+    let headingY = 118 - ((headingLines.length - 1) * 34) / 2;
+    for (const line of headingLines) {
+      ctx.fillText(line, width / 2, headingY);
+      headingY += 34;
+    }
+    ctx.strokeStyle = isWhite ? '#CBD5E1' : 'rgba(197, 160, 73, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(width / 2 - 90, 146 + Math.max(0, headingLines.length - 1) * 17);
+    ctx.lineTo(width / 2 + 90, 146 + Math.max(0, headingLines.length - 1) * 17);
+    ctx.stroke();
   }
-
-  ctx.strokeStyle = isWhite ? '#CBD5E1' : 'rgba(197, 160, 73, 0.45)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(width / 2 - 90, 166);
-  ctx.lineTo(width / 2 + 90, 166);
-  ctx.stroke();
 
   // Vertically center sections comfortably inside body area
   const availableBody = height - headerHeight - footerHeight;

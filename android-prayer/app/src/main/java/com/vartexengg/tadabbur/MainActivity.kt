@@ -49,6 +49,7 @@ class MainActivity : Activity() {
                     assetLoader.shouldInterceptRequest(Uri.parse(url))
             }
             addJavascriptInterface(PrayerAudioJavascriptBridge(), "AndroidPrayerAudio")
+            addJavascriptInterface(CardShareJavascriptBridge(this@MainActivity), "AndroidCardShare")
         }
         setContentView(webView)
         loadAppRoute(intent.getStringExtra("target_url"))
@@ -248,6 +249,21 @@ class MainActivity : Activity() {
             }
             return try {
                 NativePrayerScheduler(this@MainActivity).testFajrSequence(candidates)
+                "preparing"
+            } catch (_: Exception) { "error" }
+        }
+
+        @JavascriptInterface
+        fun testAdhanOnly(): String {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return "notification_permission_required"
+            }
+            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                return "notifications_disabled"
+            }
+            return try {
+                NativePrayerScheduler(this@MainActivity).testAdhanOnly()
                 "preparing"
             } catch (_: Exception) { "error" }
         }
