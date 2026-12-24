@@ -72,9 +72,13 @@ class NativePrayerScheduler(private val context: Context) {
         worker.execute {
             try {
                 val candidates = JSONArray(candidatesJson)
-                // Use the shortest playable Daily Azkar item for a quick, predictable test.
-                val dua = prepareOrderedDuas(candidates).firstOrNull()
-                    ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
+                var dua: JSONObject? = null
+                for (i in 0 until candidates.length()) {
+                    val candidate = candidates.optJSONObject(i) ?: continue
+                    dua = try { prepareCandidate(candidate) } catch (_: Exception) { null }
+                    if (dua != null) break
+                }
+                dua ?: throw IllegalStateException("No playable Daily Azkar Dua is available")
                 val now = System.currentTimeMillis()
                 val event = JSONObject()
                     .put("id", testId)
