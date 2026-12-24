@@ -15,6 +15,7 @@ import { VoiceAccessibilityBar } from './components/VoiceAccessibilityBar';
 import { subscribeVoiceCommand } from './voiceAppBridge';
 import { parseSharedCardParams, SharedAyahCardRequest } from './utils/ayahCard';
 import { PRESET_CITIES } from './data/cities';
+import { DAILY_AZKAR } from './data/dailyAzkar';
 import {
   getDailyAyahForDate,
   getLocalDateStamp,
@@ -28,6 +29,7 @@ import {
   syncDailyConfigToServiceWorker,
 } from './services/dailyNotifications';
 import { TRANSLATIONS } from './i18n/translations';
+import { cancelNativePrayerSchedule, isNativePrayerAudioAvailable, syncNativePrayerSchedule } from './services/nativePrayerAudio';
 import { useScreenWakeLock } from './hooks/useScreenWakeLock';
 import { calculatePrayerSchedule } from './utils/astronomy';
 
@@ -162,6 +164,7 @@ export default function App() {
       fardPrayers: true,
       sehriAlert: true,
       minutesBefore: 5,
+      audioEnabled: false,
       lastNotifiedKeys: {},
     })
   );
@@ -513,6 +516,51 @@ export default function App() {
       // ignore
     }
   }, [prayerNotifConfig]);
+
+  // Native Android exact-alarm audio scheduler. Browser/PWA never claims background audio.
+  useEffect(() => {
+    if (!isNativePrayerAudioAvailable()) return;
+    const sync = () => {
+      if (!prayerNotifConfig.audioEnabled) {
+        cancelNativePrayerSchedule();
+        return;
+      }
+      const now = new Date();
+      const events: Array<{ id: string; prayer: string; waqt: number }> = [];
+      for (let day = 0; day < 8; day += 1) {
+        const targetDay = new Date(now.getTime() + day * 24 * 60 * 60 * 1000);
+        const schedule = calculatePrayerSchedule(
+          location.latitude, location.longitude, location.timezone, targetDay,
+          prayerConfig.madhab, prayerConfig.method, lang, prayerConfig.sehriMarginMinutes
+        );
+        for (const milestone of schedule.milestones) {
+          if (!milestone.isFard || milestone.time.getTime() <= Date.now()) continue;
+          events.push({
+            id: `${milestone.time.getTime()}_${milestone.id}`,
+            prayer: milestone.id,
+            waqt: milestone.time.getTime(),
+          });
+        }
+      }
+      syncNativePrayerSchedule({
+        events,
+        candidates: DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses })),
+      });
+    };
+    sync();
+    window.addEventListener('focus', sync);
+    window.addEventListener('nativePrayerAudioResume', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('nativePrayerAudioResume', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [
+    prayerNotifConfig.audioEnabled,
+    location.latitude, location.longitude, location.timezone,
+    prayerConfig.madhab, prayerConfig.method, prayerConfig.sehriMarginMinutes, lang,
+  ]);
 
   useEffect(() => {
     try {
