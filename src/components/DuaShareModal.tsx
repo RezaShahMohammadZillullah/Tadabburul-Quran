@@ -42,6 +42,35 @@ interface DuaShareFontPrefs {
 
 const DUA_SHARE_FONT_KEY = 'noor_vartex_dua_share_fonts_v1';
 const DUA_SHARE_OPTIONS_KEY = 'noor_vartex_dua_share_options_v1';
+const DUA_SHARE_HEADING_KEY = 'noor_vartex_dua_share_heading_v1';
+
+function duaShareHeadingStorageKey(itemId: number | undefined, sectionTitle: string): string | null {
+  if (itemId === undefined) return null;
+  return `${DUA_SHARE_HEADING_KEY}_${encodeURIComponent(sectionTitle)}_${itemId}`;
+}
+
+function loadDuaShareHeading(itemId: number | undefined, sectionTitle: string): string | null {
+  const key = duaShareHeadingStorageKey(itemId, sectionTitle);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return null;
+    const value: unknown = JSON.parse(raw);
+    return typeof value === 'string' ? value.slice(0, 120) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveDuaShareHeading(itemId: number | undefined, sectionTitle: string, value: string | null): void {
+  const key = duaShareHeadingStorageKey(itemId, sectionTitle);
+  if (!key) return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage may be unavailable; current modal state still works.
+  }
+}
 const DEFAULT_OPTIONS: DuaCardOptions = {
   showArabic: true,
   showTransliteration: false,
@@ -368,7 +397,14 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
   const [showFonts, setShowFonts] = useState(false);
   const [showApps, setShowApps] = useState(false);
   // null = default heading, '' = no heading, otherwise the user's own text
-  const [customHeading, setCustomHeading] = useState<string | null>(null);
+  const [customHeading, setCustomHeading] = useState<string | null>(() => loadDuaShareHeading(item?.id, sectionTitle));
+  useEffect(() => {
+    setCustomHeading(loadDuaShareHeading(item?.id, sectionTitle));
+  }, [item?.id, sectionTitle]);
+  const updateCustomHeading = useCallback((value: string | null) => {
+    setCustomHeading(value);
+    saveDuaShareHeading(item?.id, sectionTitle, value);
+  }, [item?.id, sectionTitle]);
   const [options, setOptions] = useState<DuaCardOptions>(() => loadOptions());
   const [fontPrefs, setFontPrefs] = useState<DuaShareFontPrefs>(() => loadDuaShareFontPrefs());
   const [shareNotice, setShareNotice] = useState<{ text: string; inIframe: boolean } | null>(null);
@@ -776,14 +812,14 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setCustomHeading('')}
+                    onClick={() => updateCustomHeading('')}
                     className="text-[0.75rem] font-semibold text-slate-500 dark:text-slate-400 underline cursor-pointer min-h-[28px]"
                   >
                     {bn ? 'হেডিং বাদ দিন' : 'No heading'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCustomHeading(null)}
+                    onClick={() => updateCustomHeading(null)}
                     className="text-[0.75rem] font-semibold text-emerald-800 dark:text-amber-300 underline cursor-pointer min-h-[28px]"
                   >
                     {bn ? 'ডিফল্ট' : 'Default'}
@@ -794,7 +830,7 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
                 id="dua-card-heading"
                 type="text"
                 value={customHeading === null ? data.headingDisplay : customHeading}
-                onChange={(e) => setCustomHeading(e.target.value.slice(0, 120))}
+                onChange={(e) => updateCustomHeading(e.target.value.slice(0, 120))}
                 maxLength={120}
                 placeholder={bn ? 'যেমন: আজকের দোয়া' : 'e.g. Dua of the day'}
                 className="w-full min-h-[42px] px-3 rounded-lg border border-emerald-950/15 dark:border-emerald-200/15 bg-white dark:bg-[#0E1D18] text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/40"
