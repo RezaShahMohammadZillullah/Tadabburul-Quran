@@ -121,6 +121,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSendTestDailyNotif,
   prayerNotifConfig,
   onChangePrayerNotifConfig,
+  onEnablePwaWaqtAudio,
+  onTestPwaWaqtAudio,
   onSendTestPrayerNotif,
   voiceAssistantEnabled = false,
   onChangeVoiceAssistantEnabled,
