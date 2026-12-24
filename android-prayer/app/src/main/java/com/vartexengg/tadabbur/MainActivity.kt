@@ -252,6 +252,21 @@ class MainActivity : Activity() {
             } catch (_: Exception) { "error" }
         }
 
+        @JavascriptInterface
+        fun testAdhanOnly(): String {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return "notification_permission_required"
+            }
+            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) {
+                return "notifications_disabled"
+            }
+            return try {
+                NativePrayerScheduler(this@MainActivity).testAdhanOnly()
+                "preparing"
+            } catch (_: Exception) { "error" }
+        }
+
         @JavascriptInterface fun syncSchedule(payload: String) {
             NativePrayerScheduler(this@MainActivity).sync(payload)
         }
