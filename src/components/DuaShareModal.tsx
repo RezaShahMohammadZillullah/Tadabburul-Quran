@@ -44,10 +44,16 @@ const DUA_SHARE_FONT_KEY = 'noor_vartex_dua_share_fonts_v1';
 const DUA_SHARE_OPTIONS_KEY = 'noor_vartex_dua_share_options_v1';
 const DUA_SHARE_HEADING_KEY = 'noor_vartex_dua_share_heading_v1';
 
-function loadDuaShareHeading(itemId: number | undefined): string | null {
+function duaShareHeadingStorageKey(itemId: number | undefined, sectionTitle: string): string | null {
   if (itemId === undefined) return null;
+  return `${DUA_SHARE_HEADING_KEY}_${encodeURIComponent(sectionTitle)}_${itemId}`;
+}
+
+function loadDuaShareHeading(itemId: number | undefined, sectionTitle: string): string | null {
+  const key = duaShareHeadingStorageKey(itemId, sectionTitle);
+  if (!key) return null;
   try {
-    const raw = localStorage.getItem(`${DUA_SHARE_HEADING_KEY}_${itemId}`);
+    const raw = localStorage.getItem(key);
     if (raw === null) return null;
     const value: unknown = JSON.parse(raw);
     return typeof value === 'string' ? value.slice(0, 120) : null;
@@ -56,10 +62,11 @@ function loadDuaShareHeading(itemId: number | undefined): string | null {
   }
 }
 
-function saveDuaShareHeading(itemId: number | undefined, value: string | null): void {
-  if (itemId === undefined) return;
+function saveDuaShareHeading(itemId: number | undefined, sectionTitle: string, value: string | null): void {
+  const key = duaShareHeadingStorageKey(itemId, sectionTitle);
+  if (!key) return;
   try {
-    localStorage.setItem(`${DUA_SHARE_HEADING_KEY}_${itemId}`, JSON.stringify(value));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Storage may be unavailable; current modal state still works.
   }
@@ -390,14 +397,14 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
   const [showFonts, setShowFonts] = useState(false);
   const [showApps, setShowApps] = useState(false);
   // null = default heading, '' = no heading, otherwise the user's own text
-  const [customHeading, setCustomHeading] = useState<string | null>(() => loadDuaShareHeading(item?.id));
+  const [customHeading, setCustomHeading] = useState<string | null>(() => loadDuaShareHeading(item?.id, sectionTitle));
   useEffect(() => {
-    setCustomHeading(loadDuaShareHeading(item?.id));
-  }, [item?.id]);
+    setCustomHeading(loadDuaShareHeading(item?.id, sectionTitle));
+  }, [item?.id, sectionTitle]);
   const updateCustomHeading = useCallback((value: string | null) => {
     setCustomHeading(value);
-    saveDuaShareHeading(item?.id, value);
-  }, [item?.id]);
+    saveDuaShareHeading(item?.id, sectionTitle, value);
+  }, [item?.id, sectionTitle]);
   const [options, setOptions] = useState<DuaCardOptions>(() => loadOptions());
   const [fontPrefs, setFontPrefs] = useState<DuaShareFontPrefs>(() => loadDuaShareFontPrefs());
   const [shareNotice, setShareNotice] = useState<{ text: string; inIframe: boolean } | null>(null);
