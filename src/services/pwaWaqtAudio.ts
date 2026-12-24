@@ -1,0 +1,222 @@
+import { DAILY_AZKAR, AzkarAudioVerseSegment } from '../data/dailyAzkar';
+import { fetchChapterAudio } from './quranApi';
+import { createWaqtDuaPools, selectWaqtDua, PreparedWaqtDua } from '../utils/waqtDuaSelection';
+
+export interface PwaWaqtEvent {
+  id: string;
+  prayer: string;
+  waqt: number;
+  dateKey: string;
+}
+
+interface WaqtAudioRange {
+  url: string;
+  startMs: number;
+  endMs: number;
+}
+
+interface PreparedDua {
+  id: number;
+  segments: WaqtAudioRange[];
+}
+
+type WaqtCandidate = { id: number; segments: AzkarAudioVerseSegment[] };
+
+const ADHAN_URL = `${import.meta.env.BASE_URL}audio/prayer/mecca-adhan-two-takbirs.mp3`;
+const DUA_RECITER_ID = 7;
+const DUA_GAP_MS = 500;
+const MIN_CLIP_MS = 250;
+
+export function resolveWaqtAudioRange(
+  audioUrl: string,
+  timestamp: { timestampFrom: number; timestampTo: number; segments: Array<{ wordPosition: number; startMs: number; endMs: number }> },
+  segment: AzkarAudioVerseSegment
+): WaqtAudioRange | null {
+  if (!audioUrl || !Number.isFinite(timestamp.timestampFrom) || !Number.isFinite(timestamp.timestampTo)) return null;
+  const base = timestamp.timestampFrom;
+  let start = 0;
+  let end = Math.max(0, timestamp.timestampTo - base);
+  if (segment.wFrom && segment.wFrom > 0) {
+    const word = timestamp.segments.find((item) => item.wordPosition >= segment.wFrom!);
+    if (!word) return null;
+    start = Math.max(0, word.startMs - base - 50);
+  }
+  if (segment.wTo && segment.wTo > 0) {
+    const words = timestamp.segments.filter((item) => item.wordPosition <= segment.wTo!);
+    const last = words[words.length - 1];
+    if (!last) return null;
+    end = last.endMs - base + 110;
+  }
+  start = Math.max(0, start);
+  end = Math.min(Math.max(0, timestamp.timestampTo - base), end);
+  if (end - start < MIN_CLIP_MS) return null;
+  return { url: audioUrl, startMs: start, endMs: end };
+}
+
+async function prepareCandidate(candidate: WaqtCandidate): Promise<PreparedWaqtDua<PreparedDua> | null> {
+  if (!candidate.segments.length) return null;
+  const chapterAudio = new Map<number, Awaited<ReturnType<typeof fetchChapterAudio>>>();
+  const clips: WaqtAudioRange[] = [];
+  for (const segment of candidate.segments) {
+    let chapter = chapterAudio.get(segment.ch);
+    if (!chapter) {
+      chapter = await fetchChapterAudio(DUA_RECITER_ID, segment.ch);
+      if (!chapter.audioUrl) return null;
+      chapterAudio.set(segment.ch, chapter);
+    }
+    const verse = chapter.timestamps.find((item) => item.verseKey === `${segment.ch}:${segment.v}`);
+    if (!verse) return null;
+    const clip = resolveWaqtAudioRange(chapter.audioUrl, verse, segment);
+    if (!clip) return null;
+    clips.push(clip);
+  }
+  const durationMs = clips.reduce((sum, clip) => sum + clip.endMs - clip.startMs, 0);
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return null;
+  return { id: candidate.id, durationMs, value: { id: candidate.id, segments: clips } };
+}
+
+function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      audio.removeEventListener('timeupdate', onTime);
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
+    };
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      audio.pause();
+      resolve();
+    };
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      audio.pause();
+      reject(new Error('Waqt audio segment could not be played.'));
+    };
+    const onTime = () => {
+      if (audio.currentTime * 1000 >= clip.endMs) finish();
+    };
+    const onEnded = () => finish();
+    const onError = () => fail();
+    audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
+    const begin = () => {
+      audio.currentTime = clip.startMs / 1000;
+      audio.play().catch(fail);
+    };
+    if (audio.readyState >= HTMLMediaElement.HAVE_METADATA) begin();
+    else {
+      audio.addEventListener('loadedmetadata', begin, { once: true });
+      audio.load();
+    }
+  });
+}
+
+/**
+ * Foreground-only browser playback. A page hidden or suspended at the scheduled
+ * moment is deliberately skipped; background execution belongs to the Android service.
+ */
+export class PwaWaqtAudioScheduler {
+  private timers = new Map<string, number>();
+  private activeAudio: HTMLAudioElement | null = null;
+  private generation = 0;
+  private unlocked = false;
+
+  enableFromUserGesture(): void {
+    if (typeof Audio === 'undefined') return;
+    const probe = new Audio();
+    probe.muted = true;
+    this.unlocked = true;
+    void probe.play().then(() => probe.pause()).catch(() => { this.unlocked = false; });
+  }
+
+  async sync(events: PwaWaqtEvent[], candidates: WaqtCandidate[]): Promise<void> {
+    this.cancelTimers();
+    const generation = this.generation;
+    if (!this.unlocked || typeof document === 'undefined') return;
+    const needsDua = events.some((event) => event.prayer === 'fajr' || event.prayer === 'maghrib');
+    const prepared: PreparedWaqtDua<PreparedDua>[] = [];
+    if (needsDua) {
+      const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
+      results.forEach((item) => { if (item) prepared.push(item); });
+    }
+    if (generation !== this.generation) return;
+    const pools = createWaqtDuaPools(prepared);
+    const now = Date.now();
+    for (const event of events) {
+      if (!Number.isFinite(event.waqt) || event.waqt <= now) continue;
+      let playAt = event.waqt;
+      let dua: PreparedDua | null = null;
+      if (event.prayer === 'fajr' || event.prayer === 'maghrib') {
+        const selected = selectWaqtDua(pools, event.prayer, event.dateKey);
+        dua = selected?.value ?? null;
+        if (dua) playAt = event.waqt - selected!.durationMs - DUA_GAP_MS;
+      }
+      if (playAt <= now) playAt = event.waqt;
+      const delay = playAt - now;
+      const timer = window.setTimeout(() => {
+        this.timers.delete(event.id);
+        if (generation !== this.generation || document.visibilityState !== 'visible') return;
+        void this.playSequence(dua, event.waqt, generation);
+      }, delay);
+      this.timers.set(event.id, timer);
+    }
+  }
+
+  stop(): void {
+    this.generation += 1;
+    this.cancelTimers();
+    this.activeAudio?.pause();
+    this.activeAudio = null;
+  }
+
+  private cancelTimers(): void {
+    this.timers.forEach((timer) => window.clearTimeout(timer));
+    this.timers.clear();
+  }
+
+  private async playSequence(dua: PreparedDua | null, waqt: number, generation: number): Promise<void> {
+    if (generation !== this.generation || document.visibilityState !== 'visible') return;
+    if (dua) {
+      try {
+        for (const clip of dua.segments) {
+          if (generation !== this.generation) return;
+          const audio = new Audio(clip.url);
+          this.activeAudio = audio;
+          await playRange(audio, clip);
+        }
+      } catch {
+        // A missing/blocked Dua must not suppress the Adhan.
+      }
+      if (generation !== this.generation) return;
+      await new Promise<void>((resolve) => window.setTimeout(resolve, DUA_GAP_MS));
+    } else {
+      const wait = waqt - Date.now();
+      if (wait > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, wait));
+    }
+    if (generation !== this.generation || document.visibilityState !== 'visible') return;
+    const adhan = new Audio(ADHAN_URL);
+    this.activeAudio = adhan;
+    adhan.loop = false;
+    try {
+      await adhan.play();
+      await new Promise<void>((resolve) => {
+        adhan.addEventListener('ended', () => resolve(), { once: true });
+        adhan.addEventListener('error', () => resolve(), { once: true });
+      });
+    } catch {
+      // Browser autoplay or media errors are surfaced by the browser; never loop the clip.
+    } finally {
+      if (this.activeAudio === adhan) this.activeAudio = null;
+    }
+  }
+}
+
+export const pwaWaqtAudioScheduler = new PwaWaqtAudioScheduler();
+export const getPwaWaqtCandidates = (): WaqtCandidate[] =>
+  DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }));
