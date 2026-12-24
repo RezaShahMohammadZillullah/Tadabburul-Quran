@@ -49,6 +49,7 @@ class MainActivity : Activity() {
                     assetLoader.shouldInterceptRequest(Uri.parse(url))
             }
             addJavascriptInterface(PrayerAudioJavascriptBridge(), "AndroidPrayerAudio")
+            addJavascriptInterface(CardShareJavascriptBridge(this@MainActivity), "AndroidCardShare")
         }
         setContentView(webView)
         loadAppRoute(intent.getStringExtra("target_url"))
