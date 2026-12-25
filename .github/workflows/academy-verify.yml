@@ -85,9 +85,21 @@ jobs:
                   "ENTERPRISE-CPANEL-SETUP.md", "ACADEMY-STAGING-CPANEL-SETUP.md"
               },
               "academy-update-staging-cpanel.zip": {
-                  "index.html", "api/index.php", "api/lib.php",
-                  "api/drive.php", "api/.htaccess", "vendor/autoload.php",
-                  "ACADEMY-STAGING-CPANEL-SETUP.md"
+                  "academy-update-deploy/install.php",
+                  "academy-update-deploy/restore.php",
+                  "academy-update-deploy/bootstrap.php",
+                  "academy-update-deploy/DeployManager.php",
+                  "academy-update-deploy/.htaccess",
+                  "academy-update-deploy/README.md",
+                  "academy-update-deploy/payload/index.html",
+                  "academy-update-deploy/payload/api/index.php",
+                  "academy-update-deploy/payload/api/lib.php",
+                  "academy-update-deploy/payload/api/drive.php",
+                  "academy-update-deploy/payload/api/.htaccess",
+                  "academy-update-deploy/payload/vendor/autoload.php",
+                  "academy-update-deploy/payload/manifest.webmanifest",
+                  "academy-update-deploy/payload/sw.js",
+                  "academy-update-deploy/ACADEMY-STAGING-CPANEL-SETUP.md"
               },
           }
           for filename, required in expected.items():
@@ -120,13 +132,16 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           archive = Path("public/downloads/academy-update-staging-cpanel.zip")
+          root = "academy-update-deploy/payload/"
           with ZipFile(archive) as zf:
-              manifest = json.loads(zf.read("manifest.webmanifest"))
+              names = set(zf.namelist())
+              assert not any(name.startswith("academy-update/") for name in names), "Staging ZIP must not overwrite the existing app"
+              manifest = json.loads(zf.read(root + "manifest.webmanifest"))
               assert manifest["start_url"] == "/academy-update/", manifest
               assert manifest["scope"] == "/academy-update/", manifest
-              html = zf.read("index.html").decode()
+              html = zf.read(root + "index.html").decode()
               assert "/academy-update/assets/" in html, "Staging asset base missing"
-              sw = zf.read("sw.js").decode()
+              sw = zf.read(root + "sw.js").decode()
               assert "/academy-update/sw-notifications.js" in sw, "Service worker import path missing"
           print("PASS: staging manifest, scope, asset and service-worker URLs use the academy subdomain document-root path")
           PY
