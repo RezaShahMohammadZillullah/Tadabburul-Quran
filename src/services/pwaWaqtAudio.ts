@@ -156,7 +156,11 @@ export class PwaWaqtAudioScheduler {
     }
   }
 
-  async testFajrSequence(candidates: WaqtCandidate[], dateKey: string): Promise<boolean> {
+  async testPrayerSequence(
+    prayer: 'fajr' | 'maghrib',
+    candidates: WaqtCandidate[],
+    dateKey: string
+  ): Promise<boolean> {
     if (!this.unlocked) return false;
     this.generation += 1;
     this.cancelTimers();
@@ -164,7 +168,7 @@ export class PwaWaqtAudioScheduler {
     const generation = this.generation;
     const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
     const prepared = results.filter((item): item is PreparedWaqtDua<PreparedDua> => Boolean(item));
-    const selected = selectWaqtDua(createWaqtDuaPools(prepared), 'fajr', dateKey);
+    const selected = selectWaqtDua(createWaqtDuaPools(prepared), prayer, dateKey);
     if (generation !== this.generation || !selected) return false;
     void this.playSequence(selected.value, Date.now() + selected.durationMs + DUA_GAP_MS, generation);
     return true;
