@@ -770,7 +770,7 @@ BULK_STUDENT_DOB="$(php -r '$db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/
 [[ "$BULK_STUDENT_ID" == MDOHS-2026-S-* && ${#BULK_STUDENT_PASSWORD} -eq 12 ]] || fail "Student CSV import did not generate Student ID and temporary password"
 [[ "$BULK_STUDENT_DOB" == "2010-05-12" ]] || fail "Student CSV import did not persist date of birth"
 BULK_STUDENT_ERROR="$(printf '%s' "$LAST_BODY" | json_value errors.0.error)"
-[[ "$BULK_STUDENT_ERROR" == "INVALID_DATE_OF_BIRTH" ]] || fail "Student CSV import did not reject a future date of birth"
+[[ "$BULK_STUDENT_ERROR" == "INVALID_DATE_OF_BIRTH" ]] || fail "Student CSV import did not reject a future date of birth; error=$BULK_STUDENT_ERROR body=$LAST_BODY"
 [[ "$(printf '%s' "$LAST_BODY" | json_value approvalRequired)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value mustChangePassword)" == "1" ]] || fail "Imported Student did not require approval and forced password change"
 BULK_STUDENT_COOKIE="$TMP/bulk-student.cookie"
 api_request "$BULK_STUDENT_COOKIE" GET "/api/auth/me" "" ""
