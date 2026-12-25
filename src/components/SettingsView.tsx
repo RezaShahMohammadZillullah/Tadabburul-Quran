@@ -827,6 +827,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               {lang === 'bn' ? 'ফজর: Dua + Adhan' : 'Fajr: Dua + Adhan'}
             </button>
+            {!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio && (
             <button
               type="button"
               disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
@@ -858,6 +859,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               {lang === 'bn' ? 'মাগরিব: Dua + Adhan' : 'Maghrib: Dua + Adhan'}
             </button>
+            )}
             <button
               type="button"
               disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
