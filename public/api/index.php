@@ -85,7 +85,8 @@ function api_get_academy(PDO $db, int $academyId): array {
 function api_student_rows(PDO $db, array $user, ?int $requestedAcademyId = null): array {
     $sql = 'SELECT sp.user_id, u.display_name, u.email, u.phone, sp.roll, sp.level, sp.status,
                    sp.ustad_user_id, ustad.display_name AS ustad_name,
-                   sp.guardian_name, sp.guardian_phone, sp.date_of_birth, sp.admitted_at, sp.released_at
+                   sp.guardian_name, sp.guardian_phone, sp.date_of_birth, sp.admitted_at, sp.released_at,
+                   u.status AS account_status
             FROM student_profiles sp
             JOIN users u ON u.id = sp.user_id
             LEFT JOIN users ustad ON ustad.id = sp.ustad_user_id';
@@ -1321,6 +1322,89 @@ try {
         ]);
     }
 
+
+    if ($method === 'POST' && $path === 'accounts') {
+        api_require_csrf();
+        $user = api_current_user($db);
+        api_require_role($user, ['principal']);
+        $body = api_request_json();
+        $role = strtolower(trim((string)($body['role'] ?? 'student')));
+        if (!in_array($role, ['student', 'ustad'], true)) api_error('INVALID_ACCOUNT_ROLE', 422);
+        $name = trim((string)($body['displayName'] ?? ''));
+        if ($name === '' || api_text_length($name) > 120) api_error('INVALID_DISPLAY_NAME', 422);
+        $emailRaw = trim((string)($body['email'] ?? ''));
+        $email = $emailRaw !== '' ? strtolower($emailRaw) : null;
+        if ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL)) api_error('INVALID_EMAIL', 422);
+        $phoneRaw = trim((string)($body['phone'] ?? ''));
+        $phone = $phoneRaw !== '' ? api_normalize_phone($phoneRaw) : null;
+        if ($phoneRaw !== '' && ($phone === null || !preg_match('/^\\+?[0-9]{7,15}$/', $phone))) api_error('INVALID_MOBILE', 422);
+        if ($email === null && $phone === null) api_error('EMAIL_OR_MOBILE_REQUIRED', 422);
+
+        // Siblings may share a guardian mobile/email; student contacts are not globally unique.
+        $duplicate = $db->prepare("SELECT id FROM users
+            WHERE (? IS NOT NULL AND lower(email)=lower(?) AND (? <> 'student' OR role <> 'student'))
+               OR (? IS NOT NULL AND role <> 'student' AND phone=?)
+            LIMIT 1");
+        $duplicate->execute([$email, $email, $role, $phone, $phone]);
+        if ($duplicate->fetchColumn()) api_error('EMAIL_OR_PHONE_ALREADY_REGISTERED', 409);
+
+        $academy = api_get_academy($db, (int)$user['academy_id']);
+        $studentId = trim((string)($body['studentId'] ?? ''));
+        $level = strtolower(trim((string)($body['level'] ?? '')));
+        $level = $level !== '' ? $level : null;
+        $guardianName = trim((string)($body['guardianName'] ?? '')) ?: null;
+        $guardianPhoneRaw = trim((string)($body['guardianPhone'] ?? ''));
+        $guardianPhone = $guardianPhoneRaw !== '' ? api_normalize_phone($guardianPhoneRaw) : null;
+        $specialty = trim((string)($body['specialty'] ?? '')) ?: null;
+        if ($role === 'student') {
+            if ($studentId !== '' && api_text_length($studentId) > 50) api_error('INVALID_STUDENT_ID', 422);
+            if ($level !== null && !in_array($level, ['primary','mid','pro'], true)) api_error('INVALID_STUDENT_LEVEL', 422);
+            if ($guardianName !== null && api_text_length($guardianName) > 120) api_error('INVALID_GUARDIAN_NAME', 422);
+            if ($guardianPhoneRaw !== '' && ($guardianPhone === null || !preg_match('/^\\+?[0-9]{7,15}$/', $guardianPhone))) api_error('INVALID_GUARDIAN_MOBILE', 422);
+            if ($studentId !== '') {
+                $rollCheck = $db->prepare('SELECT 1 FROM student_profiles sp JOIN users u ON u.id=sp.user_id WHERE u.academy_id=? AND sp.roll=? LIMIT 1');
+                $rollCheck->execute([(int)$user['academy_id'], $studentId]);
+                if ($rollCheck->fetchColumn()) api_error('STUDENT_ID_ALREADY_EXISTS', 409);
+            }
+        } elseif ($specialty !== null && api_text_length($specialty) > 120) {
+            api_error('INVALID_SPECIALTY', 422);
+        }
+
+        $db->beginTransaction();
+        try {
+            $temporaryPassword = api_generate_temporary_password(12);
+            $now = api_now();
+            $insert = $db->prepare("INSERT INTO users(academy_id,email,phone,display_name,password_hash,role,status,created_at,must_change_password)
+                VALUES(?,?,?,?,?,?, 'pending', ?,1)");
+            $insert->execute([(int)$user['academy_id'],$email,$phone,$name,password_hash($temporaryPassword,PASSWORD_DEFAULT),$role,$now]);
+            $newUserId = (int)$db->lastInsertId();
+            if ($role === 'student') {
+                if ($studentId === '') $studentId = (string)$academy['code'] . '-S-' . str_pad((string)$newUserId, 6, '0', STR_PAD_LEFT);
+                $db->prepare("INSERT INTO student_profiles(user_id,roll,level,status,guardian_name,guardian_phone) VALUES(?,?,?,'pending',?,?)")
+                    ->execute([$newUserId,$studentId,$level,$guardianName,$guardianPhone]);
+                $loginId = $studentId;
+            } else {
+                $db->prepare("INSERT INTO ustad_profiles(user_id,specialty,status) VALUES(?,?,'pending')")
+                    ->execute([$newUserId,$specialty]);
+                $loginId = 'U-' . str_pad((string)$newUserId, 6, '0', STR_PAD_LEFT);
+            }
+            $db->prepare("INSERT INTO approval_requests(academy_id,user_id,requested_role,status,requested_at) VALUES(?,?,?,'pending',?)")
+                ->execute([(int)$user['academy_id'],$newUserId,$role,$now]);
+            api_audit($db,(int)$user['academy_id'],(int)$user['id'],'account.created','user',(string)$newUserId,[
+                'role'=>$role,'loginId'=>$loginId,'approvalRequired'=>true,'createdByPrincipal'=>true
+            ]);
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
+        }
+        api_json_response([
+            'ok'=>true,'userId'=>$newUserId,'role'=>$role,'name'=>$name,
+            'loginId'=>$loginId,'temporaryPassword'=>$temporaryPassword,
+            'approvalRequired'=>true,'mustChangePassword'=>true,'shownOnce'=>true
+        ]);
+    }
+
     if ($method === 'GET' && $path === 'students') {
         $user = api_current_user($db);
         $academyId = null;
@@ -1351,8 +1435,9 @@ try {
         if (array_key_exists('status', $body)) {
             $status = (string) $body['status'];
             if (!in_array($status, ['active', 'inactive'], true)) api_error('INVALID_STUDENT_STATUS', 422);
+            // Keep student_profiles.status unchanged: "inactive" is not an allowed
+            // profile state. users.status alone controls login access.
             $db->beginTransaction();
-            $db->prepare('UPDATE student_profiles SET status = ? WHERE user_id = ?')->execute([$status, $studentId]);
             $db->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$status === 'active' ? 'approved' : 'suspended', $studentId]);
             api_audit($db, (int) $user['academy_id'], (int) $user['id'], 'student.access_' . $status, 'student', (string) $studentId);
             $db->commit();
