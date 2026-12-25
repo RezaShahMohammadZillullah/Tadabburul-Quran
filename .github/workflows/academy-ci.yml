@@ -101,6 +101,9 @@ jobs:
           print(f'PASS: {zips[0]} with /academy-update/ asset paths')
           PY
 
+      - name: Rehearse Academy staging rollback and validate guide
+        run: python3 tests/test_academy_staging_rollback.py
+
       - name: Upload staging package
         uses: actions/upload-artifact@v4
         with:
