@@ -1,42 +1,60 @@
-# Tadabburul Quran Academy — Staging Deployment
+# Tadabburul Quran Academy — Safe Staging Deployment
 
-This package is built specifically for the staging application at:
+This guide is for the staging application only:
 `https://academy.vartexengg.com/academy-update/`
 
-It is not the Live application package. Do not extract it into `/public_html/academy/` or overwrite Live files.
+**Do not use a staging package on the Live Academy folder or the Standard app.** The guarded staging ZIP does not extract over the current app.
 
-## Frontend and API paths
-The build uses the base path `/academy-update/`. The Academy portal calls:
-`/academy-update/api/router.php?route=...`
-The PWA manifest and service worker are scoped to the staging directory, not the domain root.
+## What the ZIP does
 
-## Private configuration and database isolation
-Keep the existing Live private directory:
-`/home/vartexengg/tadabbur-enterprise-private/`
+The archive contains one top-level folder named `academy-update-deploy/`. Extract it into:
+`/public_html/academy/`
 
-Create one subfolder inside it:
-`/home/vartexengg/tadabbur-enterprise-private/academy-update/`
+It creates a new sibling folder:
+`/public_html/academy/academy-update-deploy/`
 
-Copy the existing private `config.php` into that subfolder. Do not paste its contents into chat or place it under `public_html`. The staging API loader requires this separate file and fails closed if it is absent or if `TADABBUR_ENTERPRISE_ENABLED` is not exactly `1`.
+It does not merge files into the existing:
+`/public_html/academy/academy-update/`
 
-For the staging application, the API forcibly uses these isolated storage paths, regardless of inherited Live environment variables:
-- Database and private application data: `/home/vartexengg/tadabbur-enterprise-private/academy-update/data/`
-- Uploaded audio: `/home/vartexengg/tadabbur-enterprise-private/academy-update/audio/`
+The installer builds a consistent SQLite snapshot before changing the web app, then renames the old staging web folder to a rollback sibling and activates the new payload. The database snapshot is stored outside `public_html` under the private staging directory. The old web tree is retained without making a second full copy.
 
-The staging API must never use the Live database path. Do not copy the V2 migration test database into the staging data directory; preserve the existing migration test folder and its files.
+## Mandatory cPanel protection
 
-## Upload steps
-1. In cPanel File Manager, keep the existing Live directory unchanged.
-2. Extract this ZIP into the existing `/public_html/academy/academy-update/` folder (the staging subfolder under the configured `academy.vartexengg.com` document root). Allow replacement only within `academy-update`; never select or overwrite the parent `/public_html/academy/` Live application folder.
-3. In the private directory above, create the `academy-update` subfolder and copy the existing private `config.php` into it.
-4. Ensure the copied config retains `TADABBUR_ENTERPRISE_ENABLED` set to `1`. The API overrides the staging data/audio paths itself. Keep all credentials private.
-5. Set private directory permissions so the PHP account can read the config and create the `data` and `audio` directories. Do not make the private directory web-accessible.
+Before opening the installer, use **cPanel → Directory Privacy** to password-protect:
+`/public_html/academy/academy-update-deploy/`
 
-## Verification before use
-1. Open `https://academy.vartexengg.com/academy-update/` and confirm the page loads.
-2. Open `https://academy.vartexengg.com/academy-update/api/router.php?route=health` and verify the Enterprise API responds.
-3. Confirm the staging database appears only at `tadabbur-enterprise-private/academy-update/data/academy.sqlite`.
-4. Confirm the Live database timestamp and size remain unchanged.
-5. Test login, student/guardian application, Principal approval, contact changes, and tenant isolation using test accounts only.
+Keep that protection enabled during installation, testing, and rollback. Do not share the directory password or private configuration in chat. Do not expose the installer publicly.
 
-Do not enter real student data until all checks pass. This package does not change cPanel files or databases by itself.
+## Preconditions
+
+- The current staging app exists at `/public_html/academy/academy-update/`.
+- Its private config remains at `/home/ACCOUNT/tadabbur-enterprise-private/academy-update/config.php`.
+- Its database exists at `/home/ACCOUNT/tadabbur-enterprise-private/academy-update/data/academy.sqlite`.
+- PHP has the `SQLite3` extension enabled.
+- There is enough free private storage for one SQLite snapshot.
+- Do not copy or point staging to the Live database. The staging API continues to use its own private `academy-update/data` and `academy-update/audio` directories.
+
+## Install using cPanel File Manager
+
+1. Upload the ZIP to `/public_html/academy/`.
+2. Extract it there. Confirm the new `academy-update-deploy` folder appears beside the existing `academy-update` folder.
+3. Enable Directory Privacy for the new deployment folder.
+4. Open `https://academy.vartexengg.com/academy-update-deploy/install.php`.
+5. Type `INSTALL-STAGING` and submit once. Do not refresh or submit repeatedly while it is running.
+6. Confirm the success message, then test only the staging URL.
+
+## Restore
+
+1. Open `https://academy.vartexengg.com/academy-update-deploy/restore.php`.
+2. Type `RESTORE-STAGING` and submit once.
+3. Confirm the previous staging web app and database are back.
+
+The replaced web app is retained in an `academy-update.__failed_*` folder for diagnosis. **Database warning:** restore rewinds SQLite to the snapshot taken before installation; any staging records created or changed after installation will be discarded. The snapshot and rollback folder must not be deleted until the release is accepted.
+
+## Boundaries
+
+- The helper refuses unexpected folder names, symlinks, missing payload markers, missing private database, or missing SQLite3 support.
+- It does not modify Live files, private config, audio, or Standard app.
+- It does not create a second copy of the entire web app; it uses a same-filesystem rename for the web rollback.
+- Keep Directory Privacy enabled until the deployment helper folder is removed after validation.
+- This deployment has not been approved for production use merely because the ZIP builds. The GitHub integration test must pass, and staging itself must be tested before cleanup.
