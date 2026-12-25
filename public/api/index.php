@@ -192,6 +192,9 @@ $body = null;
 try {
     $db = api_db();
     if (($segments[0] ?? '') === 'hisab') { require __DIR__ . '/hisab_routes.php'; }
+    if (($segments[0] ?? '') === 'attendance' && ($segments[1] ?? '') === 'daily') {
+        require __DIR__ . '/daily_attendance_routes.php';
+    }
 
     if ($method === 'POST' && $path === 'webhooks/jitsi') {
         $secret=getenv('JITSI_WEBHOOK_SECRET')?:'';
