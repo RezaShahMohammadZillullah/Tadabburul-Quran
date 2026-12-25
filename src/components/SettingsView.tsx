@@ -757,6 +757,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               {isNativePrayerAudioAvailable()
                 ? (lang === 'bn' ? 'Android-এ ব্যাকগ্রাউন্ডসহ; Fajr ও Maghrib-এ Dua, অন্য ওয়াক্তে শুধু Adhan।' : 'Android background playback; Dua at Fajr and Maghrib, Adhan only at other prayers.')
                 : (lang === 'bn' ? 'PWA-তে পেজ খোলা ও দৃশ্যমান থাকলে অডিও চলবে; পেজ বন্ধ/স্থগিত থাকলে নয়। Fajr ও Maghrib-এ Dua, অন্য ওয়াক্তে শুধু Adhan।' : 'PWA playback works only while the page is open and visible; not when closed or suspended. Dua at Fajr and Maghrib, Adhan only at other prayers.')}
+            <span className="block mt-1">{lang === 'bn' ? 'OFF করলে চলমান অডিও থেমে যাবে এবং পরবর্তী ওয়াক্তের অডিওও বাতিল হবে।' : 'Turning OFF stops current playback and cancels upcoming prayer audio.'}</span>
             </p>
           </div>
           <button
