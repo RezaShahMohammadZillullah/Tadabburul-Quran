@@ -32,9 +32,10 @@ $db->exec("INSERT INTO users(id,academy_id,role,status,display_name) VALUES
     (13,1,'student','approved','Student Assigned Historically'),
     (14,1,'ustad','approved','Other Ustad'),
     (15,1,'student','approved','Student Assigned Through History'),
+    (16,1,'student','approved','Student With No Attendance'),
     (20,2,'student','approved','Other Academy Student')");
 $db->exec("INSERT INTO student_profiles(user_id,roll,status,ustad_user_id) VALUES
-    (12,'01','active',11),(13,'02','active',14),(15,'03','active',NULL),(20,'01','active',NULL)");
+    (12,'01','active',11),(13,'02','active',14),(15,'03','active',NULL),(16,'04','active',NULL),(20,'01','active',NULL)");
 $db->exec("INSERT INTO student_assignments(id,academy_id,student_user_id,ustad_user_id,started_at,ended_at)
     VALUES(1,1,15,11,'2026-01-01T00:00:00Z',NULL)");
 
@@ -93,13 +94,25 @@ $student = $db->prepare("SELECT d.student_user_id FROM student_daily_attendance 
 $student->execute([1,12]);
 expect(array_map('intval',$student->fetchAll(PDO::FETCH_COLUMN)) === [12], 'student sees only own attendance');
 
-$summary = $db->query("SELECT
-    SUM(CASE WHEN status='present' THEN 1 ELSE 0 END) present,
-    SUM(CASE WHEN status='absent' THEN 1 ELSE 0 END) absent,
-    SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) late,
-    SUM(CASE WHEN status='excused' THEN 1 ELSE 0 END) excused
-    FROM student_daily_attendance WHERE academy_id=1 AND substr(attendance_date,1,7)='2026-12'")->fetch(PDO::FETCH_ASSOC);
-expect((int)$summary['late'] === 1 && (int)$summary['absent'] === 1 && (int)$summary['excused'] === 1, 'monthly status aggregation is correct');
+$summaryRows = $db->query("SELECT u.id AS student_user_id, COUNT(d.id) AS total,
+    SUM(CASE WHEN d.status='present' THEN 1 ELSE 0 END) present,
+    SUM(CASE WHEN d.status='absent' THEN 1 ELSE 0 END) absent,
+    SUM(CASE WHEN d.status='late' THEN 1 ELSE 0 END) late,
+    SUM(CASE WHEN d.status='excused' THEN 1 ELSE 0 END) excused
+    FROM users u JOIN student_profiles sp ON sp.user_id=u.id
+    LEFT JOIN student_daily_attendance d ON d.academy_id=u.academy_id AND d.student_user_id=u.id
+      AND d.attendance_date>='2026-12-01' AND d.attendance_date<'2027-01-01'
+    WHERE u.academy_id=1 AND u.role='student' AND u.status='approved' AND sp.status='active'
+    GROUP BY u.id")->fetchAll(PDO::FETCH_ASSOC);
+expect(count($summaryRows) === 4, 'monthly report includes every active student in the academy');
+$zeroRow = array_values(array_filter($summaryRows, static fn(array $row): bool => (int)$row['student_user_id'] === 16))[0] ?? null;
+expect($zeroRow !== null && (int)$zeroRow['total'] === 0, 'monthly report shows students with zero recorded attendance');
+$summary = array_values(array_filter($summaryRows, static fn(array $row): bool => (int)$row['student_user_id'] === 12))[0] ?? [];
+expect((int)($summary['late'] ?? 0) === 1, 'monthly late aggregation is correct');
+$absentRow = array_values(array_filter($summaryRows, static fn(array $row): bool => (int)$row['student_user_id'] === 13))[0] ?? [];
+expect((int)($absentRow['absent'] ?? 0) === 1, 'monthly absent aggregation is correct');
+$excusedRow = array_values(array_filter($summaryRows, static fn(array $row): bool => (int)$row['student_user_id'] === 15))[0] ?? [];
+expect((int)($excusedRow['excused'] ?? 0) === 1, 'monthly excused aggregation is correct');
 
 $delete = $db->prepare("DELETE FROM student_daily_attendance WHERE academy_id=? AND student_user_id=? AND attendance_date=? AND attendance_slot=?");
 $delete->execute([1,12,'2026-12-25','daily']);
