@@ -190,7 +190,7 @@ if ($method === 'POST' && $path === 'attendance/daily/bulk') {
         $studentId = filter_var($item['studentUserId'] ?? null, FILTER_VALIDATE_INT);
         $status = (string) ($item['status'] ?? '');
         $note = trim((string) ($item['note'] ?? ''));
-        if (!$studentId || !in_array($status, ['present', 'absent', 'late', 'excused'], true) ||
+        if (!$studentId || !in_array($status, ['present', 'absent', 'late', 'excused', 'unmarked'], true) ||
             api_text_length($note) > 500 || isset($seen[$studentId])) {
             api_error('INVALID_ATTENDANCE_ITEM', 422);
         }
@@ -203,10 +203,21 @@ if ($method === 'POST' && $path === 'attendance/daily/bulk') {
     }
 
     $now = api_now();
+    $delete = $db->prepare(
+        'DELETE FROM student_daily_attendance WHERE academy_id=? AND student_user_id=? AND attendance_date=? AND attendance_slot=?'
+    );
+    $saved = 0;
+    $removed = 0;
     $db->beginTransaction();
     try {
         foreach ($normalized as [$studentId, $status, $note]) {
+            if ($status === 'unmarked') {
+                $delete->execute([$academyId, $studentId, $date, $slot]);
+                $removed += $delete->rowCount();
+                continue;
+            }
             $upsert->execute([$academyId, $studentId, $date, $slot, $status, $note, (int) $user['id'], $now, $now]);
+            $saved++;
         }
         $db->commit();
     } catch (Throwable $e) {
@@ -214,9 +225,9 @@ if ($method === 'POST' && $path === 'attendance/daily/bulk') {
         throw $e;
     }
     api_audit($db, $academyId, (int) $user['id'], 'attendance.daily.saved', 'student_daily_attendance', $date, [
-        'slot' => $slot, 'count' => count($normalized),
+        'slot' => $slot, 'saved' => $saved, 'removed' => $removed,
     ]);
-    api_json_response(['ok' => true, 'date' => $date, 'slot' => $slot, 'saved' => count($normalized)]);
+    api_json_response(['ok' => true, 'date' => $date, 'slot' => $slot, 'saved' => $saved, 'removed' => $removed]);
 }
 
 api_error('ROUTE_NOT_FOUND', 404);
