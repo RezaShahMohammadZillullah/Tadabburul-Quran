@@ -54,6 +54,9 @@ def main() -> None:
     if STAGE.exists():
         shutil.rmtree(STAGE)
     shutil.copytree(DIST, STAGE)
+    # The source build may contain a temporary diagnostic PHP file; never ship it in staging.
+    for diagnostic in STAGE.rglob("diagnose-index.php"):
+        diagnostic.unlink()
     (STAGE / "STAGING-README-BN.txt").write_text(README, encoding="utf-8")
     (STAGE / "ROLLBACK-BN.txt").write_text(ROLLBACK, encoding="utf-8")
 
