@@ -66,6 +66,32 @@ try {
     expect($values === ['before'], 'database restored to exact pre-deployment snapshot');
     expect(isset($restored['restored_at']), 'restore state timestamp recorded');
 
+    // A symlinked private staging parent must be rejected before any app/database change.
+    $unsafeRoot = $root . '/unsafe';
+    $unsafeAcademy = $unsafeRoot . '/public_html/academy';
+    $unsafeDeploy = $unsafeAcademy . '/academy-update-deploy';
+    $unsafeTarget = $unsafeAcademy . '/academy-update';
+    $unsafePrivateRoot = $unsafeRoot . '/tadabbur-enterprise-private';
+    $outside = $unsafeRoot . '/outside';
+    mkdir($unsafeDeploy, 0700, true);
+    mkdir($unsafeTarget, 0700, true);
+    mkdir($unsafePrivateRoot, 0700, true);
+    mkdir($outside . '/data', 0700, true);
+    file_put_contents($unsafeTarget . '/version.txt', 'protected-release');
+    expect(symlink($outside, $unsafePrivateRoot . '/academy-update'), 'test symlink could be created');
+    $unsafeManager = new TadabburStagingDeploy(
+        $unsafeDeploy,
+        $unsafeTarget,
+        $unsafePrivateRoot . '/academy-update/data'
+    );
+    try {
+        $unsafeManager->install();
+        throw new RuntimeException('FAIL: symlinked private database path was unexpectedly accepted');
+    } catch (RuntimeException $e) {
+        expect(str_contains($e->getMessage(), 'Symbolic links'), 'symlinked private path is rejected');
+        expect(is_file($unsafeTarget . '/version.txt'), 'symlink rejection leaves the staging app untouched');
+    }
+
     echo "PASS: unsafe preflight rejection, staging web swap, private SQLite snapshot, and full web+database restore.\n";
 } finally {
     removeTree($root);
