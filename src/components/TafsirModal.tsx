@@ -74,10 +74,6 @@ function findApprovedMaleBanglaVoice(
   );
 }
 
-function hasGenuineMaleBanglaVoice(voices: SpeechSynthesisVoice[]): boolean {
-  return findApprovedMaleBanglaVoice(voices) !== null;
-}
-
 function selectVoiceForGender(
   voices: SpeechSynthesisVoice[],
   targetLang: LanguageCode,
@@ -118,13 +114,6 @@ function selectVoiceForGender(
     voice: pool[0],
     usePitchShift: gender === 'male' ? 0.68 : 1.2,
   };
-}
-
-function getMaleDeepPitchPlaybackRate(userSpeed: number): number {
-  if (userSpeed <= 1) return 0.86;
-  if (userSpeed <= 1.25) return 0.9;
-  if (userSpeed <= 1.5) return 0.94;
-  return 0.98;
 }
 
 function sanitizeDisplayText(raw: string): string {
@@ -534,17 +523,10 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
             webkitPreservesPitch?: boolean;
           };
 
-          if (gender === 'male') {
-            audio.preservesPitch = false;
-            audio.mozPreservesPitch = false;
-            audio.webkitPreservesPitch = false;
-            audio.playbackRate = getMaleDeepPitchPlaybackRate(rate);
-          } else {
-            audio.preservesPitch = true;
-            audio.mozPreservesPitch = true;
-            audio.webkitPreservesPitch = true;
-            audio.playbackRate = rate;
-          }
+          audio.preservesPitch = true;
+          audio.mozPreservesPitch = true;
+          audio.webkitPreservesPitch = true;
+          audio.playbackRate = rate;
 
           cloudAudioRef.current = audio;
 
