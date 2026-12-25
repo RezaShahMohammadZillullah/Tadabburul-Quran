@@ -13,11 +13,34 @@ const ACTIVE_SRC_IMAGES = new Set([
 export default defineConfig(() => {
   const rootDir = import.meta.dirname;
   const basePath = (process.env.VITE_BASE_PATH || '/').replace(/\/?$/, '/');
+  const isStagingDeployment = process.env.VITE_STAGING_DEPLOYMENT === 'true';
   return {
     base: basePath,
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'academy-staging-metadata',
+        transformIndexHtml(html) {
+          if (!isStagingDeployment) return html;
+          let output = html
+            .replace(/<title>[\s\S]*?<\/title>/, '<title>Tadabburul Quran Academy | Vartex Engineering</title>')
+            .replace(/<meta\s+name="description"[\s\S]*?\/>/, '<meta name="description" content="Tadabburul Quran Academy — secure Hifz learning, student progress, live audio classes and academy administration by Vartex Engineering." />')
+            .replace(/<meta\s+name="keywords"[\s\S]*?\/>/, '')
+            .replace(/<meta\s+property="og:[^"]+"[\s\S]*?\/>/g, '')
+            .replace(/<meta\s+name="twitter:[^"]+"[\s\S]*?\/>/g, '')
+            .replace(/<noscript>[\s\S]*?<\/noscript>/, '<noscript><main><h1>Tadabburul Quran Academy</h1><p>Please enable JavaScript to use the Academy portal.</p></main></noscript>')
+            .replace(/<meta\s+name="robots"[^>]*\/>/, '<meta name="robots" content="noindex, nofollow, noarchive" />')
+            .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
+            .replace(/\s*<link rel="alternate"[^>]*\/>/g, '')
+            .replace(/\s*<meta property="og:[^"]*"[^>]*\/>/g, '')
+            .replace(/\s*<meta name="twitter:[^"]*"[^>]*\/>/g, '')
+            .replace(/\s*<meta name="keywords"[^>]*\/>/, '')
+            .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+            .replace(/<meta name="apple-mobile-web-app-title"[^>]*\/>/, '<meta name="apple-mobile-web-app-title" content="Tadabbur Academy" />');
+          return output.replace('</head>', '<meta name="application-name" content="Tadabburul Quran Academy" />\n  </head>');
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
@@ -35,10 +58,11 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: basePath,
-          name: 'Tadabburul Quran · তাদাব্বুরুল কুরআন',
-          short_name: 'Tadabburul Quran',
-          description:
-            'কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী — Vartex Engineering কর্তৃক নির্মিত অফলাইন কুরআন, হিফজুল কুরআন, কেবলা কম্পাস ও নামাজের সময়সূচি অ্যাপ।',
+          name: isStagingDeployment ? 'Tadabburul Quran Academy · Vartex Engineering' : 'Tadabburul Quran · তাদাব্বুরুল কুরআন',
+          short_name: isStagingDeployment ? 'Tadabbur Academy' : 'Tadabburul Quran',
+          description: isStagingDeployment
+            ? 'Secure Hifz learning and academy administration by Vartex Engineering.'
+            : 'কুরআন, হিফজ ও দৈনন্দিন ইবাদত সঙ্গী — Vartex Engineering কর্তৃক নির্মিত অফলাইন কুরআন, হিফজুল কুরআন, কেবলা কম্পাস ও নামাজের সময়সূচি অ্যাপ।',
           lang: 'bn',
           dir: 'ltr',
           theme_color: '#065F46',

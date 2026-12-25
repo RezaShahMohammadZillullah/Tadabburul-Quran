@@ -38,12 +38,20 @@ def build_enterprise_bundle() -> Path:
 
 def build_pack() -> Path:
     dist = build_enterprise_bundle()
+    is_staging = "academy-update-staging" in PACK_NAME
+    if is_staging:
+        # Keep the private Academy portal out of public search indexes and remove Standard-app SEO files.
+        (dist / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+        (dist / "sitemap.xml").unlink(missing_ok=True)
+        # This temporary diagnostic endpoint must never be included in a deployment package.
+        (dist / "api" / "diagnose-index.php").unlink(missing_ok=True)
     PUBLIC_DOWNLOADS.mkdir(parents=True, exist_ok=True)
     output = PUBLIC_DOWNLOADS / PACK_NAME
     guide = ROOT / "ENTERPRISE-CPANEL-SETUP.md"
     staging_guide = ROOT / "ACADEMY-STAGING-CPANEL-SETUP.md"
     cleanup = ROOT / "scripts" / "cleanup_academy_audio.php"
     schedule = ROOT / "scripts" / "generate_live_classes.php"
+    scripts_access = ROOT / "scripts" / ".htaccess"
     vendor = ROOT / "vendor"
 
     required = [
@@ -80,6 +88,7 @@ def build_pack() -> Path:
 
         zf.write(cleanup, "scripts/cleanup_academy_audio.php")
         zf.write(schedule, "scripts/generate_live_classes.php")
+        zf.write(scripts_access, "scripts/.htaccess")
         for root_str, dirs, files in os.walk(vendor):
             root_path = Path(root_str)
             rel_dir = root_path.relative_to(ROOT)
@@ -103,6 +112,7 @@ def build_pack() -> Path:
             "api/.htaccess",
             "scripts/cleanup_academy_audio.php",
             "scripts/generate_live_classes.php",
+            "scripts/.htaccess",
             "vendor/autoload.php",
             "ENTERPRISE-CPANEL-SETUP.md",
             "ACADEMY-STAGING-CPANEL-SETUP.md",

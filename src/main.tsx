@@ -8,7 +8,8 @@ let swReloading = false;
 
 const isLocalOrEnterprise =
   import.meta.env.DEV ||
-  import.meta.env.VITE_EDITION === 'enterprise' ||
+  (import.meta.env.VITE_EDITION === 'enterprise' &&
+    import.meta.env.VITE_STAGING_DEPLOYMENT !== 'true') ||
   (typeof window !== 'undefined' &&
     (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
 

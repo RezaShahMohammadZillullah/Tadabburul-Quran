@@ -95,7 +95,22 @@ jobs:
               assert 'tadabbur-academy-authenticated' in js, 'Academy return-button login event missing from compiled JavaScript'
               assert 'tadabbur_academy_return_code' in js, 'Academy return-code storage key missing from compiled JavaScript'
               assert 'src="/assets/' not in html and 'href="/assets/' not in html, 'Root-level asset path found in staging index.html'
-              required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
+              assert '<title>Tadabburul Quran Academy | Vartex Engineering</title>' in html, 'Academy title missing from staging index.html'
+              assert 'name="robots" content="noindex, nofollow, noarchive"' in html, 'Private Academy must be noindex'
+              assert 'https://tadabbur.vartexengg.com/' not in html, 'Standard app canonical/SEO URL leaked into Academy build'
+              assert 'name="keywords"' not in html, 'Standard app keywords leaked into Academy build'
+              assert 'property="og:' not in html and 'name="twitter:' not in html, 'Standard social metadata leaked into Academy build'
+              assert 'বাংলা কুরআন' not in html, 'Standard app no-JS fallback leaked into Academy build'
+              assert 'Tadabburul Quran Academy' in html, 'Academy no-JS fallback missing'
+              robots = archive.read('robots.txt').decode('utf-8')
+              assert 'Disallow: /' in robots and 'tadabbur.vartexengg.com' not in robots, 'Academy robots.txt must block crawling without Standard sitemap'
+              assert 'sitemap.xml' not in names, 'Standard app sitemap must not be included in Academy package'
+              assert 'api/diagnose-index.php' not in names, 'Temporary diagnostic endpoint must not be deployed'
+              manifest_files = [name for name in names if name.endswith('.webmanifest')]
+              assert manifest_files, 'PWA manifest missing from staging package'
+              manifest = archive.read(manifest_files[0]).decode('utf-8')
+              assert 'Tadabbur Academy' in manifest, 'Academy PWA name missing'
+              root_access = archive.read('.htaccess').decode('utf-8')\n              assert 'cleanup_academy_audio' in root_access and 'Require all denied' in root_access, 'Root .htaccess must deny HTTP access to Cron scripts'\n              cleanup = archive.read('scripts/cleanup_academy_audio.php').decode('utf-8')\n              scripts_access = archive.read('scripts/.htaccess').decode('utf-8')\n              assert \"PHP_SAPI !== 'cli'\" in cleanup, 'Audio cleanup must refuse web execution'\n              assert 'Require all denied' in scripts_access, 'Maintenance scripts directory must deny HTTP access'\n              required = {'index.html', 'api/index.php', 'api/lib.php', 'api/drive.php', 'api/.htaccess', 'scripts/.htaccess', 'scripts/generate_live_classes.php', 'scripts/cleanup_academy_audio.php'}
               missing = required - names
               assert not missing, f'Missing ZIP entries: {sorted(missing)}'
           print(f'PASS: {zips[0]} with /academy-update/ asset paths')
