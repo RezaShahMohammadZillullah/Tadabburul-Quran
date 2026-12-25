@@ -55,17 +55,27 @@ function findVoicesForLang(
   });
 }
 
-function hasGenuineMaleBanglaVoice(voices: SpeechSynthesisVoice[]): boolean {
+function findApprovedMaleBanglaVoice(
+  voices: SpeechSynthesisVoice[]
+): SpeechSynthesisVoice | null {
   const bnVoices = findVoicesForLang(voices, 'bn');
-  if (bnVoices.length === 0) return false;
-  // Genuine named male Bangla voice (e.g. Microsoft Pradeep / Bashkar / Android bnm)
-  const hasNamedMale = bnVoices.some((v) => {
-    const name = v.name.toLowerCase();
-    return MALE_HINTS.some((h) => name.includes(h));
-  });
-  if (hasNamedMale) return true;
-  // Local offline Bangla voices honor SpeechSynthesisUtterance.pitch shifting cleanly
-  return bnVoices.some((v) => v.localService);
+  // Use only the two male voices the user personally approved.
+  // Match both provider IDs and browser-exposed display names.
+  return (
+    bnVoices.find((v) => {
+      const identity = `${v.name} ${v.voiceURI}`.toLowerCase();
+      return identity.includes('bn-bd-pradeepneural') || identity.includes('pradeep');
+    }) ??
+    bnVoices.find((v) => {
+      const identity = `${v.name} ${v.voiceURI}`.toLowerCase();
+      return identity.includes('bn-in-bashkarneural') || identity.includes('bashkar');
+    }) ??
+    null
+  );
+}
+
+function hasGenuineMaleBanglaVoice(voices: SpeechSynthesisVoice[]): boolean {
+  return findApprovedMaleBanglaVoice(voices) !== null;
 }
 
 function selectVoiceForGender(
@@ -492,17 +502,28 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
         const availableVoices = liveVoices.length > 0 ? liveVoices : voices;
         const langVoices = findVoicesForLang(availableVoices, chunk.speechLang);
 
-        const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
-        const hasNativeMaleBn = hasGenuineMaleBanglaVoice(availableVoices);
+        const approvedMaleBanglaVoice =
+          chunk.speechLang === 'bn' && gender === 'male'
+            ? findApprovedMaleBanglaVoice(availableVoices)
+            : null;
 
-        // Route Bangla audio through HTMLAudio when:
-        // 1) Browser has zero Bangla voices (e.g. Firefox on Windows), OR
-        // 2) User selected Male voice AND browser only has a remote Female voice (e.g. Google বাংলা / Nabanita)
-        //    which ignores utterance.pitch — using preservesPitch=false lowers both F0 and vocal tract formants
-        //    into a genuine deep baritone male voice across Chrome, Edge, and Firefox!
+        // Never substitute Google Translate or an unknown/local voice for the
+        // user's approved male Bangla narrators. Pitch-shifting a female voice
+        // does not turn it into the approved male voice.
+        if (chunk.speechLang === 'bn' && gender === 'male' && !approvedMaleBanglaVoice) {
+          setAudioNotice(
+            'এই ডিভাইসে Pradeep বা Bashkar voice পাওয়া যায়নি। অন্য/নারী কণ্ঠ ব্যবহার করা হয়নি। Microsoft Edge-এ অনুমোদিত voice ইনস্টল/সক্রিয় করে আবার চেষ্টা করুন।'
+          );
+          finishSession();
+          return;
+        }
+
+        // Preserve the existing female-voice fallback only. Male Bangla is
+        // spoken exclusively by Pradeep (Bangladesh) or Bashkar (India).
         const useCloudAudioFallback =
           chunk.speechLang === 'bn' &&
-          ((langVoices.length === 0) || (gender === 'male' && !hasNativeMaleBn && isOnline));
+          gender === 'female' &&
+          langVoices.length === 0;
 
         if (useCloudAudioFallback) {
           const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=bn&client=tw-ob&q=${encodeURIComponent(
@@ -578,11 +599,10 @@ export const TafsirModal: React.FC<TafsirModalProps> = ({
           return;
         }
 
-        const { voice, usePitchShift } = selectVoiceForGender(
-          availableVoices,
-          chunk.speechLang,
-          gender
-        );
+        const { voice, usePitchShift } =
+          chunk.speechLang === 'bn' && gender === 'male'
+            ? { voice: approvedMaleBanglaVoice, usePitchShift: 0.94 }
+            : selectVoiceForGender(availableVoices, chunk.speechLang, gender);
 
         const utt = new SpeechSynthesisUtterance(chunk.text);
         utt.lang =
