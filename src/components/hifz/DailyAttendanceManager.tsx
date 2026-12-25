@@ -205,7 +205,8 @@ export const DailyAttendanceManager: React.FC<{
             <input className="rounded-lg border border-slate-300 bg-transparent px-2 py-1.5 text-sm" type="month" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value); }} />
           </label>
         </div>
-        {loading ? <p className="text-sm text-slate-500">{tx('লোড হচ্ছে…', 'Loading…')}</p> : recent.length === 0 ? <p className="text-sm text-slate-500">{tx('এই মাসে কোনো হাজিরা রেকর্ড নেই।', 'No attendance records for this month.')}</p> : role === 'student' ? (
+        {loading ? <p className="text-sm text-slate-500">{tx('লোড হচ্ছে…', 'Loading…')}</p> : role === 'student' ? (
+          recent.length === 0 ? <p className="text-sm text-slate-500">{tx('এই মাসে কোনো হাজিরা রেকর্ড নেই।', 'No attendance records for this month.')}</p> :
           <div className="space-y-2">
             {recent.map((item, index) => <div key={item.student_user_id + '-' + item.attendance_date + '-' + item.attendance_slot + '-' + index} className="flex flex-wrap justify-between gap-2 border-b last:border-0 py-2 text-sm">
               <span>{item.attendance_date} · {slotOptions.find(s => s.value === item.attendance_slot)?.[lang] || item.attendance_slot}</span>
@@ -213,7 +214,7 @@ export const DailyAttendanceManager: React.FC<{
               {item.note && <span className="w-full text-xs text-slate-500">{item.note}</span>}
             </div>)}
           </div>
-        ) : (
+        ) : report.length === 0 ? <p className="text-sm text-slate-500">{tx('কোনো সক্রিয় শিক্ষার্থী নেই।', 'No active students found.')}</p> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
               <thead><tr className="text-left text-xs text-slate-500 border-b"><th className="py-2 pr-2">{tx('শিক্ষার্থী', 'Student')}</th><th className="py-2 px-2">{tx('মোট', 'Total')}</th><th className="py-2 px-2">{tx('উপস্থিত', 'Present')}</th><th className="py-2 px-2">{tx('অনুপস্থিত', 'Absent')}</th><th className="py-2 px-2">{tx('বিলম্বে', 'Late')}</th><th className="py-2 pl-2">{tx('ছুটি', 'Excused')}</th></tr></thead>
