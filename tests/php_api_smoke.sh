@@ -759,14 +759,16 @@ api_request "$ADMIN_COOKIE" POST "/api/student-credentials/$SIBLING_ID/reset-pas
 expect_status 200 "Vartex Admin resets Student password"
 
 # Bulk CSV import creates pending Student accounts with generated IDs and one-time passwords.
-printf 'student_id,full_name,email,mobile,guardian_name,guardian_mobile,level\n,Imported CSV Student,bulk.student@mdohs.test,,CSV Guardian,+8801712345688,primary\n, ,bad-row@mdohs.test,,Guardian,,primary\n' > "$TMP/student-roster.csv"
+printf 'student_id,full_name,date_of_birth,email,mobile,guardian_name,guardian_mobile,level\n,Imported CSV Student,2010-05-12,bulk.student@mdohs.test,,CSV Guardian,+8801712345688,primary\n, ,2012-01-01,bad-row@mdohs.test,,Guardian,,primary\n' > "$TMP/student-roster.csv"
 api_request_file "$PRINCIPAL_COOKIE" "/api/student-credentials/import" "$principal_csrf" "$TMP/student-roster.csv" student "MDOHS-2026"
 expect_status 200 "Principal imports Student CSV roster"
 [[ "$(printf '%s' "$LAST_BODY" | json_value created)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value failed)" == "1" ]] || fail "Student CSV import did not report row-level success and failure"
 BULK_STUDENT_USER_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.userId)"
 BULK_STUDENT_ID="$(printf '%s' "$LAST_BODY" | json_value items.0.loginId)"
 BULK_STUDENT_PASSWORD="$(printf '%s' "$LAST_BODY" | json_value credentials.0.temporaryPassword)"
+BULK_STUDENT_DOB="$(php -r '$db=new PDO("sqlite:".getenv("TADABBUR_DATA_DIR")."/academy.sqlite");$q=$db->prepare("SELECT date_of_birth FROM student_profiles WHERE user_id=?");$q->execute([(int)$argv[1]]);echo $q->fetchColumn() ?: "";' "$BULK_STUDENT_USER_ID")"
 [[ "$BULK_STUDENT_ID" == MDOHS-2026-S-* && ${#BULK_STUDENT_PASSWORD} -eq 12 ]] || fail "Student CSV import did not generate Student ID and temporary password"
+[[ "$BULK_STUDENT_DOB" == "2010-05-12" ]] || fail "Student CSV import did not persist date of birth"
 [[ "$(printf '%s' "$LAST_BODY" | json_value approvalRequired)" == "1" && "$(printf '%s' "$LAST_BODY" | json_value mustChangePassword)" == "1" ]] || fail "Imported Student did not require approval and forced password change"
 BULK_STUDENT_COOKIE="$TMP/bulk-student.cookie"
 api_request "$BULK_STUDENT_COOKIE" GET "/api/auth/me" "" ""
