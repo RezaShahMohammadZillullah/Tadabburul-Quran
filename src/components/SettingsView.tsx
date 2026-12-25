@@ -83,7 +83,7 @@ interface SettingsViewProps {
   prayerNotifConfig: PrayerNotificationConfig;
   onChangePrayerNotifConfig: (cfg: PrayerNotificationConfig) => void;
   onEnablePwaWaqtAudio?: () => Promise<boolean>;
-  onTestPwaWaqtAudio?: (kind: 'fajr' | 'adhan') => Promise<boolean>;
+  onTestPwaWaqtAudio?: (kind: 'fajr' | 'maghrib' | 'adhan') => Promise<boolean>;
   onSendTestPrayerNotif: () => Promise<boolean>;
   voiceAssistantEnabled?: boolean;
   onChangeVoiceAssistantEnabled?: (enabled: boolean) => void;
@@ -791,7 +791,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
             {lang === 'bn' ? 'অডিও পরীক্ষা (শুধু এই ডিভাইসে)' : 'Audio test (this device only)'}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
               disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
@@ -826,6 +826,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="min-h-[42px] rounded-lg px-3 text-xs font-semibold border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-200 disabled:opacity-40"
             >
               {lang === 'bn' ? 'ফজর: Dua + Adhan' : 'Fajr: Dua + Adhan'}
+            </button>
+            <button
+              type="button"
+              disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
+              onClick={async () => {
+                if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
+                  const unlocked = await onEnablePwaWaqtAudio?.();
+                  const ok = unlocked && await onTestPwaWaqtAudio('maghrib');
+                  setAudioTestNotice(ok
+                    ? (lang === 'bn' ? 'মাগরিবের Dua + Adhan টেস্ট শুরু হয়েছে।' : 'Maghrib Dua + Adhan test started.')
+                    : (lang === 'bn' ? 'PWA মাগরিব অডিও টেস্ট চালু হয়নি।' : 'Could not start the PWA Maghrib audio test.'));
+                  return;
+                }
+                const permission = await requestNativeNotificationPermission();
+                if (permission !== 'granted') {
+                  setAudioTestNotice(lang === 'bn'
+                    ? 'টেস্টের জন্য Android notification permission প্রয়োজন। অনুমতি দিন, তারপর আবার চেষ্টা করুন।'
+                    : 'Android notification permission is required for this test. Grant it and try again.');
+                  return;
+                }
+                const result = testNativeFajrSequence(
+                  DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }))
+                );
+                const message = result === 'preparing'
+                  ? (lang === 'bn' ? 'মাগরিবের Dua + Adhan টেস্ট প্রস্তুত হচ্ছে।' : 'Preparing Maghrib Dua + Adhan test.')
+                  : (lang === 'bn' ? 'টেস্ট শুরু করা যায়নি।' : 'Could not start the test.');
+                setAudioTestNotice(message);
+              }}
+              className="min-h-[42px] rounded-lg px-3 text-xs font-semibold border border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-200 disabled:opacity-40"
+            >
+              {lang === 'bn' ? 'মাগরিব: Dua + Adhan' : 'Maghrib: Dua + Adhan'}
             </button>
             <button
               type="button"
