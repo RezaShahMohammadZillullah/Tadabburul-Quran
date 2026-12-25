@@ -80,7 +80,7 @@ function api_daily_attendance_report(PDO $db, array $user, string $month, string
     $slotSql = $slot === 'all' ? '' : ' AND d.attendance_slot = ?';
     $params = [$academyId, $start, $end];
     if ($slot !== 'all') $params[] = $slot;
-    array_push($params, ...$scopeParams);
+    if ($scopeParams) array_push($params, ...$scopeParams);
 
     $stmt = $db->prepare(
         "SELECT d.student_user_id, u.display_name, sp.roll,
@@ -102,7 +102,7 @@ function api_daily_attendance_report(PDO $db, array $user, string $month, string
 
     $recentParams = [$academyId, $start, $end];
     if ($slot !== 'all') $recentParams[] = $slot;
-    array_push($recentParams, ...$scopeParams);
+    if ($scopeParams) array_push($recentParams, ...$scopeParams);
     $recent = $db->prepare(
         "SELECT d.student_user_id, u.display_name, sp.roll, d.attendance_date,
                 d.attendance_slot, d.status, d.note, d.updated_at
