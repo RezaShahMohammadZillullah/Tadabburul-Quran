@@ -159,8 +159,20 @@ final class TadabburStagingDeploy
             basename($deployReal) !== 'academy-update-deploy' || basename($this->targetDir) !== 'academy-update') {
             throw new RuntimeException('Unexpected deployment path; only the sibling Academy staging directory is allowed.');
         }
-        if (is_link($this->deployDir) || is_link($this->targetDir) || is_link($this->privateDataDir)) {
+        $privateRootPath = dirname(dirname($this->privateDataDir));
+        $privateRootReal = realpath($privateRootPath);
+        $privateDataReal = realpath($this->privateDataDir);
+        $expectedPrivateData = $privateRootReal === false
+            ? ''
+            : $privateRootReal . DIRECTORY_SEPARATOR . 'academy-update' . DIRECTORY_SEPARATOR . 'data';
+        if (is_link($this->deployDir) || is_link($this->targetDir) ||
+            is_link($privateRootPath) || is_link(dirname($this->privateDataDir)) ||
+            is_link($this->privateDataDir) || is_link($this->privateDataDir . DIRECTORY_SEPARATOR . 'academy.sqlite')) {
             throw new RuntimeException('Symbolic links are not allowed in deployment paths.');
+        }
+        if ($privateRootReal === false || basename($privateRootReal) !== 'tadabbur-enterprise-private' ||
+            $privateDataReal === false || $privateDataReal !== $expectedPrivateData) {
+            throw new RuntimeException('Private database path must resolve to the Academy staging data directory.');
         }
         if (!is_dir($this->privateDataDir) || !is_writable($this->privateDataDir)) {
             throw new RuntimeException('Private staging data directory is not writable.');
