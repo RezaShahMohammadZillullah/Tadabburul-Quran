@@ -24,8 +24,10 @@ import {
 } from 'lucide-react';
 import { PRESET_CITIES } from '../data/cities';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
+import { DAILY_AZKAR } from '../data/dailyAzkar';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from '../i18n/translations';
 import { getNotificationPermission } from '../services/dailyNotifications';
+import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions, testNativeFajrSequence } from '../services/nativePrayerAudio';
 import {
   clearAllOfflineData,
   getOfflineStats,
@@ -138,6 +140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [permStatus, setPermStatus] = useState(() => getNotificationPermission());
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [prayerTestNotice, setPrayerTestNotice] = useState<string | null>(null);
+  const [fajrAudioTestNotice, setFajrAudioTestNotice] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState<'copied' | 'manual' | null>(null);
   const [academyCodeInput, setAcademyCodeInput] = useState('');
   const abortRef = useRef<AbortController | null>(null);
@@ -734,6 +737,61 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
           {t.prayerNotifDesc}
         </p>
+
+        <div className="rounded-xl border border-emerald-700/20 dark:border-amber-300/20 bg-emerald-50/60 dark:bg-emerald-950/30 p-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-emerald-900 dark:text-amber-200">
+              {lang === 'bn' ? 'ওয়াক্ত অনুযায়ী Dua ও Adhan অডিও' : 'Waqt-synchronized Dua & Adhan audio'}
+            </p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+              {isNativePrayerAudioAvailable()
+                ? (lang === 'bn' ? 'শুধু Android অ্যাপে; Fajr ও Maghrib-এ Dua, অন্য ওয়াক্তে শুধু Adhan।' : 'Android app only; Dua at Fajr and Maghrib, Adhan only at other prayers.')
+                : (lang === 'bn' ? 'এই সুবিধার জন্য native Android APK প্রয়োজন। ওয়েব/PWA-তে background audio চালু হবে না।' : 'Native Android APK required. Background audio is not available in the web/PWA version.')}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!isNativePrayerAudioAvailable()}
+            onClick={() => {
+              const enabled = !prayerNotifConfig.audioEnabled;
+              if (enabled) requestNativePrayerAudioPermissions();
+              onChangePrayerNotifConfig({ ...prayerNotifConfig, audioEnabled: enabled });
+            }}
+            className={`shrink-0 min-h-[40px] px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+              prayerNotifConfig.audioEnabled
+                ? 'bg-emerald-700 border-emerald-700 text-white'
+                : 'bg-white dark:bg-[#07110E] border-emerald-700/30 dark:border-amber-300/30 text-emerald-900 dark:text-amber-200'
+            }`}
+          >
+            {prayerNotifConfig.audioEnabled ? (lang === 'bn' ? 'চালু' : 'ON') : (lang === 'bn' ? 'বন্ধ' : 'OFF')}
+          </button>
+        </div>
+
+        {isNativePrayerAudioAvailable() && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                const result = testNativeFajrSequence(
+                  DAILY_AZKAR.map((item) => ({ id: item.id, segments: item.audioVerses }))
+                );
+                setFajrAudioTestNotice(
+                  result === 'started'
+                    ? (lang === 'bn' ? 'Fajr test শুরু হয়েছে—দোয়ার পর আযান শুনুন।' : 'Fajr test started—listen for Dua followed by Adhan.')
+                    : (lang === 'bn' ? 'Fajr test চালু করা যায়নি।' : 'Could not start Fajr test.')
+                );
+                window.setTimeout(() => setFajrAudioTestNotice(null), 6000);
+              }}
+              className="min-h-[42px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'Fajr Test' : 'Fajr Test'}</span>
+            </button>
+            {fajrAudioTestNotice && (
+              <p className="text-xs font-medium text-emerald-700 dark:text-amber-300">{fajrAudioTestNotice}</p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button

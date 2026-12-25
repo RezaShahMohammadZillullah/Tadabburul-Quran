@@ -6,6 +6,7 @@ import {
 } from '../types/app';
 import { toLocalizedDigits } from '../utils/astronomy';
 import { getCachedVerses } from './offlineDb';
+import { getNativeNotificationPermission, isNativePrayerAudioAvailable, requestNativeNotificationPermission, showNativeNotification } from './nativePrayerAudio';
 
 const APP_BASE_PATH = import.meta.env.BASE_URL;
 const appAssetUrl = (path: string) => `${APP_BASE_PATH}${path.startsWith('/') ? path.slice(1) : path}`;
@@ -17,6 +18,7 @@ export type NotificationPermState =
   | 'unsupported';
 
 export function getNotificationPermission(): NotificationPermState {
+  if (isNativePrayerAudioAvailable()) return getNativeNotificationPermission();
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
@@ -24,6 +26,7 @@ export function getNotificationPermission(): NotificationPermState {
 }
 
 export async function requestDailyNotificationPermission(): Promise<NotificationPermState> {
+  if (isNativePrayerAudioAvailable()) return await requestNativeNotificationPermission();
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
@@ -109,6 +112,12 @@ export async function sendDailyAyahNotification(
     openTafsir: true,
     url: targetUrl,
   };
+
+  if (isNativePrayerAudioAvailable()) {
+    return showNativeNotification(title, body, 'noor-daily-ayah', targetUrl)
+      ? { sent: true }
+      : { sent: false, reason: 'denied' };
+  }
 
   try {
     if ('serviceWorker' in navigator) {
@@ -209,6 +218,12 @@ export async function sendHifzReminderNotification(
     url: `${APP_BASE_PATH}?openTab=hifz`,
   };
 
+  if (isNativePrayerAudioAvailable()) {
+    return showNativeNotification(title, body, 'noor-hifz-reminder', payloadData.url)
+      ? { sent: true }
+      : { sent: false, reason: 'denied' };
+  }
+
   try {
     if ('serviceWorker' in navigator) {
       const reg = await Promise.race([
@@ -274,6 +289,12 @@ export async function sendPrayerAlertNotification(
   const payloadData = {
     url: APP_BASE_PATH,
   };
+
+  if (isNativePrayerAudioAvailable()) {
+    return showNativeNotification(title, body, `noor-prayer-${milestoneId}`, payloadData.url)
+      ? { sent: true }
+      : { sent: false, reason: 'denied' };
+  }
 
   try {
     if ('serviceWorker' in navigator) {
