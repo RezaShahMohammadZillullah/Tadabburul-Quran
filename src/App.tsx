@@ -1145,12 +1145,13 @@ export default function App() {
             prayerNotifConfig={prayerNotifConfig}
             onChangePrayerNotifConfig={setPrayerNotifConfig}
             onEnablePwaWaqtAudio={() => pwaWaqtAudioScheduler.enableFromUserGesture()}
-            onTestPwaWaqtAudio={(kind) => kind === 'fajr'
-              ? pwaWaqtAudioScheduler.testFajrSequence(
+            onTestPwaWaqtAudio={(kind) => kind === 'adhan'
+              ? Promise.resolve(pwaWaqtAudioScheduler.testAdhanOnly())
+              : pwaWaqtAudioScheduler.testPrayerSequence(
+                  kind,
                   getPwaWaqtCandidates(),
                   getLocalDateStamp(new Date(), location.timezone)
-                )
-              : Promise.resolve(pwaWaqtAudioScheduler.testAdhanOnly())}
+                )}
             onSendTestPrayerNotif={handleSendTestPrayerNotif}
             voiceAssistantEnabled={voiceAssistantEnabled}
             onChangeVoiceAssistantEnabled={setVoiceAssistantEnabled}
