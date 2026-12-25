@@ -38,6 +38,9 @@ jobs:
         run: |
           mkdir -p android-prayer/app/src/main/assets android-prayer/app/src/main/res/raw
           cp -R dist/. android-prayer/app/src/main/assets/
+          # The temporary Academy diagnostic was removed from live hosting; never ship it inside the Android WebView assets.
+          rm -f android-prayer/app/src/main/assets/api/diagnose-index.php
+          test ! -e android-prayer/app/src/main/assets/api/diagnose-index.php
           cp public/audio/prayer/mecca-adhan-two-takbirs.mp3 android-prayer/app/src/main/res/raw/mecca_adhan_two_takbirs.mp3
       - name: Restore persistent signing key
         env:
