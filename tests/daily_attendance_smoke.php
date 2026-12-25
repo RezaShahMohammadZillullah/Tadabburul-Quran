@@ -77,8 +77,10 @@ $ustadCanMark = $db->prepare("SELECT u.id FROM users u
       ))");
 $ustadCanMark->execute([12,1,11,11]);
 expect((int)$ustadCanMark->fetchColumn() === 12, 'Ustad may mark an assigned student');
-$ustadCanMark->execute([13,1,14,14]);
+$ustadCanMark->execute([13,1,11,11]);
 expect($ustadCanMark->fetchColumn() === false, 'Ustad cannot mark a student assigned to another Ustad');
+$ustadCanMark->execute([13,1,14,14]);
+expect((int)$ustadCanMark->fetchColumn() === 13, 'the assigned Ustad can mark their own student');
 
 $student = $db->prepare("SELECT d.student_user_id FROM student_daily_attendance d
     JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
