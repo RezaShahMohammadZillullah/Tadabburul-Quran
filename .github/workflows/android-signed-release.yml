@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/android-branding-home-banner
+      - feat/pwa-waqt-foreground-audio
 
 permissions:
   contents: read
