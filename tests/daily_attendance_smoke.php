@@ -67,6 +67,19 @@ $ustad->execute([1,11,11]);
 $ustadIds = array_map('intval',$ustad->fetchAll(PDO::FETCH_COLUMN));
 expect($ustadIds === [12,13], 'Ustad sees directly and historically assigned active students only');
 
+$ustadCanMark = $db->prepare("SELECT u.id FROM users u
+    JOIN student_profiles sp ON sp.user_id=u.id
+    WHERE u.id=? AND u.academy_id=? AND u.role='student'
+      AND u.status='approved' AND sp.status='active'
+      AND (sp.ustad_user_id=? OR EXISTS (
+        SELECT 1 FROM student_assignments sa WHERE sa.academy_id=u.academy_id
+        AND sa.student_user_id=u.id AND sa.ustad_user_id=? AND sa.ended_at IS NULL
+      ))");
+$ustadCanMark->execute([12,1,11,11]);
+expect((int)$ustadCanMark->fetchColumn() === 12, 'Ustad may mark an assigned student');
+$ustadCanMark->execute([13,1,14,14]);
+expect($ustadCanMark->fetchColumn() === false, 'Ustad cannot mark a student assigned to another Ustad');
+
 $student = $db->prepare("SELECT d.student_user_id FROM student_daily_attendance d
     JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
     JOIN student_profiles sp ON sp.user_id=u.id
