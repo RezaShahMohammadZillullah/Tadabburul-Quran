@@ -3216,14 +3216,11 @@ export const QuranReader: React.FC<QuranReaderProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        // Open the share UI first. A failure while persisting the
-                        // optional last-read preference must never block sharing.
+                        // Opening Share Ayat must not trigger an unrelated parent
+                        // preference update in the same React event. React batches
+                        // state updates, so calling updateLastReadVerse here could
+                        // still make the parent render fail before the modal appears.
                         setShareVerse(v);
-                        try {
-                          updateLastReadVerse(selectedChapter, v.verseNumber);
-                        } catch (error) {
-                          console.warn('Could not update last-read position before sharing ayah:', error);
-                        }
                       }}
                       className="min-h-[44px] px-2.5 rounded-xl hover:bg-emerald-950/5 dark:hover:bg-emerald-100/10 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
                     >
