@@ -34,6 +34,7 @@ export const DailyAttendanceManager: React.FC<{
 }> = ({ role, csrf, request, students, lang = 'bn' }) => {
   const tx = (bn: string, en: string) => lang === 'bn' ? bn : en;
   const [date, setDate] = useState(todayLocal);
+  const [month, setMonth] = useState(() => todayLocal().slice(0, 7));
   const [slot, setSlot] = useState('daily');
   const [records, setRecords] = useState<Record<number, { status: AttendanceStatus; note: string }>>({});
   const [originalIds, setOriginalIds] = useState<number[]>([]);
@@ -52,7 +53,6 @@ export const DailyAttendanceManager: React.FC<{
     setLoading(true);
     setError('');
     try {
-      const month = date.slice(0, 7);
       const reportSlot = role === 'student' ? 'all' : slot;
       const reportResult = await request(`/attendance/daily/report?month=${encodeURIComponent(month)}&slot=${encodeURIComponent(reportSlot)}`);
       setReport(Array.isArray(reportResult.summary) ? reportResult.summary : []);
@@ -75,7 +75,7 @@ export const DailyAttendanceManager: React.FC<{
     } finally {
       setLoading(false);
     }
-  }, [date, slot, role, request]);
+  }, [date, month, slot, role, request]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -143,7 +143,7 @@ export const DailyAttendanceManager: React.FC<{
         <>
           <div className="grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
             <label className="text-xs">{tx('তারিখ', 'Date')}
-              <input className="mt-1 w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm" type="date" value={date} onChange={e => setDate(e.target.value)} />
+              <input className="mt-1 w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm" type="date" value={date} onChange={e => { setDate(e.target.value); setMonth(e.target.value.slice(0,7)); }} />
             </label>
             <label className="text-xs">{tx('শিফট / সময়', 'Session / Slot')}
               <select className="mt-1 w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2 text-sm" value={slot} onChange={e => setSlot(e.target.value)}>
@@ -202,7 +202,7 @@ export const DailyAttendanceManager: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold text-sm">{tx('মাসিক হাজিরা রিপোর্ট', 'Monthly attendance report')}</h3>
           <label className="text-xs flex items-center gap-2">{tx('মাস', 'Month')}
-            <input className="rounded-lg border border-slate-300 bg-transparent px-2 py-1.5 text-sm" type="month" value={date.slice(0,7)} onChange={e => { if (e.target.value) setDate(e.target.value + '-01'); }} />
+            <input className="rounded-lg border border-slate-300 bg-transparent px-2 py-1.5 text-sm" type="month" value={month} onChange={e => { if (e.target.value) setMonth(e.target.value); }} />
           </label>
         </div>
         {loading ? <p className="text-sm text-slate-500">{tx('লোড হচ্ছে…', 'Loading…')}</p> : recent.length === 0 ? <p className="text-sm text-slate-500">{tx('এই মাসে কোনো হাজিরা রেকর্ড নেই।', 'No attendance records for this month.')}</p> : role === 'student' ? (
