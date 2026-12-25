@@ -1,0 +1,131 @@
+name: Build Isolated PWA Staging Package
+
+on:
+  push:
+    branches:
+      - feat/pwa-waqt-foreground-audio
+    paths:
+      - '.github/workflows/pwa-staging-package.yml'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'tsconfig.json'
+      - 'index.html'
+      - 'tests/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout approved feature branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build Standard PWA for isolated /pwa-test/ path
+        env:
+          VITE_BASE_PATH: /pwa-test/
+        run: npm run build:standard
+
+      - name: Validate PWA base paths and required assets
+        run: |
+          test -s dist/index.html
+          test -s dist/manifest.webmanifest
+          test -s dist/sw.js
+          grep -q '/pwa-test/' dist/index.html
+          grep -q '/pwa-test/' dist/manifest.webmanifest
+          grep -q '/pwa-test/' dist/sw.js
+          find dist/assets -type f -print -quit | grep -q .
+          test ! -e dist/api/diagnose-index.php
+
+      - name: Assemble isolated staging folder and rollback guide
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, shutil, zipfile
+
+          root = Path.cwd()
+          dist = root / "dist"
+          stage = root / "tadabbur-pwa-staging"
+          if stage.exists():
+              shutil.rmtree(stage)
+          stage.mkdir()
+          for item in dist.iterdir():
+              target = stage / item.name
+              if item.is_dir():
+                  shutil.copytree(item, target)
+              else:
+                  shutil.copy2(item, target)
+
+          (stage / "STAGING-README-BN.txt").write_text("""Tadabburul Quran — Isolated PWA Staging
+
+নিরাপদ staging পরীক্ষা:
+1) cPanel File Manager খুলুন।
+2) Standard app-এর document root public_html/web-app-এর ভিতরে pwa-test নামে নতুন ফোল্ডার তৈরি করুন।
+3) প্রথমে ওই ফোল্ডারে cPanel Directory Privacy চালু করে password দিন। এটি live app-কে প্রভাবিত করবে না।
+4) এই ZIP-এর ভিতরের tadabbur-pwa-staging ফোল্ডারের সব contents pwa-test ফোল্ডারের ভিতরে Extract করুন। ZIP-এর wrapper folder-টি pwa-test-এর ভিতরে আরেকবার তৈরি করবেন না।
+5) https://tadabbur.vartexengg.com/pwa-test/ খুলুন এবং Settings-এ Waqt Audio test controls যাচাই করুন।
+6) পরীক্ষা চলাকালে browser tab খোলা ও দৃশ্যমান রাখুন। PWA background playback নিশ্চিত নয়।
+
+গুরুত্বপূর্ণ:
+- এটি শুধু /pwa-test/ path-এর জন্য build করা; live root app-এর জন্য নয়।
+- public_html/web-app-এর index.html, assets, sw.js বা manifest.webmanifest স্পর্শ করবেন না।
+- cPanel Directory Privacy চালু করার পর generated .htaccess ফাইল মুছবেন বা overwrite করবেন না।
+- API বা private data এখানে কপি করা হয়নি; staging app বিদ্যমান Standard API/asset paths ব্যবহার করতে পারে।
+""", encoding="utf-8")
+
+          (stage / "ROLLBACK-BN.txt").write_text("""STAGING ROLLBACK — live app untouched
+- cPanel File Manager-এ public_html/web-app/pwa-test খুলুন।
+- staging folder-টি pwa-test-disabled নাম দিয়ে Rename করুন, অথবা প্রয়োজন হলে পুরো pwa-test folder Delete করুন।
+- এতে live Tadabbur app (public_html/web-app root) পরিবর্তিত হবে না।
+- আবার পরীক্ষা করতে চাইলে pwa-test-disabled-কে pwa-test নাম দিন এবং নতুন staging build extract করুন।
+- যদি আগে থেকেই pwa-test folder-এ প্রয়োজনীয় ফাইল থাকে, extract করার আগে folder-টি pwa-test-backup-YYYYMMDD নামে Rename করুন; overwrite করবেন না।
+""", encoding="utf-8")
+
+          output = root / "tadabbur-pwa-staging.zip"
+          with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as z:
+              for p in sorted(stage.rglob("*")):
+                  if p.is_file():
+                      z.write(p, p.relative_to(root).as_posix())
+          with zipfile.ZipFile(output) as z:
+              bad = z.testzip()
+              assert bad is None, f"Corrupt ZIP member: {bad}"
+              names = z.namelist()
+              assert names and all(n.startswith("tadabbur-pwa-staging/") for n in names)
+              assert "tadabbur-pwa-staging/index.html" in names
+              assert "tadabbur-pwa-staging/sw.js" in names
+              assert "tadabbur-pwa-staging/manifest.webmanifest" in names
+              assert "tadabbur-pwa-staging/ROLLBACK-BN.txt" in names
+              assert not any("diagnose-index.php" in n for n in names)
+          sha = hashlib.sha256(output.read_bytes()).hexdigest()
+          (root / "tadabbur-pwa-staging.sha256").write_text(sha + "  tadabbur-pwa-staging.zip\n")
+          print(f"Validated isolated staging archive: {output.stat().st_size} bytes; SHA256={sha}")
+          PY
+
+      - name: Upload staging ZIP and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabbur-pwa-staging
+          path: |
+            tadabbur-pwa-staging.zip
+            tadabbur-pwa-staging.sha256
+          if-no-files-found: error
+          retention-days: 14
