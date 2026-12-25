@@ -24,7 +24,7 @@ README = """Tadabburul Quran — Isolated PWA Staging
 গুরুত্বপূর্ণ:
 - এটি শুধু /pwa-test/ path-এর জন্য build করা; live root app-এর জন্য নয়।
 - public_html/web-app-এর root index.html, assets, sw.js বা manifest.webmanifest স্পর্শ করবেন না।
-- cPanel Directory Privacy চালু করার পর generated .htaccess ফাইল মুছবেন বা overwrite করবেন না।
+- ZIP-এ থাকা root .htaccess নেই; cPanel Directory Privacy-এর generated .htaccess অক্ষত রাখুন।
 - API বা private data এই ZIP-এ নেই; app বিদ্যমান Standard API/asset paths ব্যবহার করতে পারে।
 """
 
