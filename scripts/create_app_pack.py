@@ -35,8 +35,8 @@ def build_pack() -> Path:
         "iconUrl": "https://tadabbur.vartexengg.com/pwa-512x512.png",
         "maskableIconUrl": "https://tadabbur.vartexengg.com/pwa-maskable-512x512.png",
         "splashScreenFadeOutDuration": 300,
-        "appVersionName": "1.0.0",
-        "appVersionCode": 1,
+        "appVersionName": "1.0.1",
+        "appVersionCode": 2,
         "shortcuts": [
             {
                 "name": "কোরআন পড়ুন",

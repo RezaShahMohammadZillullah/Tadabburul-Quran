@@ -123,6 +123,7 @@ export interface PrayerNotificationConfig {
   fardPrayers: boolean;
   sehriAlert: boolean;
   minutesBefore: number;
+  audioEnabled?: boolean;
   lastNotifiedKeys: Record<string, string>;
 }
 

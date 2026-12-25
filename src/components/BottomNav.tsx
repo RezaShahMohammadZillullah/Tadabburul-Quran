@@ -28,7 +28,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   return (
     <nav
       aria-label="Primary mobile navigation"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 pb-safe bg-white/95 dark:bg-[#0B1914]/95 backdrop-blur-md border-t border-emerald-950/10 dark:border-emerald-100/10"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/95 dark:bg-[#0B1914]/95 backdrop-blur-md border-t border-emerald-950/10 dark:border-emerald-100/10"
     >
       <div className="grid grid-cols-6 h-full max-w-lg mx-auto">
         {items.map((item) => {

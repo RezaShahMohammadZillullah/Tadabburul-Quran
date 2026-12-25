@@ -1,0 +1,64 @@
+name: Waqt audio feature verification
+
+on:
+  push:
+    branches:
+      - feat/waqt-synchronized-dua-adhan
+    paths:
+      - '.github/workflows/waqt-audio-ci.yml'
+      - 'src/**'
+      - 'android-prayer/**'
+      - 'public/audio/prayer/mecca-adhan-two-takbirs.mp3'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+  pull_request:
+    branches:
+      - Academy
+    paths:
+      - '.github/workflows/waqt-audio-ci.yml'
+      - 'src/utils/prayerAudioSchedule.ts'
+      - 'src/utils/dailyAzkarAudioSelection.ts'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Standard production build
+        run: npm run build:standard
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Package web assets and Adhan for Android
+        run: |
+          mkdir -p android-prayer/app/src/main/assets android-prayer/app/src/main/res/raw
+          cp -R dist/. android-prayer/app/src/main/assets/
+          cp public/audio/prayer/mecca-adhan-two-takbirs.mp3 android-prayer/app/src/main/res/raw/mecca_adhan_two_takbirs.mp3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Compile Android prayer audio app
+        run: gradle -p android-prayer :app:assembleDebug --no-daemon

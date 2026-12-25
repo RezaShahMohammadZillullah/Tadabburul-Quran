@@ -1,0 +1,75 @@
+name: Android Waqt audio APK
+
+on:
+  pull_request:
+    branches:
+      - Academy
+    paths:
+      - 'android-prayer/**'
+      - '.github/workflows/android-prayer-audio.yml'
+      - 'public/audio/prayer/mecca-adhan-two-takbirs.mp3'
+      - 'src/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+concurrency:
+  group: android-waqt-audio-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install web dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build Tadabbur web app
+        run: npm run build:standard
+      - name: Package web assets and Mecca Adhan
+        run: |
+          mkdir -p android-prayer/app/src/main/assets android-prayer/app/src/main/res/raw
+          cp -R dist/. android-prayer/app/src/main/assets/
+          cp public/audio/prayer/mecca-adhan-two-takbirs.mp3 android-prayer/app/src/main/res/raw/mecca_adhan_two_takbirs.mp3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle -p android-prayer :app:assembleDebug --no-daemon
+      - name: Create temporary CI-only release key
+        run: |
+          keytool -genkeypair -noprompt -v \
+            -keystore "$RUNNER_TEMP/ci-test-release.jks" \
+            -storetype JKS \
+            -storepass "ci-only-test-password" \
+            -keypass "ci-only-test-password" \
+            -alias tadabbur-release \
+            -keyalg RSA -keysize 3072 -validity 2 \
+            -dname "CN=Tadabbur CI Test"
+      - name: Build release variant with temporary CI key
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/ci-test-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ci-only-test-password
+        run: gradle -p android-prayer :app:assembleRelease --no-daemon
+      - name: Verify CI release APK signature
+        run: |
+          APK="android-prayer/app/build/outputs/apk/release/app-release.apk"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -s "$APK"
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tadabburul-quran-waqt-android-debug
+          path: android-prayer/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
