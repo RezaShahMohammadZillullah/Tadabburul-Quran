@@ -120,7 +120,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
         singleStudent.email, singleStudent.mobile, singleStudent.guardian_name,
         singleStudent.guardian_mobile, singleStudent.level,
       ];
-      const csv = '\\uFEFF' + [headers, values].map(line => line.map(csvCell).join(',')).join('\\r\\n');
+      const csv = '\uFEFF' + [headers, values].map(line => line.map(csvCell).join(',')).join('\r\n');
       const file = new File([csv], 'single-student-admission.csv', { type: 'text/csv;charset=utf-8' });
       const result = await upload('/student-credentials/import', file, {
         rosterRole: 'student',
