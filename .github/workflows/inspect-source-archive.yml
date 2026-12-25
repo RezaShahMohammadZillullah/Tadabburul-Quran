@@ -1,0 +1,25 @@
+name: Inspect source archive (temporary)
+
+on:
+  push:
+    branches:
+      - chore/inspect-main-source-archive
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify source archive
+        run: |
+          test -s "tadabburul-quran-github-source(10).zip"
+          unzip -t "tadabburul-quran-github-source(10).zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: main-source-archive-10
+          path: tadabburul-quran-github-source(10).zip
+          retention-days: 1
+          if-no-files-found: error
