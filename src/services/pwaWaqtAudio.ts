@@ -110,7 +110,7 @@ function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void>
     };
     const onEnded = () => finish();
     const onError = () => fail();
-    watchdog = window.setTimeout(fail, 30000);
+    watchdog = window.setTimeout(fail, Math.max(30000, clip.endMs - clip.startMs + 10000));
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
@@ -185,6 +185,11 @@ export class PwaWaqtAudioScheduler {
     const revision = ++this.syncRevision;
     const generation = this.generation;
     if (!this.unlocked || typeof document === 'undefined') return;
+    if (document.visibilityState !== 'visible') {
+      // Foreground-only promise: stop current playback as soon as the PWA is hidden.
+      this.stop();
+      return;
+    }
     const needsDua = events.some((event) => event.prayer === 'fajr' || event.prayer === 'maghrib');
     const prepared: PreparedWaqtDua<PreparedDua>[] = [];
     if (needsDua) {
