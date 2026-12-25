@@ -7,6 +7,7 @@ on:
       - feat/pwa-waqt-foreground-audio
     paths:
       - '.github/workflows/waqt-audio-ci.yml'
+      - 'scripts/build_pwa_staging_pack.py'
       - 'src/**'
       - 'android-prayer/**'
       - 'public/audio/prayer/mecca-adhan-two-takbirs.mp3'
@@ -67,6 +68,21 @@ jobs:
           gradle-version: '8.9'
       - name: Compile Android prayer audio app
         run: gradle -p android-prayer :app:assembleDebug --no-daemon
+      - name: Build Standard PWA for isolated staging path
+        env:
+          VITE_BASE_PATH: /pwa-test/
+        run: npm run build:standard
+      - name: Validate and package isolated PWA staging build
+        run: python3 scripts/build_pwa_staging_pack.py
+      - name: Upload PWA staging package
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabbur-pwa-staging
+          path: |
+            tadabbur-pwa-staging.zip
+            tadabbur-pwa-staging.sha256
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
