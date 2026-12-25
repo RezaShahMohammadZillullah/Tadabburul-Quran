@@ -177,6 +177,7 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
         <label className="block text-xs">{tx('Login Mobile (ঐচ্ছিক)','Login Mobile (optional)')}<input type="tel" className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.mobile} onChange={e=>setSingleStudent(s=>({...s,mobile:e.target.value}))}/></label>
         <label className="block text-xs">{tx('অভিভাবকের নাম','Guardian Name')}<input maxLength={120} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.guardian_name} onChange={e=>setSingleStudent(s=>({...s,guardian_name:e.target.value}))}/></label>
         <label className="block text-xs">{tx('অভিভাবকের মোবাইল','Guardian Mobile')}<input type="tel" className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.guardian_mobile} onChange={e=>setSingleStudent(s=>({...s,guardian_mobile:e.target.value}))}/></label>
+        <p className="sm:col-span-2 text-xs text-slate-500">{tx('Login-এর জন্য Email অথবা Mobile—অন্তত একটি আবশ্যক।','At least one login contact—Email or Mobile—is required.')}</p>
         <button type="submit" disabled={importBusy} className="sm:col-span-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{importBusy?tx('ভর্তি হচ্ছে…','Admitting…'):tx('শিক্ষার্থী ভর্তি করুন','Admit Student')}</button>
       </form>
     </div>
