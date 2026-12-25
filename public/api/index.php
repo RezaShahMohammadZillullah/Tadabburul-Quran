@@ -1145,6 +1145,7 @@ try {
             'mobile' => ['mobile','phone','mobile_no','mobile_number','phone_number'],
             'guardian_name' => ['guardian_name','guardian'],
             'guardian_mobile' => ['guardian_mobile','guardian_phone','guardian_mobile_no'],
+            'date_of_birth' => ['date_of_birth','dateofbirth','dob','birth_date'],
             'level' => ['level','class','student_level'],
             'specialty' => ['specialty','subject','expertise'],
         ];
@@ -1189,6 +1190,7 @@ try {
                 $level = null;
                 $guardianName = null;
                 $guardianPhone = null;
+                $dateOfBirth = null;
                 $specialty = null;
                 if ($rosterRole === 'student') {
                     $studentId = trim((string)($row['student_id'] ?? ''));
@@ -1201,6 +1203,16 @@ try {
                     $guardianPhoneRaw = trim((string)($row['guardian_mobile'] ?? ''));
                     $guardianPhone = $guardianPhoneRaw !== '' ? (preg_replace('/[^0-9+]/', '', $guardianPhoneRaw) ?? '') : null;
                     if ($guardianPhoneRaw !== '' && ($guardianPhone === '' || !preg_match('/^\\+?[0-9]{7,15}$/', $guardianPhone))) throw new RuntimeException('INVALID_GUARDIAN_MOBILE');
+                    $dateOfBirthRaw = trim((string)($row['date_of_birth'] ?? ''));
+                    if ($dateOfBirthRaw !== '') {
+                        $dob = DateTimeImmutable::createFromFormat('!Y-m-d', $dateOfBirthRaw);
+                        $dobErrors = DateTimeImmutable::getLastErrors();
+                        if (!$dob || ($dobErrors && ($dobErrors['warning_count'] > 0 || $dobErrors['error_count'] > 0)) ||
+                            $dob->format('Y-m-d') !== $dateOfBirthRaw || $dob > new DateTimeImmutable('today')) {
+                            throw new RuntimeException('INVALID_DATE_OF_BIRTH');
+                        }
+                        $dateOfBirth = $dateOfBirthRaw;
+                    }
                     if ($studentId !== '') {
                         $rollCheck = $db->prepare('SELECT 1 FROM student_profiles sp JOIN users u ON u.id=sp.user_id WHERE u.academy_id=? AND sp.roll=? LIMIT 1');
                         $rollCheck->execute([$academyId,$studentId]);
@@ -1221,8 +1233,8 @@ try {
 
                 if ($rosterRole === 'student') {
                     if ($studentId === '') $studentId = (string)$academy['code'] . '-S-' . str_pad((string)$userId, 6, '0', STR_PAD_LEFT);
-                    $db->prepare("INSERT INTO student_profiles(user_id,roll,level,status,guardian_name,guardian_phone)
-                        VALUES(?,?,?,'pending',?,?)")->execute([$userId,$studentId,$level,$guardianName,$guardianPhone]);
+                    $db->prepare("INSERT INTO student_profiles(user_id,roll,level,status,guardian_name,guardian_phone,date_of_birth)
+                        VALUES(?,?,?,'pending',?,?,?)")->execute([$userId,$studentId,$level,$guardianName,$guardianPhone,$dateOfBirth]);
                     $loginId = $studentId;
                 } else {
                     $db->prepare("INSERT INTO ustad_profiles(user_id,specialty,status) VALUES(?,?,'pending')")
