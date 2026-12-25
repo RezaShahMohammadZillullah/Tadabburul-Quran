@@ -128,9 +128,11 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       }, csrf);
       setRosterRole('student');
       setImportResult(result);
-      setNotice(result.created + 'টি student account তৈরি হয়েছে; Principal approval-এর পর সক্রিয় হবে।');
-      setSingleStudent({ student_id: '', full_name: '', date_of_birth: '', email: '', mobile: '', guardian_name: '', guardian_mobile: '', level: 'primary' });
-      await load();
+      setNotice(result.created + 'টি account তৈরি · ' + result.failed + 'টি ব্যর্থ। নতুন account Principal approval-এর পর সক্রিয় হবে।');
+      if (Number(result.created) > 0) {
+        setSingleStudent({ student_id: '', full_name: '', date_of_birth: '', email: '', mobile: '', guardian_name: '', guardian_mobile: '', level: 'primary' });
+        await load();
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : tx('শিক্ষার্থী ভর্তি সম্পন্ন হয়নি','Student admission failed'));
     } finally { setImportBusy(false); }
