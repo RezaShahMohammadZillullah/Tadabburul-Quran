@@ -92,7 +92,7 @@ function api_daily_attendance_report(PDO $db, array $user, string $month, string
          FROM student_daily_attendance d
          JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
          JOIN student_profiles sp ON sp.user_id=u.id
-         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<?
+         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<? AND u.status='approved' AND sp.status='active'
            {$slotSql}{$scopeSql}
          GROUP BY d.student_user_id, u.display_name, sp.roll
          ORDER BY sp.roll COLLATE NOCASE, u.display_name"
@@ -109,7 +109,7 @@ function api_daily_attendance_report(PDO $db, array $user, string $month, string
          FROM student_daily_attendance d
          JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
          JOIN student_profiles sp ON sp.user_id=u.id
-         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<?
+         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<? AND u.status='approved' AND sp.status='active'
            {$slotSql}{$scopeSql}
          ORDER BY d.attendance_date DESC, d.id DESC
          LIMIT 100"
@@ -135,7 +135,7 @@ if ($method === 'GET' && $path === 'attendance/daily') {
          FROM student_daily_attendance d
          JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
          JOIN student_profiles sp ON sp.user_id=u.id
-         WHERE d.academy_id=? AND d.attendance_date=? AND d.attendance_slot=?{$scopeSql}
+         WHERE d.academy_id=? AND d.attendance_date=? AND d.attendance_slot=? AND u.status='approved' AND sp.status='active'{$scopeSql}
          ORDER BY sp.roll COLLATE NOCASE, u.display_name"
     );
     $stmt->execute(array_merge([$academyId, $date, $slot], $scopeParams));
