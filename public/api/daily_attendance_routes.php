@@ -70,7 +70,7 @@ function api_daily_attendance_scope(array $user): array {
 }
 
 function api_daily_attendance_report(PDO $db, array $user, string $month, string $slot): array {
-    if (!preg_match('/^\d{4}-\d{2}$/', $month)) api_error('INVALID_ATTENDANCE_MONTH', 422);
+    if (!preg_match('/^\\d{4}-\\d{2}$/', $month)) api_error('INVALID_ATTENDANCE_MONTH', 422);
     $start = $month . '-01';
     $startDate = DateTimeImmutable::createFromFormat('!Y-m-d', $start);
     if (!$startDate || $startDate->format('Y-m-d') !== $start) api_error('INVALID_ATTENDANCE_MONTH', 422);
@@ -78,26 +78,30 @@ function api_daily_attendance_report(PDO $db, array $user, string $month, string
     $academyId = (int) $user['academy_id'];
     [$scopeSql, $scopeParams] = api_daily_attendance_scope($user);
     $slotSql = $slot === 'all' ? '' : ' AND d.attendance_slot = ?';
-    $params = [$academyId, $start, $end];
-    if ($slot !== 'all') $params[] = $slot;
-    if ($scopeParams) array_push($params, ...$scopeParams);
 
+    // Start from active students so the report also shows students with zero recorded attendance.
+    $summaryParams = [$start, $end];
+    if ($slot !== 'all') $summaryParams[] = $slot;
+    $summaryParams[] = $academyId;
+    if ($scopeParams) array_push($summaryParams, ...$scopeParams);
     $stmt = $db->prepare(
-        "SELECT d.student_user_id, u.display_name, sp.roll,
-                COUNT(*) AS total,
+        "SELECT u.id AS student_user_id, u.display_name, sp.roll,
+                COUNT(d.id) AS total,
                 SUM(CASE WHEN d.status='present' THEN 1 ELSE 0 END) AS present,
                 SUM(CASE WHEN d.status='absent' THEN 1 ELSE 0 END) AS absent,
                 SUM(CASE WHEN d.status='late' THEN 1 ELSE 0 END) AS late,
                 SUM(CASE WHEN d.status='excused' THEN 1 ELSE 0 END) AS excused
-         FROM student_daily_attendance d
-         JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
+         FROM users u
          JOIN student_profiles sp ON sp.user_id=u.id
-         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<? AND u.status='approved' AND sp.status='active'
-           {$slotSql}{$scopeSql}
-         GROUP BY d.student_user_id, u.display_name, sp.roll
+         LEFT JOIN student_daily_attendance d
+           ON d.academy_id=u.academy_id AND d.student_user_id=u.id
+          AND d.attendance_date>=? AND d.attendance_date<?{$slotSql}
+         WHERE u.academy_id=? AND u.role='student'
+           AND u.status='approved' AND sp.status='active'{$scopeSql}
+         GROUP BY u.id, u.display_name, sp.roll
          ORDER BY sp.roll COLLATE NOCASE, u.display_name"
     );
-    $stmt->execute($params);
+    $stmt->execute($summaryParams);
     $summary = $stmt->fetchAll();
 
     $recentParams = [$academyId, $start, $end];
@@ -109,8 +113,8 @@ function api_daily_attendance_report(PDO $db, array $user, string $month, string
          FROM student_daily_attendance d
          JOIN users u ON u.id=d.student_user_id AND u.academy_id=d.academy_id
          JOIN student_profiles sp ON sp.user_id=u.id
-         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<? AND u.status='approved' AND sp.status='active'
-           {$slotSql}{$scopeSql}
+         WHERE d.academy_id=? AND d.attendance_date>=? AND d.attendance_date<?
+           AND u.status='approved' AND sp.status='active'{$slotSql}{$scopeSql}
          ORDER BY d.attendance_date DESC, d.id DESC
          LIMIT 100"
     );
