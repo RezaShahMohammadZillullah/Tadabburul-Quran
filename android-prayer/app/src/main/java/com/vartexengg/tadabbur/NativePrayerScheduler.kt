@@ -61,6 +61,48 @@ class NativePrayerScheduler(private val context: Context) {
         }
     }
 
+    fun testSequence(candidatesPayload: String) {
+        // Enter foreground immediately while the Activity is visible. Audio preparation can
+        // take time on a first run; starting the service only after network work risks Android
+        // rejecting a late foreground-service start.
+        try {
+            context.startForegroundService(
+                Intent(context, PrayerPlaybackService::class.java).putExtra("prepare_only", true)
+            )
+        } catch (error: Exception) {
+            prefs.edit().putString("last_test_status", "error:${error.message}").apply()
+            AudioDiagnostics.report(context, "অডিও সার্ভিস চালু করা যায়নি", error)
+            return
+        }
+        worker.execute {
+            try {
+                val candidates = JSONArray(candidatesPayload)
+                val dua = prepareRandomDua(candidates)
+                    ?: throw IllegalStateException("No playable Arabic Dua is available")
+                val event = JSONObject()
+                    .put("id", "manual-fajr-test")
+                    .put("prayer", "fajr")
+                    .put("playAt", System.currentTimeMillis())
+                    .put("dua", dua)
+                    .put("isTest", true)
+                // The service is already foreground, so this is a normal command to the
+                // running service rather than a delayed foreground-service launch.
+                context.startService(
+                    Intent(context, PrayerPlaybackService::class.java)
+                        .putExtra("event_json", event.toString())
+                )
+                prefs.edit().putString("last_test_status", "started").apply()
+            } catch (error: Exception) {
+                prefs.edit().putString("last_test_status", "error:${error.message}").apply()
+                AudioDiagnostics.report(context, "Dua-র অডিও প্রস্তুত করা যায়নি। ইন্টারনেট সংযোগ দেখুন", error)
+                // A failed test must not cut off a real Waqt playback.
+                if (!PrayerPlaybackService.isPlayingEvent) {
+                    context.stopService(Intent(context, PrayerPlaybackService::class.java))
+                }
+            }
+        }
+    }
+
     fun cancelAll() {
         cancelPendingAlarms()
         context.stopService(Intent(context, PrayerPlaybackService::class.java))

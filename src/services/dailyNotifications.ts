@@ -6,6 +6,7 @@ import {
 } from '../types/app';
 import { toLocalizedDigits } from '../utils/astronomy';
 import { getCachedVerses } from './offlineDb';
+import { getNativeNotificationPermission, isNativePrayerAudioAvailable, requestNativeNotificationPermission } from './nativePrayerAudio';
 
 const APP_BASE_PATH = import.meta.env.BASE_URL;
 const appAssetUrl = (path: string) => `${APP_BASE_PATH}${path.startsWith('/') ? path.slice(1) : path}`;
@@ -17,6 +18,9 @@ export type NotificationPermState =
   | 'unsupported';
 
 export function getNotificationPermission(): NotificationPermState {
+  // Android WebView's Notification.permission does not reliably mirror the app-level
+  // POST_NOTIFICATIONS permission. Use the native permission source in the APK.
+  if (isNativePrayerAudioAvailable()) return getNativeNotificationPermission();
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }
@@ -24,6 +28,10 @@ export function getNotificationPermission(): NotificationPermState {
 }
 
 export async function requestDailyNotificationPermission(): Promise<NotificationPermState> {
+  if (isNativePrayerAudioAvailable()) {
+    const nativeState = getNativeNotificationPermission();
+    return nativeState === 'granted' ? 'granted' : requestNativeNotificationPermission();
+  }
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
   }

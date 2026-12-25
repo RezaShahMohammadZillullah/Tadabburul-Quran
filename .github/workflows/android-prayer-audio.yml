@@ -1,6 +1,9 @@
 name: Android Waqt audio APK
 
 on:
+  push:
+    branches:
+      - fix/android-immersive-test-alert
   pull_request:
     branches:
       - Academy

@@ -24,9 +24,10 @@ import {
 } from 'lucide-react';
 import { PRESET_CITIES } from '../data/cities';
 import { getDailyAyahForDate } from '../data/dailyAyahs';
+import { DAILY_AZKAR } from '../data/dailyAzkar';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS } from '../i18n/translations';
 import { getNotificationPermission } from '../services/dailyNotifications';
-import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions } from '../services/nativePrayerAudio';
+import { isNativePrayerAudioAvailable, requestNativePrayerAudioPermissions, sendNativePrayerTestNotification, testNativeFajrSequence } from '../services/nativePrayerAudio';
 import {
   clearAllOfflineData,
   getOfflineStats,
@@ -752,7 +753,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             disabled={!isNativePrayerAudioAvailable()}
             onClick={() => {
               const enabled = !prayerNotifConfig.audioEnabled;
-              if (enabled) requestNativePrayerAudioPermissions();
+              if (enabled) {
+                const permission = requestNativePrayerAudioPermissions();
+                if (permission !== 'ready') {
+                  setPrayerTestNotice(lang === 'bn' ? 'Android-এর প্রয়োজনীয় Permission দিন, তারপর আবার চালু করুন।' : 'Grant the required Android permissions, then enable again.');
+                  window.setTimeout(() => setPrayerTestNotice(null), 4500);
+                  return;
+                }
+              }
               onChangePrayerNotifConfig({ ...prayerNotifConfig, audioEnabled: enabled });
             }}
             className={`shrink-0 min-h-[40px] px-4 rounded-xl text-xs font-bold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -772,13 +780,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (prayerNotifConfig.enabled) {
                 onChangePrayerNotifConfig({ ...prayerNotifConfig, enabled: false });
               } else {
-                const ok = await onEnableDailyNotif();
-                setPermStatus(getNotificationPermission());
-                if (ok) {
-                  onChangePrayerNotifConfig({ ...prayerNotifConfig, enabled: true });
+                if (isNativePrayerAudioAvailable()) {
+                  const permission = requestNativePrayerAudioPermissions();
+                  if (permission === 'ready') {
+                    onChangePrayerNotifConfig({ ...prayerNotifConfig, enabled: true });
+                  } else {
+                    setPrayerTestNotice(lang === 'bn' ? 'Android-এর Permission সম্পন্ন করুন, তারপর আবার চালু করুন।' : 'Complete Android permissions, then enable again.');
+                    window.setTimeout(() => setPrayerTestNotice(null), 4500);
+                  }
                 } else {
-                  setPrayerTestNotice(tp.dailyNotifDeniedToast);
-                  window.setTimeout(() => setPrayerTestNotice(null), 4000);
+                  const ok = await onEnableDailyNotif();
+                  setPermStatus(getNotificationPermission());
+                  if (ok) onChangePrayerNotifConfig({ ...prayerNotifConfig, enabled: true });
+                  else {
+                    setPrayerTestNotice(tp.dailyNotifDeniedToast);
+                    window.setTimeout(() => setPrayerTestNotice(null), 4000);
+                  }
                 }
               }
             }}
@@ -871,16 +888,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             onClick={async () => {
-              let allowed = permStatus === 'granted';
-              if (!allowed) {
-                allowed = await onEnableDailyNotif();
-                setPermStatus(getNotificationPermission());
-              }
-              if (allowed) {
-                const sent = await onSendTestPrayerNotif();
-                setPrayerTestNotice(sent ? t.prayerNotifSentToast : tp.dailyNotifDeniedToast);
+              if (isNativePrayerAudioAvailable()) {
+                const status = sendNativePrayerTestNotification();
+                setPrayerTestNotice(status === 'sent' ? t.prayerNotifSentToast : tp.dailyNotifDeniedToast);
               } else {
-                setPrayerTestNotice(tp.dailyNotifDeniedToast);
+                let allowed = permStatus === 'granted';
+                if (!allowed) {
+                  allowed = await onEnableDailyNotif();
+                  setPermStatus(getNotificationPermission());
+                }
+                if (allowed) {
+                  const sent = await onSendTestPrayerNotif();
+                  setPrayerTestNotice(sent ? t.prayerNotifSentToast : tp.dailyNotifDeniedToast);
+                } else {
+                  setPrayerTestNotice(tp.dailyNotifDeniedToast);
+                }
               }
               window.setTimeout(() => setPrayerTestNotice(null), 4000);
             }}
@@ -889,6 +911,31 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Send className="w-3.5 h-3.5" />
             <span>{t.prayerNotifTest}</span>
           </button>
+
+          {isNativePrayerAudioAvailable() && (
+            <button
+              type="button"
+              onClick={() => {
+                const candidates = DAILY_AZKAR.filter((item) => item.audioVerses.length > 0).map((item) => ({
+                  id: item.id,
+                  segments: item.audioVerses.map((segment) => ({
+                    ch: segment.ch, v: segment.v, wFrom: segment.wFrom, wTo: segment.wTo,
+                  })),
+                }));
+                const status = testNativeFajrSequence(candidates);
+                setPrayerTestNotice(
+                  status === 'preparing'
+                    ? (lang === 'bn' ? 'Fajr Dua প্রস্তুত হচ্ছে; এরপর ৫০০ ms বিরতিতে Adhan বাজবে।' : 'Preparing Fajr Dua, followed by Adhan after 500 ms.')
+                    : (lang === 'bn' ? 'Audio test চালু হয়নি। Notification Permission পরীক্ষা করুন।' : 'Audio test could not start. Check notification permission.')
+                );
+                window.setTimeout(() => setPrayerTestNotice(null), 5500);
+              }}
+              className="min-h-[44px] px-4 rounded-xl border border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'Test Fajr Sequence (Dua + Adhan)' : 'Test Fajr Sequence (Dua + Adhan)'}</span>
+            </button>
+          )}
 
           <button
             type="button"
