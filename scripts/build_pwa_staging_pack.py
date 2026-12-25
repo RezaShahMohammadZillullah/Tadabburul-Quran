@@ -24,8 +24,9 @@ README = """Tadabburul Quran — Isolated PWA Staging
 গুরুত্বপূর্ণ:
 - এটি শুধু /pwa-test/ path-এর জন্য build করা; live root app-এর জন্য নয়।
 - public_html/web-app-এর root index.html, assets, sw.js বা manifest.webmanifest স্পর্শ করবেন না।
-- ZIP-এ থাকা root .htaccess নেই; cPanel Directory Privacy-এর generated .htaccess অক্ষত রাখুন।
-- API বা private data এই ZIP-এ নেই; app বিদ্যমান Standard API/asset paths ব্যবহার করতে পারে।
+- ZIP-এ root .htaccess নেই; cPanel Directory Privacy-এর generated .htaccess অক্ষত থাকবে।
+- api/.htaccess শুধু staging-এর API routing-এর জন্য রাখা হয়েছে; এটি root privacy file নয়।
+- private database/configuration এই ZIP-এ নেই।
 """
 
 ROLLBACK = """STAGING ROLLBACK — live app untouched
@@ -54,9 +55,17 @@ def main() -> None:
     if STAGE.exists():
         shutil.rmtree(STAGE)
     shutil.copytree(DIST, STAGE)
-    # The source build may contain a temporary diagnostic PHP file; never ship it in staging.
+
+    # Never ship the build's root .htaccess: cPanel Directory Privacy creates
+    # its own file in pwa-test and extraction must not overwrite that protection.
+    root_htaccess = STAGE / ".htaccess"
+    if root_htaccess.exists():
+        root_htaccess.unlink()
+
+    # The source build may contain a temporary diagnostic PHP file; never ship it.
     for diagnostic in STAGE.rglob("diagnose-index.php"):
         diagnostic.unlink()
+
     (STAGE / "STAGING-README-BN.txt").write_text(README, encoding="utf-8")
     (STAGE / "ROLLBACK-BN.txt").write_text(ROLLBACK, encoding="utf-8")
 
@@ -84,6 +93,8 @@ def main() -> None:
             raise SystemExit("Missing ZIP members: " + ", ".join(sorted(missing)))
         if not names or any(not n.startswith("tadabbur-pwa-staging/") for n in names):
             raise SystemExit("Unsafe ZIP layout: files must stay inside the staging wrapper.")
+        if "tadabbur-pwa-staging/.htaccess" in names:
+            raise SystemExit("Forbidden root .htaccess found; preserve cPanel Directory Privacy.")
         if any("diagnose-index.php" in n for n in names):
             raise SystemExit("Forbidden diagnostic PHP file found in ZIP.")
 
