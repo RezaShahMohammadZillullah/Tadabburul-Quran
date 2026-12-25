@@ -67,6 +67,9 @@ jobs:
       - name: PHP API smoke tests
         run: bash tests/php_api_smoke.sh
 
+      - name: Daily Hajira tenant isolation smoke test
+        run: php tests/daily_attendance_smoke.php
+
       - name: Staging deploy and SQLite rollback integration test
         run: php tests/staging_deploy_integration.php
 
