@@ -35,6 +35,10 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
   const [targetAcademyCode, setTargetAcademyCode] = useState(defaultAcademyCode);
   const [importBusy, setImportBusy] = useState(false);
   const [importResult, setImportResult] = useState<any|null>(null);
+  const [singleStudent, setSingleStudent] = useState({
+    student_id: '', full_name: '', date_of_birth: '', email: '', mobile: '',
+    guardian_name: '', guardian_mobile: '', level: 'primary',
+  });
   useEffect(() => { if (defaultAcademyCode) setTargetAcademyCode(defaultAcademyCode); }, [defaultAcademyCode]);
 
   const load = useCallback(async () => {
@@ -65,10 +69,10 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
 
   const downloadTemplate = () => {
     const headers = rosterRole === 'student'
-      ? ['student_id','full_name','email','mobile','guardian_name','guardian_mobile','level']
+      ? ['student_id','full_name','date_of_birth','email','mobile','guardian_name','guardian_mobile','level']
       : ['full_name','email','mobile','specialty'];
     const sample = rosterRole === 'student'
-      ? ['',tx('শিক্ষার্থীর নাম','Student Name'),'parent@example.com','',tx('অভিভাবকের নাম','Guardian Name'),'','primary']
+      ? ['',tx('শিক্ষার্থীর নাম','Student Name'),'','parent@example.com','',tx('অভিভাবকের নাম','Guardian Name'),'','primary']
       : [tx('উস্তাদের নাম','Ustad Name'),'ustad@example.com','',tx('কুরআন / হিফজ','Quran / Hifz')];
     const csv = '\uFEFF' + [headers,sample].map(line => line.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
@@ -95,6 +99,42 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       setError(message === 'XLSX_IMPORT_UNAVAILABLE'
         ? 'এই cPanel PHP-তে ZIP/XML extension চালু নেই। cPanel → Select PHP Version → Extensions থেকে zip ও xml চালু করুন, অথবা CSV Import করুন।'
         : message);
+    } finally { setImportBusy(false); }
+  };
+
+  const createSingleStudent = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (role === 'vartex_admin' && !targetAcademyCode.trim()) {
+      setError('ভর্তি সম্পন্ন করতে Target Academy Code লিখুন।');
+      return;
+    }
+    if (!singleStudent.email.trim() && !singleStudent.mobile.trim()) {
+      setError('শিক্ষার্থীর Login Email অথবা Mobile দিতে হবে।');
+      return;
+    }
+    setImportBusy(true); setError(''); setNotice(''); setImportResult(null);
+    try {
+      const headers = ['student_id','full_name','date_of_birth','email','mobile','guardian_name','guardian_mobile','level'];
+      const values = [
+        singleStudent.student_id, singleStudent.full_name, singleStudent.date_of_birth,
+        singleStudent.email, singleStudent.mobile, singleStudent.guardian_name,
+        singleStudent.guardian_mobile, singleStudent.level,
+      ];
+      const csv = '\uFEFF' + [headers, values].map(line => line.map(csvCell).join(',')).join('\r\n');
+      const file = new File([csv], 'single-student-admission.csv', { type: 'text/csv;charset=utf-8' });
+      const result = await upload('/student-credentials/import', file, {
+        rosterRole: 'student',
+        academyCode: targetAcademyCode.trim().toUpperCase(),
+      }, csrf);
+      setRosterRole('student');
+      setImportResult(result);
+      setNotice(result.created + 'টি account তৈরি · ' + result.failed + 'টি ব্যর্থ। নতুন account Principal approval-এর পর সক্রিয় হবে।');
+      if (Number(result.created) > 0) {
+        setSingleStudent({ student_id: '', full_name: '', date_of_birth: '', email: '', mobile: '', guardian_name: '', guardian_mobile: '', level: 'primary' });
+        await load();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : tx('শিক্ষার্থী ভর্তি সম্পন্ন হয়নি','Student admission failed'));
     } finally { setImportBusy(false); }
   };
 
@@ -125,18 +165,34 @@ export const StudentCredentialsManager: React.FC<{role: CredentialsRole; csrf: s
       <div><h2 className="font-bold">{tx('শিক্ষার্থীর তথ্য ও লগইন ব্যবস্থাপনা','Student Credentials Management')}</h2><p className="text-xs text-slate-500">{role === 'vartex_admin' ? tx('সব একাডেমির শিক্ষার্থী','Students across all academies') : tx('শুধু আপনার একাডেমির শিক্ষার্থী','Students in your academy')} · {filtered.length} / {rows.length} জন</p></div>
       <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={() => void load()} disabled={loading}>{tx('রিফ্রেশ','Refresh')}</button><button type="button" className="rounded-lg border border-emerald-700 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200" onClick={exportCsv} disabled={loading || filtered.length === 0}>{tx('Excel / CSV এক্সপোর্ট','Excel / CSV Export')}</button></div>
     </div>
+    {role === 'vartex_admin' && <label className="block text-xs">{tx('লক্ষ্য একাডেমি কোড','Target Academy Code')}<input className="mt-1 block rounded-lg border px-3 py-2 text-sm uppercase dark:bg-slate-800" value={targetAcademyCode} onChange={e=>setTargetAcademyCode(e.target.value.toUpperCase())} placeholder="MDOHS-2026"/></label>}
+    <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 p-3 space-y-3">
+      <div><h3 className="font-semibold">{tx('একজন শিক্ষার্থী ভর্তি','Single Student Admission')}</h3><p className="text-xs text-slate-500">{tx('নাম, জন্মতারিখ ও Login যোগাযোগ দিয়ে একজন শিক্ষার্থী যোগ করুন। অ্যাকাউন্ট Principal অনুমোদনের অপেক্ষায় থাকবে।','Add one student with name, date of birth and login contact. The account remains pending until Principal approval.')}</p></div>
+      <form onSubmit={createSingleStudent} className="grid sm:grid-cols-2 gap-2">
+        <label className="block text-xs">{tx('শিক্ষার্থীর নাম','Student Name')}<input required maxLength={120} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.full_name} onChange={e=>setSingleStudent(s=>({...s,full_name:e.target.value}))}/></label>
+        <label className="block text-xs">{tx('শিক্ষার্থী আইডি / রোল (ঐচ্ছিক)','Student ID / Roll (optional)')}<input maxLength={50} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.student_id} onChange={e=>setSingleStudent(s=>({...s,student_id:e.target.value}))}/></label>
+        <label className="block text-xs">{tx('জন্মতারিখ','Date of Birth')}<input required type="date" max={new Date().toISOString().slice(0,10)} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.date_of_birth} onChange={e=>setSingleStudent(s=>({...s,date_of_birth:e.target.value}))}/></label>
+        <label className="block text-xs">{tx('স্তর','Level')}<select className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.level} onChange={e=>setSingleStudent(s=>({...s,level:e.target.value}))}><option value="primary">{tx('প্রাথমিক','Primary')}</option><option value="mid">{tx('মধ্যম','Intermediate')}</option><option value="pro">{tx('উন্নত','Advanced')}</option></select></label>
+        <label className="block text-xs">{tx('Login Email (ঐচ্ছিক)','Login Email (optional)')}<input type="email" className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.email} onChange={e=>setSingleStudent(s=>({...s,email:e.target.value}))}/></label>
+        <label className="block text-xs">{tx('Login Mobile (ঐচ্ছিক)','Login Mobile (optional)')}<input type="tel" className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.mobile} onChange={e=>setSingleStudent(s=>({...s,mobile:e.target.value}))}/></label>
+        <label className="block text-xs">{tx('অভিভাবকের নাম','Guardian Name')}<input maxLength={120} className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.guardian_name} onChange={e=>setSingleStudent(s=>({...s,guardian_name:e.target.value}))}/></label>
+        <label className="block text-xs">{tx('অভিভাবকের মোবাইল','Guardian Mobile')}<input type="tel" className="mt-1 w-full rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={singleStudent.guardian_mobile} onChange={e=>setSingleStudent(s=>({...s,guardian_mobile:e.target.value}))}/></label>
+        <p className="sm:col-span-2 text-xs text-slate-500">{tx('Login-এর জন্য Email অথবা Mobile—অন্তত একটি আবশ্যক।','At least one login contact—Email or Mobile—is required.')}</p>
+        <button type="submit" disabled={importBusy} className="sm:col-span-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{importBusy?tx('ভর্তি হচ্ছে…','Admitting…'):tx('শিক্ষার্থী ভর্তি করুন','Admit Student')}</button>
+      </form>
+    </div>
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-3">
       <div><h3 className="font-semibold">{tx('একসঙ্গে শিক্ষার্থী / উস্তাদ আমদানি','Bulk Student / Ustad Import')}</h3><p className="text-xs text-slate-500">{tx('CSV অথবা Excel (.xlsx, প্রথম Sheet) থেকে সর্বোচ্চ ১০০টি সারি ও ৫ MB ফাইল আমদানি করুন। নতুন অ্যাকাউন্ট অনুমোদনের অপেক্ষায় থাকবে এবং Principal অনুমোদনের পর সক্রিয় হবে।','Import up to 100 rows from CSV or Excel (.xlsx, first sheet), with a 5 MB file limit. New accounts remain pending until approved by the Principal.')}</p></div>
       <div className="flex flex-wrap gap-2 items-end">
         <label className="block text-xs">{tx('কোন তালিকা আমদানি করবেন?','Which roster do you want to import?')}<select className="mt-1 block rounded-lg border px-3 py-2 text-sm dark:bg-slate-800" value={rosterRole} onChange={e=>{setRosterRole(e.target.value as 'student'|'ustad');setImportResult(null);}}><option value="student">{tx('শিক্ষার্থী','Student')}</option><option value="ustad">{tx('উস্তাদ','Ustad')}</option></select></label>
-        {role === 'vartex_admin' && <label className="block text-xs">{tx('লক্ষ্য একাডেমি কোড','Target Academy Code')}<input className="mt-1 block rounded-lg border px-3 py-2 text-sm uppercase dark:bg-slate-800" value={targetAcademyCode} onChange={e=>setTargetAcademyCode(e.target.value.toUpperCase())} placeholder="MDOHS-2026"/></label>}
+
         <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={downloadTemplate}>{tx('CSV নমুনা ডাউনলোড','Download CSV Template')}</button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e=>{setRosterFile(e.target.files?.[0]||null);setImportResult(null);}} className="min-w-0 flex-1 text-sm"/>
         <button type="button" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm text-white disabled:opacity-50" disabled={!rosterFile||importBusy} onClick={()=>void importRoster()}>{importBusy?tx('আমদানি হচ্ছে…','Importing…'):tx('তালিকা আমদানি','Import Roster')}</button>
       </div>
-      <p className="text-xs text-slate-500">{rosterRole==='student'?'Student columns: student_id (optional; blank হলে auto-generate), full_name, email, mobile, guardian_name, guardian_mobile, level (primary / mid / pro).':'Ustad columns: full_name, email, mobile, specialty. Ustad ID স্বয়ংক্রিয়ভাবে তৈরি হবে।'} Email অথবা Mobile—অন্তত একটি দিতে হবে। Student accounts একই অভিভাবকের Email/Mobile share করতে পারবে।</p>
+      <p className="text-xs text-slate-500">{rosterRole==='student'?'Student columns: student_id (optional), full_name, date_of_birth (YYYY-MM-DD, optional), email, mobile, guardian_name, guardian_mobile, level (primary / mid / pro).':'Ustad columns: full_name, email, mobile, specialty. Ustad ID স্বয়ংক্রিয়ভাবে তৈরি হবে।'} Email অথবা Mobile—অন্তত একটি দিতে হবে। Student accounts একই অভিভাবকের Email/Mobile share করতে পারবে।</p>
       {importResult && <div className="space-y-2 rounded-lg bg-slate-50 dark:bg-slate-800 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><strong>{tx('আমদানির ফলাফল','Import Result')}: {importResult.created} {tx('তৈরি','Created')} · {importResult.failed} {tx('ব্যর্থ','Failed')}</strong><button type="button" className="rounded-lg border px-3 py-1.5 text-xs" disabled={!importResult.credentials?.length} onClick={downloadImportCredentials}>{tx('একবারের লগইন তথ্য ডাউনলোড','Download one-time credentials')}</button></div>
         {!!importResult.credentials?.length && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr><th className="p-1 text-left">{tx('নাম','Name')}</th><th className="p-1 text-left">{tx('শিক্ষার্থী / উস্তাদ আইডি','Student / Ustad ID')}</th><th className="p-1 text-left">{tx('লগইন যোগাযোগ','Login Contact')}</th><th className="p-1 text-left">{tx('অস্থায়ী পাসওয়ার্ড','Temporary Password')}</th></tr></thead><tbody>{importResult.credentials.map((row:any,i:number)=><tr key={row.loginId+'-'+i} className="border-t"><td className="p-1">{row.name}</td><td className="p-1 font-mono">{row.loginId}</td><td className="p-1">{row.email || row.mobile || '—'}</td><td className="p-1 font-mono select-all">{row.temporaryPassword}</td></tr>)}</tbody></table></div>}
