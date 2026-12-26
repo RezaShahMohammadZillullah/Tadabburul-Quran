@@ -4,8 +4,10 @@ on:
   push:
     branches:
       - feat/waqt-synchronized-dua-adhan
+      - feat/pwa-waqt-foreground-audio
     paths:
       - '.github/workflows/waqt-audio-ci.yml'
+      - 'scripts/build_pwa_staging_pack.py'
       - 'src/**'
       - 'android-prayer/**'
       - 'public/audio/prayer/mecca-adhan-two-takbirs.mp3'
@@ -17,6 +19,7 @@ on:
   pull_request:
     branches:
       - Academy
+      - fix/android-branding-home-banner
     paths:
       - '.github/workflows/waqt-audio-ci.yml'
       - 'src/utils/prayerAudioSchedule.ts'
@@ -56,9 +59,34 @@ jobs:
         run: |
           mkdir -p android-prayer/app/src/main/assets android-prayer/app/src/main/res/raw
           cp -R dist/. android-prayer/app/src/main/assets/
+          # The temporary Academy diagnostic was removed from live hosting; never ship it inside the Android WebView assets.
+          rm -f android-prayer/app/src/main/assets/api/diagnose-index.php
+          test ! -e android-prayer/app/src/main/assets/api/diagnose-index.php
           cp public/audio/prayer/mecca-adhan-two-takbirs.mp3 android-prayer/app/src/main/res/raw/mecca_adhan_two_takbirs.mp3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Compile Android prayer audio app
         run: gradle -p android-prayer :app:assembleDebug --no-daemon
+      - name: Build Standard PWA for isolated staging path
+        env:
+          VITE_BASE_PATH: /pwa-test/
+        run: npm run build:standard
+      - name: Validate and package isolated PWA staging build
+        run: python3 scripts/build_pwa_staging_pack.py
+      - name: Upload PWA staging package
+        uses: actions/upload-artifact@v4
+        with:
+          name: tadabbur-pwa-staging
+          path: |
+            tadabbur-pwa-staging.zip
+            tadabbur-pwa-staging.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: waqt-audio-debug-apk
+          path: android-prayer/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
