@@ -80,7 +80,7 @@ async function prepareCandidate(candidate: WaqtCandidate): Promise<PreparedWaqtD
   return { id: candidate.id, durationMs, value: { id: candidate.id, segments: clips } };
 }
 
-function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void> {
+function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let watchdog = 0;
@@ -90,6 +90,7 @@ function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void>
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
       audio.removeEventListener('loadedmetadata', begin);
+      signal.removeEventListener('abort', onAbort);
     };
     const finish = () => {
       if (settled) return;
@@ -110,10 +111,16 @@ function playRange(audio: HTMLAudioElement, clip: WaqtAudioRange): Promise<void>
     };
     const onEnded = () => finish();
     const onError = () => fail();
+    const onAbort = () => finish();
     watchdog = window.setTimeout(fail, Math.max(30000, clip.endMs - clip.startMs + 10000));
     audio.addEventListener('timeupdate', onTime);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('error', onError);
+    signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) {
+      finish();
+      return;
+    }
     const begin = () => {
       audio.currentTime = clip.startMs / 1000;
       audio.play().catch(fail);
@@ -137,6 +144,12 @@ export class PwaWaqtAudioScheduler {
   private generation = 0;
   private syncRevision = 0;
   private unlocked = false;
+  private playbackAbortController: AbortController | null = null;
+
+  private abortPlayback(): void {
+    this.playbackAbortController?.abort();
+    this.playbackAbortController = null;
+  }
 
   async enableFromUserGesture(): Promise<boolean> {
     if (typeof Audio === 'undefined') return false;
@@ -164,6 +177,7 @@ export class PwaWaqtAudioScheduler {
     if (!this.unlocked) return false;
     this.generation += 1;
     this.cancelTimers();
+    this.abortPlayback();
     this.activeAudio?.pause();
     const generation = this.generation;
     const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
@@ -178,6 +192,7 @@ export class PwaWaqtAudioScheduler {
     if (!this.unlocked) return false;
     this.generation += 1;
     this.cancelTimers();
+    this.abortPlayback();
     this.activeAudio?.pause();
     const generation = this.generation;
     void this.playSequence(null, Date.now(), generation);
@@ -230,6 +245,7 @@ export class PwaWaqtAudioScheduler {
     this.generation += 1;
     this.syncRevision += 1;
     this.cancelTimers();
+    this.abortPlayback();
     this.activeAudio?.pause();
   }
 
@@ -240,38 +256,61 @@ export class PwaWaqtAudioScheduler {
 
   private async playSequence(dua: PreparedDua | null, waqt: number, generation: number): Promise<void> {
     if (generation !== this.generation || document.visibilityState !== 'visible') return;
-    if (dua) {
-      try {
-        for (const clip of dua.segments) {
-          if (generation !== this.generation) return;
-          const audio = this.activeAudio ?? new Audio();
-          this.activeAudio = audio;
-          await playRange(audio, clip);
-        }
-      } catch {
-        // A missing/blocked Dua must not suppress the Adhan.
-      }
-      if (generation !== this.generation) return;
-      await new Promise<void>((resolve) => window.setTimeout(resolve, DUA_GAP_MS));
-    } else {
-      const wait = waqt - Date.now();
-      if (wait > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, wait));
-    }
-    if (generation !== this.generation || document.visibilityState !== 'visible') return;
-    const adhan = this.activeAudio ?? new Audio();
-    this.activeAudio = adhan;
-    adhan.src = ADHAN_URL;
-    adhan.loop = false;
+    this.abortPlayback();
+    const controller = new AbortController();
+    const signal = controller.signal;
+    this.playbackAbortController = controller;
     try {
-      await adhan.play();
-      await new Promise<void>((resolve) => {
-        adhan.addEventListener('ended', () => resolve(), { once: true });
-        adhan.addEventListener('error', () => resolve(), { once: true });
-      });
-    } catch {
-      // Browser autoplay or media errors are surfaced by the browser; never loop the clip.
+      if (dua) {
+        try {
+          for (const clip of dua.segments) {
+            if (generation !== this.generation || signal.aborted) return;
+            const audio = this.activeAudio ?? new Audio();
+            this.activeAudio = audio;
+            await playRange(audio, clip, signal);
+          }
+        } catch {
+          // A missing/blocked Dua must not suppress the Adhan.
+        }
+        if (generation !== this.generation || signal.aborted) return;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, DUA_GAP_MS));
+      } else {
+        const wait = waqt - Date.now();
+        if (wait > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, wait));
+      }
+      if (generation !== this.generation || signal.aborted || document.visibilityState !== 'visible') return;
+      const adhan = this.activeAudio ?? new Audio();
+      this.activeAudio = adhan;
+      adhan.src = ADHAN_URL;
+      adhan.loop = false;
+      try {
+        await adhan.play();
+        if (signal.aborted || generation !== this.generation) return;
+        await new Promise<void>((resolve) => {
+          const cleanup = () => {
+            adhan.removeEventListener('ended', onFinished);
+            adhan.removeEventListener('error', onFinished);
+            signal.removeEventListener('abort', onAbort);
+          };
+          const onFinished = () => {
+            cleanup();
+            resolve();
+          };
+          const onAbort = () => {
+            cleanup();
+            adhan.pause();
+            resolve();
+          };
+          adhan.addEventListener('ended', onFinished, { once: true });
+          adhan.addEventListener('error', onFinished, { once: true });
+          signal.addEventListener('abort', onAbort, { once: true });
+          if (signal.aborted) onAbort();
+        });
+      } catch {
+        // Browser autoplay or media errors are surfaced by the browser; never loop the clip.
+      }
     } finally {
-      // Keep the gesture-authorized media element for the next scheduled Waqt.
+      if (this.playbackAbortController === controller) this.playbackAbortController = null;
     }
   }
 }
