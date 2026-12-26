@@ -182,9 +182,16 @@ export class PwaWaqtAudioScheduler {
     const generation = this.generation;
     const results = await Promise.all(candidates.map((candidate) => prepareCandidate(candidate).catch(() => null)));
     const prepared = results.filter((item): item is PreparedWaqtDua<PreparedDua> => Boolean(item));
-    const selected = selectWaqtDua(createWaqtDuaPools(prepared), prayer, dateKey);
+    const pools = createWaqtDuaPools(prepared);
+    const selected = selectWaqtDua(pools, prayer, dateKey);
     if (generation !== this.generation || !selected) return false;
-    void this.playSequence(selected.value, Date.now() + selected.durationMs + DUA_GAP_MS, generation);
+    // A prayer-specific candidate can still fail at the media layer (for example,
+    // a reciter clip may be unavailable on a mobile network). For an explicit
+    // user test, try the remaining prepared candidates before falling back to Adhan.
+    const fallbacks = pools.ordered
+      .filter((candidate) => candidate.id !== selected.id)
+      .map((candidate) => candidate.value);
+    void this.playSequence(selected.value, Date.now() + selected.durationMs + DUA_GAP_MS, generation, fallbacks);
     return true;
   }
 
@@ -254,7 +261,12 @@ export class PwaWaqtAudioScheduler {
     this.timers.clear();
   }
 
-  private async playSequence(dua: PreparedDua | null, waqt: number, generation: number): Promise<void> {
+  private async playSequence(
+    dua: PreparedDua | null,
+    waqt: number,
+    generation: number,
+    fallbackDuas: PreparedDua[] = []
+  ): Promise<void> {
     if (generation !== this.generation || document.visibilityState !== 'visible') return;
     this.abortPlayback();
     const controller = new AbortController();
@@ -262,18 +274,25 @@ export class PwaWaqtAudioScheduler {
     this.playbackAbortController = controller;
     try {
       if (dua) {
-        try {
-          for (const clip of dua.segments) {
+        const attempts = [dua, ...fallbackDuas];
+        let duaPlayed = false;
+        for (const candidate of attempts) {
+          try {
+            for (const clip of candidate.segments) {
+              if (generation !== this.generation || signal.aborted) return;
+              const audio = this.activeAudio ?? new Audio();
+              this.activeAudio = audio;
+              await playRange(audio, clip, signal);
+            }
+            duaPlayed = true;
+            break;
+          } catch {
             if (generation !== this.generation || signal.aborted) return;
-            const audio = this.activeAudio ?? new Audio();
-            this.activeAudio = audio;
-            await playRange(audio, clip, signal);
+            // Try another prepared Dua if this candidate's media failed.
           }
-        } catch {
-          // A missing/blocked Dua must not suppress the Adhan.
         }
         if (generation !== this.generation || signal.aborted) return;
-        await new Promise<void>((resolve) => window.setTimeout(resolve, DUA_GAP_MS));
+        if (duaPlayed) await new Promise<void>((resolve) => window.setTimeout(resolve, DUA_GAP_MS));
       } else {
         const wait = waqt - Date.now();
         if (wait > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, wait));
