@@ -153,6 +153,10 @@ export class PwaWaqtAudioScheduler {
 
   async enableFromUserGesture(): Promise<boolean> {
     if (typeof Audio === 'undefined') return false;
+    // A new user-gesture unlock must not orphan a previously playing audio element.
+    this.abortPlayback();
+    this.cancelTimers();
+    this.activeAudio?.pause();
     const audio = new Audio(ADHAN_URL);
     audio.muted = true;
     this.activeAudio = audio;
