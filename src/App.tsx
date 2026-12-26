@@ -934,6 +934,11 @@ export default function App() {
     lang,
   ]);
 
+  const handleEnablePrayerNotif = useCallback(async (): Promise<boolean> => {
+    const permission = await requestDailyNotificationPermission();
+    return permission === 'granted';
+  }, []);
+
   const handleEnableDailyNotif = useCallback(async (): Promise<boolean> => {
     const perm = await requestDailyNotificationPermission();
     if (perm === 'granted') {
@@ -1145,6 +1150,8 @@ export default function App() {
             prayerNotifConfig={prayerNotifConfig}
             onChangePrayerNotifConfig={setPrayerNotifConfig}
             onEnablePwaWaqtAudio={() => pwaWaqtAudioScheduler.enableFromUserGesture()}
+            onStopPwaWaqtAudio={() => pwaWaqtAudioScheduler.stop()}
+            onEnablePrayerNotif={handleEnablePrayerNotif}
             onTestPwaWaqtAudio={(kind) => kind === 'adhan'
               ? Promise.resolve(pwaWaqtAudioScheduler.testAdhanOnly())
               : pwaWaqtAudioScheduler.testPrayerSequence(
