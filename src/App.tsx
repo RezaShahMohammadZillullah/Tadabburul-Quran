@@ -1150,7 +1150,7 @@ export default function App() {
             prayerNotifConfig={prayerNotifConfig}
             onChangePrayerNotifConfig={setPrayerNotifConfig}
             onEnablePwaWaqtAudio={() => pwaWaqtAudioScheduler.enableFromUserGesture()}
-            onStopPwaWaqtAudio={() => pwaWaqtAudioScheduler.stop()}
+            onStopPwaWaqtAudio={!isNativePrayerAudioAvailable() ? () => pwaWaqtAudioScheduler.stop() : undefined}
             onEnablePrayerNotif={handleEnablePrayerNotif}
             onTestPwaWaqtAudio={(kind) => kind === 'adhan'
               ? Promise.resolve(pwaWaqtAudioScheduler.testAdhanOnly())
