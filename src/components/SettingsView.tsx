@@ -83,7 +83,9 @@ interface SettingsViewProps {
   prayerNotifConfig: PrayerNotificationConfig;
   onChangePrayerNotifConfig: (cfg: PrayerNotificationConfig) => void;
   onEnablePwaWaqtAudio?: () => Promise<boolean>;
+  onStopPwaWaqtAudio?: () => void;
   onTestPwaWaqtAudio?: (kind: 'fajr' | 'maghrib' | 'adhan') => Promise<boolean>;
+  onEnablePrayerNotif?: () => Promise<boolean>;
   onSendTestPrayerNotif: () => Promise<boolean>;
   voiceAssistantEnabled?: boolean;
   onChangeVoiceAssistantEnabled?: (enabled: boolean) => void;
@@ -122,7 +124,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   prayerNotifConfig,
   onChangePrayerNotifConfig,
   onEnablePwaWaqtAudio,
+  onStopPwaWaqtAudio,
   onTestPwaWaqtAudio,
+  onEnablePrayerNotif,
   onSendTestPrayerNotif,
   voiceAssistantEnabled = false,
   onChangeVoiceAssistantEnabled,
@@ -640,7 +644,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (dailyNotifConfig.enabled) {
                 onChangeDailyNotifConfig({ ...dailyNotifConfig, enabled: false });
               } else {
-                const ok = await onEnableDailyNotif();
+                const ok = onEnablePrayerNotif ? await onEnablePrayerNotif() : await onEnableDailyNotif();
                 setPermStatus(getNotificationPermission());
                 if (!ok) {
                   setTestNotice(tp.dailyNotifDeniedToast);
@@ -765,6 +769,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             disabled={!isNativePrayerAudioAvailable() && !onEnablePwaWaqtAudio}
             onClick={async () => {
               const enabled = !prayerNotifConfig.audioEnabled;
+              if (!enabled && !isNativePrayerAudioAvailable()) onStopPwaWaqtAudio?.();
               if (enabled && isNativePrayerAudioAvailable()) {
                 requestNativePrayerAudioPermissions();
               } else if (enabled && onEnablePwaWaqtAudio) {
@@ -791,6 +796,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <p className="text-xs font-bold text-slate-800 dark:text-slate-200">
             {lang === 'bn' ? 'অডিও পরীক্ষা (শুধু এই ডিভাইসে)' : 'Audio test (this device only)'}
           </p>
+          {onStopPwaWaqtAudio && (
+            <button type="button" onClick={() => { onStopPwaWaqtAudio(); setAudioTestNotice(lang === 'bn' ? 'চলমান অডিও বন্ধ করা হয়েছে।' : 'Audio stopped.'); }} className="min-h-[40px] w-full rounded-lg px-3 text-xs font-bold border border-rose-600/30 text-rose-700 dark:text-rose-300">
+              {lang === 'bn' ? 'অডিও বন্ধ করুন (Stop Audio)' : 'Stop Audio'}
+            </button>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
