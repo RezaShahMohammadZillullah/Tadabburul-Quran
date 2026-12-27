@@ -644,7 +644,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (dailyNotifConfig.enabled) {
                 onChangeDailyNotifConfig({ ...dailyNotifConfig, enabled: false });
               } else {
-                const ok = onEnablePrayerNotif ? await onEnablePrayerNotif() : await onEnableDailyNotif();
+                const ok = await onEnableDailyNotif();
                 setPermStatus(getNotificationPermission());
                 if (!ok) {
                   setTestNotice(tp.dailyNotifDeniedToast);
