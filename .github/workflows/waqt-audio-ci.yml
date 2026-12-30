@@ -7,7 +7,6 @@ on:
       - feat/pwa-waqt-foreground-audio
     paths:
       - '.github/workflows/waqt-audio-ci.yml'
-      - 'scripts/build_pwa_staging_pack.py'
       - 'scripts/build_pwa_live_pack.py'
       - 'src/**'
       - 'android-prayer/**'
