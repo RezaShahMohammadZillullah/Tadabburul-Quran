@@ -167,9 +167,36 @@ export class PwaWaqtAudioScheduler {
       audio.muted = false;
       this.unlocked = true;
       return true;
-    } catch {
+    } catch (error) {
       this.unlocked = false;
-      return false;
+      audio.pause();
+
+      // Distinguish a genuine autoplay denial from a missing/blocked staging asset.
+      let detail = '';
+      try {
+        const response = await fetch(ADHAN_URL, {
+          method: 'GET',
+          headers: { Range: 'bytes=0-1' },
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        const contentType = response.headers.get('content-type') || '';
+        if (!response.ok) {
+          detail = `The Adhan audio file returned HTTP ${response.status}.`;
+        } else if (/text\\/html/i.test(contentType)) {
+          detail = 'The audio URL returned an HTML page instead of an MP3 file.';
+        } else if (audio.error?.code === 3 || audio.error?.code === 4) {
+          detail = `The browser could not decode the MP3 (media error ${audio.error.code}).`;
+        } else if (error instanceof DOMException && error.name === 'NotAllowedError') {
+          detail = 'The browser blocked playback despite the ON click. Check site sound/autoplay permission.';
+        } else {
+          const name = error instanceof Error ? error.name : 'UnknownError';
+          detail = `Audio playback failed (${name}; media error ${audio.error?.code ?? 'none'}).`;
+        }
+      } catch {
+        detail = 'The browser could not reach the Adhan audio URL. Check the staging path, server response, or Directory Privacy access.';
+      }
+      throw new Error(`${detail} URL: ${ADHAN_URL}`);
     }
   }
 
