@@ -2,14 +2,23 @@
 
 The Android package uses `com.vartexengg.tadabbur`. Every installable update after this transition must use the same permanent private keystore. Never generate a replacement key for a later release.
 
-## Transition from the earlier debug APK
+## Installed APK compatibility — do not uninstall
 
-The earlier GitHub Actions workflow created a debug APK on a temporary runner. Its signing key was not preserved, so the private key cannot be recovered from the APK certificate. Android will reject a new APK signed with a different key if it is installed over the old one.
+The CI debug APK is signed with a temporary runner key. A debug APK made on a temporary runner cannot be assumed to update an APK signed with the permanent release keystore.
 
-**The product owner has approved a clean-install transition for this release.** The app's WebView storage may contain settings, bookmarks, Hifz/progress data, prayer preferences, and other local state—not just audio. Because Android backup is disabled, uninstalling the old app can erase that local data. Audio can be downloaded again, but other local state is not guaranteed to return.
+The signed-release workflow uses the persistent private keystore stored in GitHub Actions secrets. Its successful CI run proves that the signing secrets are configured, but it does **not** prove which certificate is on the app currently installed on the product owner's phone.
 
-For rollout, tell users plainly that they must uninstall the old app and install the new release APK, then re-check permissions and preferences and re-download audio. Do not ask them to uninstall until the new signed APK is published and its installation has been tested. This is a one-time migration; later updates will install over the app normally using the permanent key.
+**No clean-install transition is approved by default. Do not tell the owner to uninstall the existing app.** Uninstalling can erase WebView local storage, settings, bookmarks, Hifz/progress data, prayer preferences, and other local state. Android backup is disabled, so this data may not be recoverable.
 
+Before asking the owner to install an update:
+1. Build the APK using the persistent release keystore.
+2. Verify its signing certificate fingerprint with `apksigner`.
+3. Establish the signing certificate of the APK currently installed on the owner's device.
+4. If fingerprints match, test an in-place update and confirm local data survives.
+5. If fingerprints differ or cannot be established, stop. Do not uninstall or clear app data. Prepare a data-preserving migration/backup plan and obtain the owner's explicit approval before any clean install.
+
+The debug APK is for CI verification only; do not distribute it as an app update.
+ 
 ## One-time key creation (Windows)
 
 Run this once on a trusted Windows computer with JDK `keytool` available:

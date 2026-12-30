@@ -19,6 +19,7 @@ import {
 } from '../utils/astronomy';
 import { VartexIslamicLogo } from './VartexIslamicLogo';
 import { QiblaCompass } from './QiblaCompass';
+import sanctuaryHeroBanner from '../assets/images/sanctuary_hero_banner_1795241307868.jpg';
 
 interface PrayerDashboardProps {
   lang: LanguageCode;
@@ -245,7 +246,7 @@ export const PrayerDashboard: React.FC<PrayerDashboardProps> = ({
           <section className="relative overflow-hidden rounded-3xl border border-emerald-950/10 dark:border-emerald-200/10 bg-emerald-950 text-white shadow-sm">
             {!heroImgFailed ? (
               <img
-                src="/src/assets/images/sanctuary_hero_banner_1795241307868.jpg"
+                src={sanctuaryHeroBanner}
                 alt="Masjid al-Haram and Vartex Engineering architectural fusion"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}

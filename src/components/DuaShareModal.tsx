@@ -393,7 +393,7 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
 }) => {
   const bn = lang === 'bn';
   const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [showFonts, setShowFonts] = useState(false);
   const [showApps, setShowApps] = useState(false);
   // null = default heading, '' = no heading, otherwise the user's own text
@@ -507,18 +507,22 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
     [cacheKey, data]
   );
 
-  // Pre-render the customized card so native sharing can start directly from the user's tap.
+  // Generate the card as soon as the modal opens or its customization changes.
+  // The Share button stays disabled until this blob is ready, preserving the tap gesture.
   useEffect(() => {
     if (!item || !data) return;
     let active = true;
-    const timer = window.setTimeout(() => {
-      render().then((blob) => {
+    setBusy(true);
+    render()
+      .then((blob) => {
         if (active && blob) cachedBlobRef.current = { key: cacheKey, blob };
-      }).catch(() => {});
-    }, 80);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setBusy(false);
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
     };
   }, [item, data, cacheKey, render]);
 
@@ -575,34 +579,28 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
     }, 60);
   };
 
-  // Shares the PNG card through the phone's own share sheet (WhatsApp, Messenger, Facebook ...)
-  const handleNativeShare = async () => {
+  // Uses only the pre-rendered PNG; no asynchronous canvas work occurs in the tap handler.
+  const handleNativeShare = () => {
     if (busy) return;
     setShareNotice(null);
-    setBusy(true);
-    try {
-      const blob = await getBlob();
-      if (blob) cachedBlobRef.current = { key: cacheKey, blob };
-      const outcome = await shareCardPngWithFallback({
-        blob,
-        fileName: `tadabbur-dua-${safeKey}.png`,
-        title: data.plainHeader,
-        text: plainCopy,
-        shareUrl: APP_URL,
-        lang,
-      });
-      if (outcome.notice) {
-        setShareNotice({ text: outcome.notice, inIframe: outcome.inIframe });
-      }
-    } catch {
+    const blob = cachedBlobRef.current?.key === cacheKey ? cachedBlobRef.current.blob : null;
+    if (!blob) return;
+    void shareCardPngWithFallback({
+      blob,
+      fileName: `tadabbur-dua-${safeKey}.png`,
+      title: data.plainHeader,
+      text: plainCopy,
+      shareUrl: APP_URL,
+      lang,
+    }).then((outcome) => {
+      if (outcome.notice) setShareNotice({ text: outcome.notice, inIframe: outcome.inIframe });
+    }).catch(() => {
       setShowApps(true);
       setShareNotice({
         text: bn ? 'শেয়ার মেনু খোলা যায়নি। নিচের অ্যাপ বাটন ব্যবহার করুন।' : 'Could not open the share menu. Please use the app buttons below.',
         inIframe: false,
       });
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const enc = encodeURIComponent;

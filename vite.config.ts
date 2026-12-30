@@ -85,6 +85,7 @@ export default defineConfig(() => {
         },
         workbox: {
           importScripts: [`${basePath}sw-notifications.js`],
+          cacheId: 'tadabbur-v4',
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
@@ -113,6 +114,23 @@ export default defineConfig(() => {
           ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           runtimeCaching: [
+            {
+              // Prefer the live server for page navigations; fall back to the
+              // last cached app shell only when the network is unavailable.
+              urlPattern: ({request}) => request.mode === 'navigate',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'app-navigation-cache',
+                networkTimeoutSeconds: 3,
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /\/data\/quran-search-index\.json$/i,
               handler: 'CacheFirst',
