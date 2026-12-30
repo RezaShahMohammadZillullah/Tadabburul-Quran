@@ -181,7 +181,7 @@ export class PwaWaqtAudioScheduler {
         const contentType = response.headers.get('content-type') || '';
         if (!response.ok) {
           detail = `The Adhan audio file returned HTTP ${response.status}.`;
-        } else if (/text\\/html/i.test(contentType)) {
+        } else if (/text\/html/i.test(contentType)) {
           detail = 'The audio URL returned an HTML page instead of an MP3 file.';
         } else if (audio.error?.code === 3 || audio.error?.code === 4) {
           detail = `The browser could not decode the MP3 (media error ${audio.error.code}).`;
