@@ -110,16 +110,17 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   useEffect(() => {
     if (!verse || !content) return;
     let active = true;
-    const timer = window.setTimeout(() => {
-      generateAyahCardBlob(content, effectiveOptions, arabicScript).then((blob) => {
-        if (active && blob) {
-          cachedBlobRef.current = { key: cacheKey, blob };
-        }
-      }).catch(() => {});
-    }, 80);
+    setBusyPng(true);
+    generateAyahCardBlob(content, effectiveOptions, arabicScript)
+      .then((blob) => {
+        if (active && blob) cachedBlobRef.current = { key: cacheKey, blob };
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setBusyPng(false);
+      });
     return () => {
       active = false;
-      window.clearTimeout(timer);
     };
   }, [verse, content, cacheKey, effectiveOptions, arabicScript]);
 
@@ -167,31 +168,26 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
     }
   };
 
-  const handleNativeShare = async () => {
+  const handleNativeShare = () => {
     if (!verse || !content || busyPng) return;
     setShareNotice(null);
-    const cached = cachedBlobRef.current?.key === cacheKey ? cachedBlobRef.current.blob : null;
-    if (!cached) setBusyPng(true);
-    try {
-      const blob =
-        cached ?? (await generateAyahCardBlob(content, effectiveOptions, arabicScript));
-      if (blob) {
-        cachedBlobRef.current = { key: cacheKey, blob };
-      }
-      const outcome = await shareCardPngWithFallback({
-        blob,
-        fileName: `tadabbur-${verse.verseKey.replace(':', '-')}-${effectiveOptions.theme}.png`,
-        title: `${content.surahLabel} (${content.refLabel})`,
-        text: plainCopy,
-        shareUrl,
-        lang,
+    const blob = cachedBlobRef.current?.key === cacheKey ? cachedBlobRef.current.blob : null;
+    if (!blob) return;
+    void shareCardPngWithFallback({
+      blob,
+      fileName: `tadabbur-${verse.verseKey.replace(':', '-')}-${effectiveOptions.theme}.png`,
+      title: `${content.surahLabel} (${content.refLabel})`,
+      text: plainCopy,
+      shareUrl,
+      lang,
+    }).then((outcome) => {
+      if (outcome.notice) setShareNotice({ text: outcome.notice, inIframe: outcome.inIframe });
+    }).catch(() => {
+      setShareNotice({
+        text: lang === 'bn' ? 'শেয়ার মেনু খোলা যায়নি। আবার চেষ্টা করুন।' : 'Could not open the share menu. Please try again.',
+        inIframe: false,
       });
-      if (outcome.notice) {
-        setShareNotice({ text: outcome.notice, inIframe: outcome.inIframe });
-      }
-    } finally {
-      setBusyPng(false);
-    }
+    });
   };
 
   const isPreset = (ar: boolean, tr: boolean, mn: boolean) =>
