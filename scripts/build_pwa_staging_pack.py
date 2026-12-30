@@ -43,6 +43,13 @@ ROLLBACK = """STAGING ROLLBACK — live app untouched
 def main() -> None:
     if not (DIST / "index.html").is_file():
         raise SystemExit("dist/index.html missing; run npm run build:standard first.")
+    adhan = DIST / "audio" / "prayer" / "mecca-adhan-two-takbirs.mp3"
+    if not adhan.is_file() or adhan.stat().st_size < 1024:
+        raise SystemExit("Required Waqt Adhan MP3 is missing or unexpectedly small: dist/audio/prayer/mecca-adhan-two-takbirs.mp3")
+    with adhan.open("rb") as audio_file:
+        signature = audio_file.read(3)
+    if signature != b"ID3" and not (signature[0] == 0xFF and (signature[1] & 0xE0) == 0xE0):
+        raise SystemExit("Required Waqt Adhan file does not have a recognizable MP3 signature.")
     for name in ("sw.js", "manifest.webmanifest"):
         if not (DIST / name).is_file():
             raise SystemExit(f"dist/{name} missing.")
@@ -85,6 +92,7 @@ def main() -> None:
             "tadabbur-pwa-staging/index.html",
             "tadabbur-pwa-staging/sw.js",
             "tadabbur-pwa-staging/manifest.webmanifest",
+            "tadabbur-pwa-staging/audio/prayer/mecca-adhan-two-takbirs.mp3",
             "tadabbur-pwa-staging/STAGING-README-BN.txt",
             "tadabbur-pwa-staging/ROLLBACK-BN.txt",
         }
