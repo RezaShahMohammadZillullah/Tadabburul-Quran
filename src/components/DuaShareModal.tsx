@@ -393,7 +393,7 @@ export const DuaShareModal: React.FC<DuaShareModalProps> = ({
 }) => {
   const bn = lang === 'bn';
   const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [showFonts, setShowFonts] = useState(false);
   const [showApps, setShowApps] = useState(false);
   // null = default heading, '' = no heading, otherwise the user's own text
