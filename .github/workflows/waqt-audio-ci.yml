@@ -68,15 +68,15 @@ jobs:
           gradle-version: '8.9'
       - name: Compile Android prayer audio app
         run: gradle -p android-prayer :app:assembleDebug --no-daemon
-      - name: Validate and package production-root PWA v3
+      - name: Validate and package production-root PWA v4
         run: python3 scripts/build_pwa_live_pack.py
-      - name: Upload Live PWA v3 package
+      - name: Upload Live PWA v4 package
         uses: actions/upload-artifact@v4
         with:
-          name: tadabbur-pwa-live-v3
+          name: tadabbur-pwa-live-v4
           path: |
-            tadabbur-pwa-live-v3.zip
-            tadabbur-pwa-live-v3.sha256
+            tadabbur-pwa-live-v4.zip
+            tadabbur-pwa-live-v4.sha256
           if-no-files-found: error
           retention-days: 14
       - name: Upload Android debug APK
