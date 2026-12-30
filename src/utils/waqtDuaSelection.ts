@@ -36,7 +36,7 @@ export function createWaqtDuaPools<T>(
 }
 
 function getDayOfYear(dateKey: string): number {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(dateKey);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
   if (!match) throw new RangeError('Waqt Dua dateKey must use YYYY-MM-DD.');
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -57,9 +57,10 @@ export function selectWaqtDua<T>(
   prayer: 'fajr' | 'maghrib',
   dateKey: string
 ): PreparedWaqtDua<T> | null {
+  const dayOfYear = getDayOfYear(dateKey);
   const pool = (prayer === 'fajr' ? pools.fajr : pools.maghrib);
   const fallback = pool.length ? pool : pools.ordered;
   if (!fallback.length) return null;
-  const index = (getDayOfYear(dateKey) - 1) % fallback.length;
+  const index = (dayOfYear - 1) % fallback.length;
   return fallback[index] ?? null;
 }
