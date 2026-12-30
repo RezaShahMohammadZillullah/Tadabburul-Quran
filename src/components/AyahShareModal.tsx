@@ -101,9 +101,10 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   }, []);
 
   const hasTranslit = Boolean(content?.translitText);
-  const effectiveOptions: AyahCardOptions = hasTranslit
-    ? options
-    : sanitizeAyahCardOptions({ ...options, showTransliteration: false });
+  const effectiveOptions: AyahCardOptions = useMemo(
+    () => hasTranslit ? options : sanitizeAyahCardOptions({ ...options, showTransliteration: false }),
+    [hasTranslit, options]
+  );
 
   const cacheKey = `${verse?.verseKey ?? ''}|${arabicScript}|${lang}|${useWaqfPronunciation ? 1 : 0}|${effectiveOptions.showArabic ? 1 : 0}|${effectiveOptions.showTransliteration ? 1 : 0}|${effectiveOptions.showMeaning ? 1 : 0}|${effectiveOptions.theme}|${effectiveOptions.customHeading ?? '<default>'}`;
 
