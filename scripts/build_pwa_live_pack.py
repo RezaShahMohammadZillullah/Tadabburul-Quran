@@ -84,7 +84,7 @@ def main() -> None:
         raise SystemExit("sw-notifications.js missing from production output.")
 
     # Verify every Workbox precache URL resolves to a real file in dist/.
-    precache_urls = re.findall(r'url\\s*:\\s*"([^"]+)"', worker)
+    precache_urls = re.findall(r'url\s*:\s*"([^"]+)"', worker)
     if not precache_urls:
         raise SystemExit("Could not read the generated Workbox precache list.")
     missing_precache = []
