@@ -158,6 +158,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [linkCopied, setLinkCopied] = useState<'copied' | 'manual' | null>(null);
   const [academyCodeInput, setAcademyCodeInput] = useState('');
   const abortRef = useRef<AbortController | null>(null);
+  const enablePwaWaqtAudioSafely = async (): Promise<boolean> => {
+    try {
+      return (await onEnablePwaWaqtAudio?.()) ?? false;
+    } catch (error) {
+      setAudioTestNotice(error instanceof Error
+        ? error.message
+        : (lang === 'bn' ? 'অডিও ফাইল পরীক্ষা করা যায়নি।' : 'Could not inspect the audio file.'));
+      return false;
+    }
+  };
   const tafsirAbortRef = useRef<AbortController | null>(null);
 
   const refreshStats = useCallback(() => {
@@ -815,8 +825,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
               onClick={async () => {
                 if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
-                  const unlocked = await onEnablePwaWaqtAudio?.();
-                  const ok = unlocked && await onTestPwaWaqtAudio('fajr');
+                  const unlocked = await enablePwaWaqtAudioSafely();
+                  if (!unlocked) return;
+                  const ok = await onTestPwaWaqtAudio('fajr');
                   setAudioTestNotice(ok
                     ? (lang === 'bn' ? 'ফজরের Dua + Adhan টেস্ট শুরু হয়েছে।' : 'Fajr Dua + Adhan test started.')
                     : (lang === 'bn' ? 'PWA অডিও টেস্ট চালু হয়নি।' : 'Could not start the PWA audio test.'));
@@ -851,8 +862,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
               onClick={async () => {
                 if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
-                  const unlocked = await onEnablePwaWaqtAudio?.();
-                  const ok = unlocked && await onTestPwaWaqtAudio('maghrib');
+                  const unlocked = await enablePwaWaqtAudioSafely();
+                  if (!unlocked) return;
+                  const ok = await onTestPwaWaqtAudio('maghrib');
                   setAudioTestNotice(ok
                     ? (lang === 'bn' ? 'মাগরিবের Dua + Adhan টেস্ট শুরু হয়েছে।' : 'Maghrib Dua + Adhan test started.')
                     : (lang === 'bn' ? 'PWA মাগরিব অডিও টেস্ট চালু হয়নি।' : 'Could not start the PWA Maghrib audio test.'));
@@ -883,8 +895,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               disabled={!isNativePrayerAudioAvailable() && !onTestPwaWaqtAudio}
               onClick={async () => {
                 if (!isNativePrayerAudioAvailable() && onTestPwaWaqtAudio) {
-                  const unlocked = await onEnablePwaWaqtAudio?.();
-                  const ok = unlocked && await onTestPwaWaqtAudio('adhan');
+                  const unlocked = await enablePwaWaqtAudioSafely();
+                  if (!unlocked) return;
+                  const ok = await onTestPwaWaqtAudio('adhan');
                   setAudioTestNotice(ok
                     ? (lang === 'bn' ? 'Adhan টেস্ট শুরু হয়েছে।' : 'Adhan test started.')
                     : (lang === 'bn' ? 'PWA Adhan টেস্ট চালু হয়নি।' : 'Could not start the PWA Adhan test.'));
