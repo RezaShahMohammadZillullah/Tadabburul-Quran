@@ -96,6 +96,14 @@ def main() -> None:
             continue
         members.append((path, rel.as_posix()))
 
+    # Vite versions differ in whether dotfiles from public/ are copied.
+    # Always ship the authoritative no-cache rules for sw.js at the ZIP root.
+    if not any(name == ".htaccess" for _, name in members):
+        htaccess = ROOT / "public" / ".htaccess"
+        if not htaccess.is_file():
+            raise SystemExit("public/.htaccess missing; cannot guarantee no-cache headers.")
+        members.append((htaccess, ".htaccess"))
+
     if not any(name == "index.html" for _, name in members):
         raise SystemExit("index.html missing from package.")
     if not any(name.startswith("assets/") for _, name in members):
