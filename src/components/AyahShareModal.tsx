@@ -37,7 +37,7 @@ export const AyahShareModal: React.FC<AyahShareModalProps> = ({
   const [options, setOptions] = useState<AyahCardOptions>(() => loadAyahCardPrefs());
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [busyPng, setBusyPng] = useState(false);
+  const [busyPng, setBusyPng] = useState(true);
   const [printTheme, setPrintTheme] = useState<AyahCardTheme | null>(null);
   const [shareNotice, setShareNotice] = useState<{ text: string; inIframe: boolean } | null>(null);
   const cachedBlobRef = useRef<{ key: string; blob: Blob } | null>(null);
