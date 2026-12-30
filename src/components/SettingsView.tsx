@@ -773,9 +773,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               if (enabled && isNativePrayerAudioAvailable()) {
                 requestNativePrayerAudioPermissions();
               } else if (enabled && onEnablePwaWaqtAudio) {
-                const unlocked = await onEnablePwaWaqtAudio();
+                let unlocked = false;
+                try {
+                  unlocked = await onEnablePwaWaqtAudio();
+                } catch (error) {
+                  setAudioTestNotice(error instanceof Error
+                    ? error.message
+                    : (lang === 'bn' ? 'অডিও ফাইল পরীক্ষা করা যায়নি।' : 'Could not inspect the audio file.'));
+                  return;
+                }
                 if (!unlocked) {
-                  setAudioTestNotice(lang === 'bn' ? 'ব্রাউজার অডিও চালুর অনুমতি দেয়নি। আবার ON করে চেষ্টা করুন।' : 'The browser did not allow audio playback. Try enabling it again.');
+                  setAudioTestNotice(lang === 'bn' ? 'অডিও চালু হয়নি। বিস্তারিত কারণ পাওয়া যায়নি।' : 'Audio could not be enabled. No further diagnostic was available.');
                   return;
                 }
               }
