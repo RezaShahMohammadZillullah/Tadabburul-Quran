@@ -545,19 +545,19 @@ export default function App() {
       }
       void pwaWaqtAudioScheduler.sync(events, getPwaWaqtCandidates());
     };
-    const stopWhenNotForeground = () => {
-      if (document.visibilityState !== 'visible') pwaWaqtAudioScheduler.stop();
-    };
+    const stopOnBlur = () => pwaWaqtAudioScheduler.stop();
     sync();
     window.addEventListener('focus', sync);
     document.addEventListener('visibilitychange', sync);
     // Some mobile browsers do not reliably deliver visibilitychange when a tab
     // loses foreground status. Blur/pagehide provide additional stop signals.
-    window.addEventListener('blur', pwaWaqtAudioScheduler.stop.bind(pwaWaqtAudioScheduler));
-    window.addEventListener('pagehide', pwaWaqtAudioScheduler.stop.bind(pwaWaqtAudioScheduler));
+    window.addEventListener('blur', stopOnBlur);
+    window.addEventListener('pagehide', stopOnBlur);
     return () => {
       window.removeEventListener('focus', sync);
       document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('blur', stopOnBlur);
+      window.removeEventListener('pagehide', stopOnBlur);
       pwaWaqtAudioScheduler.stop();
     };
   }, [
