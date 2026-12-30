@@ -85,7 +85,7 @@ export default defineConfig(() => {
         },
         workbox: {
           importScripts: [`${basePath}sw-notifications.js`],
-          cacheId: 'tadabbur-v3',
+          cacheId: 'tadabbur-v4',
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
