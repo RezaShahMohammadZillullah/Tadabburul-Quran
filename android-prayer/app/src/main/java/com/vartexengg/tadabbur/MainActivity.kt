@@ -272,7 +272,9 @@ class MainActivity : Activity() {
             NativePrayerScheduler(this@MainActivity).sync(payload)
         }
         @JavascriptInterface fun cancelSchedule() {
+            // Cancel future alarms and stop an in-progress Dua/Adhan immediately.
             NativePrayerScheduler(this@MainActivity).cancelAll()
+            stopService(Intent(this@MainActivity, PrayerPlaybackService::class.java))
         }
     }
 }

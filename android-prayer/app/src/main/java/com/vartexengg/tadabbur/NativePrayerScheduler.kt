@@ -41,19 +41,27 @@ class NativePrayerScheduler(private val context: Context) {
                     val prayer = source.getString("prayer")
                     val event = JSONObject().put("id", source.getString("id"))
                         .put("prayer", prayer).put("waqt", waqt)
+                    val now = System.currentTimeMillis()
                     if (prayer == "fajr" || prayer == "maghrib") {
                         val dayKey = source.optString("dateKey", "")
                         val pool = if (prayer == "fajr") fajrDuas else maghribDuas
                         val dua = duaForWaqt(pool.ifEmpty { orderedDuas }, dayKey, waqt)
                         val duration = dua?.optLong("durationMs") ?: 0L
-                        if (dua != null && duration > 0) {
-                            val playAt = waqt - duration - 500L
-                            event.put("dua", dua).put("playAt", playAt).put("alarmAt", playAt - 1500L)
+                        val requestedDuaStart = waqt - duration - 500L
+                        if (dua != null && duration > 0 && requestedDuaStart > now + 1500L) {
+                            event.put("dua", dua)
+                                .put("playAt", requestedDuaStart)
+                                .put("alarmAt", requestedDuaStart - 1500L)
                         } else {
-                            // Never miss the prayer Adhan if a Dua clip cannot be prepared.
-                            event.put("duaUnavailable", true).put("playAt", waqt).put("alarmAt", waqt - 1000L)
+                            // If there is no time for the complete Dua, preserve the prayer Adhan.
+                            event.put("duaUnavailable", true)
+                                .put("playAt", waqt)
+                                .put("alarmAt", max(now + 50L, waqt - 1000L))
                         }
-                    } else event.put("playAt", waqt).put("alarmAt", waqt - 1000L)
+                    } else {
+                        event.put("playAt", waqt)
+                            .put("alarmAt", max(now + 50L, waqt - 1000L))
+                    }
                     if (event.getLong("alarmAt") > System.currentTimeMillis()) prepared.put(event)
                 }
                 prefs.edit().putString("last_payload", payload)
