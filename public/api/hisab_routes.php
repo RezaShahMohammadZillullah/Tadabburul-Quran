@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS finance_ledger_entries (id INTEGER PRIMARY KEY AUTOIN
 CREATE INDEX IF NOT EXISTS idx_hisab_ledger_date ON finance_ledger_entries(academy_id,entry_date DESC);
 SQL;
 $db->exec($schema);
+$academyColumns=$db->query('PRAGMA table_info(academies)')->fetchAll(PDO::FETCH_COLUMN,1);
+if(!in_array('address',$academyColumns,true))$db->exec('ALTER TABLE academies ADD COLUMN address TEXT');
 $paymentCols=$db->query('PRAGMA table_info(student_fee_payments)')->fetchAll(PDO::FETCH_COLUMN,1);
 if(!in_array('reversed_at',$paymentCols,true))$db->exec('ALTER TABLE student_fee_payments ADD COLUMN reversed_at TEXT NULL');
 if(!in_array('reversal_note',$paymentCols,true))$db->exec('ALTER TABLE student_fee_payments ADD COLUMN reversal_note TEXT NULL');
@@ -27,6 +29,8 @@ foreach($defaults as $d)$ins->execute([$academyId,$d[0],$d[1]]);
 $docNo=static function(string $table,string $col,string $prefix)use($db,$academyId):string{$y=gmdate('Y');$q=$db->prepare("SELECT COUNT(*) FROM $table WHERE academy_id=? AND $col LIKE ?");$q->execute([$academyId,$prefix.'-'.$y.'-%']);return sprintf('%s-%s-%04d',$prefix,$y,(int)$q->fetchColumn()+1);};
 $amount=static function($v):int{if(!is_numeric($v)||!is_finite((float)$v)||(float)$v<=0||(float)$v>100000000)api_error('INVALID_AMOUNT',422);$s=number_format((float)$v,2,'.','');return (int)round((float)$s*100);};
 $dateValue=static function($v,?string $fallback=null):string{$value=trim((string)($v??''));if($value==='')return $fallback??api_error('INVALID_DATE',422);$date=DateTimeImmutable::createFromFormat('!Y-m-d',$value);$errors=DateTimeImmutable::getLastErrors();if(!$date||($errors!==false&&($errors['warning_count']>0||$errors['error_count']>0))||$date->format('Y-m-d')!==$value)api_error('INVALID_DATE',422);return $value;};
+if($method==='GET'&&$path==='hisab/branding'){$q=$db->prepare('SELECT name,address FROM academies WHERE id=?');$q->execute([$academyId]);$a=$q->fetch(PDO::FETCH_ASSOC)?:[];api_json_response(['ok'=>true,'name'=>(string)($a['name']??''),'address'=>(string)($a['address']??'')]);}
+if($method==='PATCH'&&$path==='hisab/branding'){api_require_csrf();$b=api_request_json();$address=trim((string)($b['address']??''));if(api_text_length($address)>250)api_error('INVALID_ACADEMY_ADDRESS',422);$db->prepare('UPDATE academies SET address=? WHERE id=?')->execute([$address!==''?$address:null,$academyId]);api_audit($db,$academyId,$userId,'hisab.receipt_branding_updated','academy',(string)$academyId,['addressConfigured'=>$address!=='']);api_json_response(['ok'=>true,'address'=>$address]);}
 if($method==='GET'&&$path==='hisab/summary'){
  $q=$db->prepare("SELECT COALESCE(SUM(CASE WHEN entry_type='income' THEN amount_paisa ELSE 0 END),0) income,COALESCE(SUM(CASE WHEN entry_type='expense' THEN amount_paisa ELSE 0 END),0) expense FROM finance_ledger_entries WHERE academy_id=?");$q->execute([$academyId]);$l=$q->fetch(PDO::FETCH_ASSOC)?:[];
  $q=$db->prepare("SELECT COALESCE(SUM(amount_paisa),0) FROM student_fee_payments WHERE academy_id=? AND reversed_at IS NULL");$q->execute([$academyId]);$feesCollected=(int)$q->fetchColumn();
