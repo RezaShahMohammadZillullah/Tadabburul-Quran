@@ -135,6 +135,37 @@ export async function shareCardPngWithFallback(params: {
     }
   }
 
+  // Firefox desktop does not currently expose the file-share sheet in many
+  // environments. Copy the PNG to the system clipboard as a practical fallback,
+  // so the user can paste it directly into WhatsApp Web or Messenger.
+  const isFirefoxDesktop =
+    typeof navigator !== 'undefined' &&
+    /Firefox\\//i.test(navigator.userAgent) &&
+    !/Android/i.test(navigator.userAgent);
+
+  if (
+    isFirefoxDesktop &&
+    typeof navigator.clipboard?.write === 'function' &&
+    typeof ClipboardItem !== 'undefined'
+  ) {
+    try {
+      const clipboardPromise = navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob }),
+      ]);
+      await clipboardPromise;
+      return {
+        kind: 'clipboard-copied',
+        inIframe: false,
+        notice: lang === 'bn'
+          ? 'কার্ডের PNG ছবি Clipboard-এ কপি হয়েছে। WhatsApp Web বা Messenger-এর চ্যাটে গিয়ে Ctrl + V চাপুন, তারপর পাঠান।'
+          : 'The PNG card was copied to the clipboard. Open a WhatsApp Web or Messenger chat, press Ctrl + V, then send.',
+      };
+    } catch {
+      // Clipboard access can be denied by browser permissions; continue to
+      // the Android bridge or the reliable download fallback.
+    }
+  }
+
   // Android WebView bridge is a separate share attempt, used only when the
   // browser file-share route was unavailable or failed for another reason.
   if (typeof window !== 'undefined' && window.AndroidCardShare) {
