@@ -4,6 +4,7 @@ export type ShareCardOutcome =
   | { kind: 'shared-native'; notice?: undefined }
   | { kind: 'cancelled'; notice?: undefined }
   | { kind: 'native-share-sheet-opened'; notice: string; inIframe: false }
+  | { kind: 'clipboard-copied'; notice: string; inIframe: false }
   | { kind: 'downloaded'; notice: string; inIframe: boolean }
   | { kind: 'unavailable'; notice: string; inIframe: boolean };
 
@@ -140,7 +141,7 @@ export async function shareCardPngWithFallback(params: {
   // so the user can paste it directly into WhatsApp Web or Messenger.
   const isFirefoxDesktop =
     typeof navigator !== 'undefined' &&
-    /Firefox\\//i.test(navigator.userAgent) &&
+    /Firefox\//i.test(navigator.userAgent) &&
     !/Android/i.test(navigator.userAgent);
 
   if (
